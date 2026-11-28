@@ -411,6 +411,16 @@ class TheRun(unittest.TestCase):
         self.assertEqual(group["quota_level"], {"state": "value", "value": 100.0})
         self.assertEqual(group["vendor_limit_reached"], {"state": "value", "value": True})
 
+    def test_a_blank_line_in_the_record_holds_nothing(self):
+        whole = (
+            '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":'
+            '{"used_percent":100.0,"resets_at":1700000000},"rate_limit_reached_type":"x"}}}'
+        )
+        text = "\n" + self.record_ending_with("\n  \n" + whole + "\n\n")
+        group = self.run_it(self.world({RECORD: text}))["executor_driver"]
+        self.assertEqual(group["quota_level"], {"state": "value", "value": 100.0})
+        self.assertEqual(group["tool_version"], {"state": "value", "value": "9.9.9"})
+
     def test_the_session_record_does_not_change_the_other_kept_files(self):
         world = self.world({RECORD: saved("session-record.jsonl")})
         receipt = self.run_it(world)

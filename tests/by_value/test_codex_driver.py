@@ -275,11 +275,10 @@ class Observing(unittest.TestCase):
             self.assertEqual(state_of(got[field]), ("cannot tell", None), field)
         self.assertEqual(state_of(got["waiting_question"]), ("cannot tell", None))
 
-    def test_a_run_cut_short_has_no_usage_and_a_torn_last_line_is_skipped(self):
+    def test_a_run_cut_short_ending_in_a_torn_line_cannot_tell_what_the_line_held(self):
         got = self.group(events="events-cut-short.jsonl")
-        self.assertEqual(state_of(got["tokens_in"]), ("none", None))
-        self.assertEqual(state_of(got["session_id"]), ("value", "thread-0002"))
-        self.assertEqual(state_of(got["activity"]), ("value", 0))
+        for field in ("tokens_in", "tokens_out", "tokens_cached", "activity", "session_id"):
+            self.assertEqual(state_of(got[field]), ("cannot tell", None), field)
 
     def test_a_reached_limit_gives_its_reset_time(self):
         got = self.group(
@@ -360,6 +359,67 @@ class ALineTooLongToHold(unittest.TestCase):
                 )
                 for field in ("tokens_in", "tokens_out", "tokens_cached", "activity", "session_id"):
                     self.assertEqual(state_of(got[field]), ("cannot tell", None), field)
+
+
+class ALineThatIsNotWhole(unittest.TestCase):
+    """A line that does not parse is one a tool ended mid-write may leave: it is judged by its
+    first bytes, like a line the shell cut, and it is never counted as an item."""
+
+    WHOLE_TURN = (
+        '{"type":"thread.started","thread_id":"t-1"}\n'
+        '{"type":"item.completed","item":{"id":"i0"}}\n'
+        '{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":10,'
+        '"output_tokens":5}}\n'
+    )
+    CANNOT = ("cannot tell", None)
+
+    def observe(self, text):
+        return codex.observe(
+            SETTINGS, {"events": as_lines(text), "last_message": None, "session_record": None}
+        )["group"]
+
+    def test_a_turn_completed_cut_mid_line_leaves_nothing_a_plain_value(self):
+        got = self.observe(
+            self.WHOLE_TURN
+            + '{"type":"item.completed","item":{"id":"i1"}}\n{"type":"turn.completed","usage":{"inp'
+        )
+        for field in ("tokens_in", "tokens_out", "tokens_cached", "activity", "session_id"):
+            self.assertEqual(state_of(got[field]), self.CANNOT, field)
+
+    def test_an_item_completed_cut_mid_line_makes_only_the_activity_cannot_tell(self):
+        got = self.observe(self.WHOLE_TURN + '{"type":"item.completed","item":{"id":"i1","ty')
+        self.assertEqual(state_of(got["activity"]), self.CANNOT)
+        self.assertEqual(state_of(got["tokens_in"]), ("value", 100))
+        self.assertEqual(state_of(got["tokens_out"]), ("value", 5))
+        self.assertEqual(state_of(got["tokens_cached"]), ("value", 10))
+        self.assertEqual(state_of(got["session_id"]), ("value", "t-1"))
+
+    def test_a_stream_of_only_a_cut_thread_started_cannot_tell_anything_it_would_hold(self):
+        got = self.observe('{"type":"thread.star')
+        for field in ("tokens_in", "tokens_out", "tokens_cached", "activity", "session_id"):
+            self.assertEqual(state_of(got[field]), self.CANNOT, field)
+
+    def test_a_cut_thread_started_after_a_turn_started_cannot_tell_the_session(self):
+        got = self.observe('{"type":"turn.started"}\n{"type":"thread.sta')
+        self.assertEqual(state_of(got["session_id"]), self.CANNOT)
+
+    def test_a_cut_line_whose_first_bytes_name_a_kind_never_read_costs_nothing(self):
+        got = self.observe(self.WHOLE_TURN + '{"type":"item.started","item":{"id":"i1","com')
+        self.assertEqual(state_of(got["activity"]), ("value", 1))
+        self.assertEqual(state_of(got["tokens_in"]), ("value", 100))
+        self.assertEqual(state_of(got["session_id"]), ("value", "t-1"))
+
+    def test_a_whole_last_line_with_no_line_end_is_read_as_any_other(self):
+        got = self.observe(self.WHOLE_TURN + '{"type":"item.completed","item":{"id":"i1"}}')
+        self.assertEqual(state_of(got["activity"]), ("value", 2))
+        self.assertEqual(state_of(got["tokens_in"]), ("value", 100))
+        self.assertEqual(state_of(got["session_id"]), ("value", "t-1"))
+
+    def test_a_blank_line_holds_nothing(self):
+        got = self.observe("\n" + self.WHOLE_TURN + "\n   \n")
+        self.assertEqual(state_of(got["activity"]), ("value", 1))
+        self.assertEqual(state_of(got["tokens_out"]), ("value", 5))
+        self.assertEqual(state_of(got["session_id"]), ("value", "t-1"))
 
 
 class TheCountsAndTheSessionIdAreNeverInvented(unittest.TestCase):
