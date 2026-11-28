@@ -58,6 +58,17 @@ class TreeTest(unittest.TestCase):
         for helper in ("fixmode.py", "names.py", "commitmsgs.py"):
             shutil.copy(os.path.join(REPO, "checks", helper), os.path.join(self.tree, "checks"))
         shutil.copy(os.path.join(REPO, "pyproject.toml"), self.tree)
+        git_env = {
+            "PATH": os.environ["PATH"],
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_SYSTEM": os.devnull,
+        }
+        for args in (["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", *args], cwd=self.tree, env=git_env, check=True, timeout=60)
 
     def write(self, name, text):
         with open(os.path.join(self.tree, name), "w") as f:
@@ -71,11 +82,9 @@ class TreeTest(unittest.TestCase):
         env = {
             "PATH": os.environ["PATH"],
             "PYTHON": sys.executable,
-            # The tree has no git of its own; the commit-message check reads this repository
-            # over an empty range.
-            "COMMIT_CHECK_REPO": REPO,
+            # The commit-message check reads the tree's own one-commit repository, over an
+            # empty range.
             "COMMIT_CHECK_BASE": "HEAD",
-            "COMMIT_CHECK_HEAD": "HEAD",
         }
         return subprocess.run(
             [os.path.join(self.tree, "checks", "all.sh"), *args],
