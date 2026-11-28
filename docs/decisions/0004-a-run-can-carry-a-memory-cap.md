@@ -1,6 +1,6 @@
 # A run can carry a memory cap, held by the scope
 
-Status: accepted, 2026-11-27. Built as of `main` at `d89f730` (pull request 37): an optional `memory_limit_bytes` in the input document, held by the scope as a cap on memory and swap together, with `memory_limit` as a seventh ending. Not built: see Consequences.
+Status: accepted, 2026-11-27. Built as of `main` at `71aa930` (pull request 37): an optional `memory_limit_bytes` in the input document, held by the scope as a cap on memory and swap together, with `memory_limit` as a seventh ending. Not built: see Consequences.
 
 ## Context
 
@@ -12,7 +12,7 @@ A trial by hand on one machine (systemd 262, bubblewrap 0.13.1) came before the 
 
 - The cap is a setting in the input document, `memory_limit_bytes`: a whole number of bytes from 1 to 2^62. It is optional and has no default. Left out, the run has no cap and the machine is not asked anything.
 - The scope carries `MemoryMax` set to the number and `MemorySwapMax` set to zero, so memory and swap are capped together.
-- When the cap ends a run, the ending is a seventh one, `memory_limit`, next to `time_limit`. Both are the boundary ending the run at a limit the caller set. The record version went from 3 to 4.
+- When the cap ends a run, the ending is a seventh one, `memory_limit`, next to `time_limit`. Both are the boundary ending the run at a limit the caller set. The record version went from 3 to 4 (it is 5 as of `71aa930`, see [0006](0006-a-run-keeps-its-evidence.md)).
 - It is decided from the scope's own result (`oom-kill`, on a scope started with a cap), not from bubblewrap's report or an exit code. The receipt holds no exit code and `cannot tell` for the signal: what bubblewrap reports then is either nothing or `128 + 9`, and neither is the program's own exit.
 - A document that names a cap on a machine that cannot hold one is refused before anything is launched, in the check form and the run alike (reason `memory_cap_unavailable`, step `input_check`), with a line that says to leave the setting out to run without a cap. The machine is asked by a trial: a short scope of its own with a 64 MiB cap and no swap, whose `memory.max` and `memory.swap.max` must read back exactly as asked. The trial is started only when the document names a cap.
 - The cap is on the executor's scope only. A gate and the closing freeze run without one.
@@ -43,6 +43,7 @@ Choices made while building (pull request 37), separate from the answers above:
 - A machine-wide shortage reads the same as exceeding the cap. If the machine runs out of memory during a capped run and the kernel kills a process inside the scope, the scope's result is the same `oom-kill`, so the run reads as `memory_limit`. The reason line says so. Telling them apart needs the scope's peak (readable only for a failed scope) or the cgroup's counters (gone with the scope), and Shuttle reads neither.
 - A scope that ends `oom-kill` with no cap named is not `memory_limit`: it ends `ended_by_itself`.
 - Files kept in memory count against the cap: files written to the box's temporary folder, or to the place or run area where they sit on memory-backed storage such as a `tmpfs` `/tmp`. A program that allocated nothing and wrote files there ended `memory_limit` in review, and `ended_by_itself` with no cap.
+- The executor's own standard output and standard error are such files in the run area, so a program that only prints counts too, and nothing bounds its output ([0006](0006-a-run-keeps-its-evidence.md)).
 - A cap near or below what the box itself needs ends the run as `memory_limit`; in one review a trivial program needed about 4 MB plus a page. One machine only.
 - A child killed for the cap ends the whole run as `memory_limit`, even when the program would itself have exited 0 or 3. That is the intended reading.
 - Whether the settling reads close the window for every cap and machine is not shown by the code. In the runs tried, after they were added, small caps read as `memory_limit` in every run; that is observation.
