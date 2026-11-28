@@ -378,6 +378,39 @@ class TheRun(unittest.TestCase):
         )
         self.assertEqual(receipt["ending"]["ending"]["value"], "ended_by_itself")
 
+    def record_ending_with(self, last):
+        """A record whose last token_count line is `last`, after a complete one that read 10.0."""
+        first = (
+            '{"type":"session_meta","payload":{"id":"t","cli_version":"9.9.9"}}\n'
+            '{"type":"turn_context","payload":{"model":"example-model","effort":"low"}}\n'
+            '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":'
+            '{"used_percent":10.0,"resets_at":1700000000},"rate_limit_reached_type":null}}}\n'
+        )
+        return first + last
+
+    def test_a_last_line_cut_mid_line_is_not_passed_over_for_an_earlier_record(self):
+        whole = (
+            '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":'
+            '{"used_percent":100.0,"resets_at":1700000000},"rate_limit_reached_type":"x"}}}'
+        )
+        unknown = {"state": "cannot tell", "value": None}
+        cut = self.run_it(self.world({RECORD: self.record_ending_with(whole[:90])}))
+        group = cut["executor_driver"]
+        for field in ("quota_level", "vendor_limit_reached", "vendor_limit_reset"):
+            self.assertEqual(group[field], unknown, field)
+        self.assertEqual(
+            cut["execution"]["session_file_kept_at"]["state"], "value"
+        )  # the file is kept whole all the same
+
+    def test_a_complete_last_line_with_no_line_end_is_read(self):
+        whole = (
+            '{"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":'
+            '{"used_percent":100.0,"resets_at":1700000000},"rate_limit_reached_type":"x"}}}'
+        )
+        group = self.run_it(self.world({RECORD: self.record_ending_with(whole)}))["executor_driver"]
+        self.assertEqual(group["quota_level"], {"state": "value", "value": 100.0})
+        self.assertEqual(group["vendor_limit_reached"], {"state": "value", "value": True})
+
     def test_the_session_record_does_not_change_the_other_kept_files(self):
         world = self.world({RECORD: saved("session-record.jsonl")})
         receipt = self.run_it(world)

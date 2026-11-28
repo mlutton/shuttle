@@ -12,7 +12,7 @@ nothing: a message that is not the statement's shape is the shell's to refuse, a
 the decisions' to name.
 
 What the tool leaves is read a line at a time, so nothing held grows with the file. A line the
-shell had to cut is judged by its first bytes: when they show it was not one a field is read from,
+shell had to cut, and in the session record a line that does not parse, is judged by its first bytes: when they show it was not one a field is read from,
 it costs nothing; otherwise what it would have held reads "cannot tell".
 """
 
@@ -303,17 +303,20 @@ _RECORD_KINDS = ("session_meta", "turn_context", "token_count")
 
 def _fold_record(lines: Iterable[Line] | None) -> tuple[dict[str, dict[str, Any]], set[str]] | None:
     """The payload of the last record of each kind that is read, and the kinds a cut line may
-    have held: a field the driver reads that such a line may have held is "cannot tell"."""
+    have held: a field the driver reads that such a line may have held is "cannot tell". A line
+    that is not whole is one that was cut by the shell for its length, or that does not parse (a
+    tool ended mid-line leaves one as the file's last); both are judged by their first bytes. A
+    blank line holds nothing."""
     if lines is None:
         return None
     found: dict[str, dict[str, Any]] = {}
     lost: set[str] = set()
     for line, cut in lines:
-        if cut:
+        entry = None if cut else _object(line)
+        if cut or (entry is None and line.strip()):
             kind = _kind_of_cut(line)
             lost |= {k for k in _RECORD_KINDS if kind in (None, "event_msg", k)}
             continue
-        entry = _object(line)
         held = entry.get("payload") if entry else None
         if not isinstance(entry, dict) or not isinstance(held, dict):
             continue
