@@ -12,9 +12,12 @@ nothing: a message that is not the statement's shape is the shell's to refuse, a
 the decisions' to name.
 
 What the tool leaves is read a line at a time, so nothing held grows with the file. A line the
-shell had to cut, and in the session record a line that is not a JSON object, is judged by its
-first bytes: when they show it was not one a field is read from, it costs nothing; otherwise what
-it would have held reads "cannot tell".
+shell had to cut, and a line that is not a JSON object (text that does not parse, such as a last
+line a tool ended in the middle of writing), is judged by its first bytes: when they show it was
+not one a field is read from, it costs nothing; otherwise what it would have held reads "cannot
+tell". In the event stream a line cut for its length that names a completed item is counted as
+one, while a line that is not a JSON object and names one is not counted and makes the activity
+"cannot tell". A blank line holds nothing.
 """
 
 import json
@@ -244,17 +247,27 @@ class _Events:
         self.counts: dict[str, int | None] = {name: 0 for name in _COUNTS}
         self.started = False
         self.thread_id: str | None = None
-        self.lost = False  # a cut line that may have held something the driver reads
+        self.lost = False  # a line not whole that may have held something the driver reads
+        self.count_lost = False  # a line not whole that may have been an item, uncounted
 
     def add(self, line: bytes, cut: bool) -> None:
-        kind = _kind_of_cut(line) if cut else None
+        """A line cut for its length that names a completed item is counted. When it is the file's
+        last line and the tool was ended while writing it, the item may not have completed and the
+        count is one too many. A line that is not a JSON object (and not blank) may be one a tool
+        ended mid-write, so an item it names is not counted and the count reads "cannot tell"."""
         event = None if cut else _object(line)
+        if event is None and not cut and not line.strip():
+            return
+        kind = _kind_of_cut(line) if event is None else None
         if event is not None:
             kind = event.get("type") if isinstance(event.get("type"), str) else None
-        if cut and (kind is None or kind in _READ_FROM):
+        if event is None and (kind is None or kind in _READ_FROM):
             self.lost = True
         if kind == "item.completed":
-            self.completed_items += 1
+            if cut or event is not None:
+                self.completed_items += 1
+            else:
+                self.count_lost = True
         if event is None:
             return
         if kind == "thread.started":
@@ -288,7 +301,8 @@ class _Events:
         return pairs.cannot_tell() if self.thread_id is None else pairs.value(self.thread_id)
 
     def activity(self) -> Pair:
-        return pairs.cannot_tell() if self.lost else pairs.value(self.completed_items)
+        lost = self.lost or self.count_lost
+        return pairs.cannot_tell() if lost else pairs.value(self.completed_items)
 
 
 def _fold_events(lines: Iterable[Line] | None) -> _Events | None:
