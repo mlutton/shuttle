@@ -15,7 +15,9 @@ What the tool leaves is read a line at a time, so nothing held grows with the fi
 shell had to cut, and a line that is not a JSON object (text that does not parse, such as a last
 line a tool ended in the middle of writing), is judged by its first bytes: when they show it was
 not one a field is read from, it costs nothing; otherwise what it would have held reads "cannot
-tell". A blank line holds nothing.
+tell". In the event stream a line cut for its length that names a completed item is counted as
+one, while a line that is not a JSON object and names one is not counted and makes the activity
+"cannot tell". A blank line holds nothing.
 """
 
 import json
@@ -249,9 +251,10 @@ class _Events:
         self.count_lost = False  # a line not whole that may have been an item, uncounted
 
     def add(self, line: bytes, cut: bool) -> None:
-        """A line the shell cut for its length is a whole line of the file: an item it names is
-        counted. A line that is not a JSON object (and not blank) may be one a tool ended
-        mid-write, so an item it names is not counted and the count reads "cannot tell"."""
+        """A line cut for its length that names a completed item is counted. When it is the file's
+        last line and the tool was ended while writing it, the item may not have completed and the
+        count is one too many. A line that is not a JSON object (and not blank) may be one a tool
+        ended mid-write, so an item it names is not counted and the count reads "cannot tell"."""
         event = None if cut else _object(line)
         if event is None and not cut and not line.strip():
             return
