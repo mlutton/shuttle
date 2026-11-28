@@ -67,6 +67,12 @@ class Driver(Protocol):
         with them), and its final message when it has one (the tool is told this name)."""
         ...
 
+    def session_record_path(self) -> tuple[str, ...] | None:
+        """Where the tool writes its session record, below the run area: a regular-expression
+        pattern for each name on the way, the last for the record's own name; None when the tool
+        has none. A pattern matches a whole name."""
+        ...
+
     def observe(self, settings: Settings, saved: SavedOutput) -> Observed:
         """The driver group of the receipt, and whether the tool gave a final message, from what it left."""
         ...

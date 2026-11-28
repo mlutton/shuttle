@@ -97,6 +97,11 @@ def output_files(run_area: str) -> OutputFiles:
     }
 
 
+def session_record_path() -> None:
+    """A plain command has no session record."""
+    return None
+
+
 def observe(settings: Settings, saved: SavedOutput) -> Observed:
     """A plain command reports nothing of its own, and has no statement but its file.
 

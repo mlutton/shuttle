@@ -204,7 +204,7 @@ class StepResult(TypedDict, total=False):
     statement_hash: str
     statement_location: str
     claim: str
-    session_file: str
+    session_file: dict[str, str] | str  # as the kept files below
     # each kept file of the executor's output (shuttle.core.evidence): {"kept_at", "hash"}, "" for
     # none; a key left out reads "cannot tell"
     standard_output_kept: dict[str, str] | str
@@ -378,6 +378,8 @@ class RunState(TypedDict, total=False):
     setup_variables: dict[str, str]  # what the driver's setup passes to the executor
     executor_duration: float
     executor_driver_observations: ExecutorDriverGroup
+    # what to do for the tool's session record and where it is (shuttle.shell.session_record)
+    session_record: tuple[Literal["copy", "none", "cannot_tell"], str]
     conclusion: Conclusion
 
 

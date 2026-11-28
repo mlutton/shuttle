@@ -11,8 +11,8 @@ claim is passed on as the word the statement holds. The kept copy is then copied
 statement location, where nothing is replaced: a name taken there since the start is left as it is
 and does not change what was kept or judged. It is written into the folder the location's parent
 resolved to when the run began, and only when the stop is confirmed and the parent still resolves
-there; otherwise nowhere (a parent the executor swapped for a link is not followed). The session
-file and the list of changed files belong to later steps.
+there; otherwise nowhere (a parent the executor swapped for a link is not followed). The list of changed
+files belongs to a later step.
 
 The executor's standard output and standard error, and the final message its driver's tool left, are
 each copied unedited to a name beside the statement's (shuttle.core.evidence), made readable and
@@ -24,6 +24,11 @@ regular file in its place (never followed), and a file that could not be moved o
 before the tear-down, which removes the files it copies from, and for every ending in which the
 executor was started, and for `program_not_started`, where the box was started and could not run
 the program.
+
+The tool's session record is kept the same way (`keep_session_record`), when the one decision of
+`shuttle.shell.session_record` names exactly one file; that decision also chose the file the driver
+read at the observing step. Several files or an odd thing on the way, or a failure to copy or hash,
+read "cannot tell" for that field alone.
 
 A result key left out reads as "cannot tell" in the receipt; an empty text reads as "none".
 """
@@ -41,15 +46,14 @@ from shuttle.core.shapes import (
     RunState,
     StepResult,
 )
-from shuttle.shell import statement_schema, the_driver
+from shuttle.shell import session_record, statement_schema, the_driver
 
-# Looked, and there is nothing. A plain command has no session file of its own to keep.
+# Looked, and there is nothing.
 NOTHING: StepResult = {
     "statement_state": "",
     "statement_hash": "",
     "statement_location": "",
     "claim": "",
-    "session_file": "",
 }
 
 
@@ -85,14 +89,14 @@ def keep_statement(
     )
     try:
         world.files.copy(inner, kept)
-        held: StepResult = {"session_file": "", **_judged(world, kept)}
+        held = _judged(world, kept)
     except (
         IsADirectoryError,
         NotARegularFile,
     ):  # a folder, a link, a pipe, a device: not a statement
         return {**NOTHING, "statement_state": statement.WRONG_SHAPE}
     except OSError:
-        return {"session_file": ""}  # looked and could not keep it: the four fields cannot tell
+        return {}  # looked and could not keep it: the four fields cannot tell
     target = copy_to(location)
     if target is not None:
         with contextlib.suppress(OSError):  # the location is another's if taken; leave it
@@ -130,6 +134,27 @@ def keep_output(world: Operations, source: HeaderSource, files: OutputFiles) -> 
     return cast(StepResult, kept)
 
 
+def keep_session_record(
+    world: Operations, source: HeaderSource, found: tuple[str, str]
+) -> StepResult:
+    """The result for the session record, as its field's key alone: "none" for nothing looked for
+    or found there, where it was kept and its hash for the one file, and no key (cannot tell) for
+    several or an odd thing on the way, or for a failure to copy or hash. `found` is the decision
+    (`shuttle.shell.session_record`) that also chose the file the driver read."""
+    todo, name = found
+    if todo != "copy":
+        return {"session_file": ""} if todo == "none" else {}
+    try:
+        kept = decisions.join_path(
+            source["records_location"],
+            evidence.kept_name(source["request_id"], evidence.SESSION_FILE),
+        )
+        world.files.copy_private(name, kept)
+        return {"session_file": {"kept_at": kept, "hash": world.files.hash(kept)}}
+    except Exception:  # a failure to keep evidence never changes the run's ending
+        return {}
+
+
 def step(state: RunState) -> None:
     source = state["facts"].get("header_source")
     if source is None:
@@ -147,4 +172,9 @@ def step(state: RunState) -> None:
 
     statement_result = keep_statement(world, source, inner, location if area else None, copy_to)
     files = the_driver.of(state["raw"]).output_files(area) if area else {}
-    state["stand_ins"]["kept_files"] = {**statement_result, **keep_output(world, source, files)}
+    session = keep_session_record(world, source, session_record.of(state))
+    state["stand_ins"]["kept_files"] = {
+        **statement_result,
+        **keep_output(world, source, files),
+        **session,
+    }
