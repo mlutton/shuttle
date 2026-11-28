@@ -20,22 +20,27 @@ ADDRESS_KB = 3145728
 FIX_FAILED = "fix: failed; ruff could not finish (its output is on standard error)"
 
 STAND_IN = """#!/bin/sh
-# Stand-in for python3. FAIL_STAGE is lint, format, types, tests or real; MISSING is ruff, mypy or coverage.
+# Stand-in for python3. FAIL_STAGE is commits, lint, format, types, tests or real; MISSING is ruff, mypy or coverage.
 case "$*" in
   "-m ruff --version")  [ "$MISSING" = ruff ] && { echo "No module named ruff" >&2; exit 1; }; exit 0 ;;
   "-m mypy --version")  [ "$MISSING" = mypy ] && { echo "No module named mypy" >&2; exit 1; }; exit 0 ;;
   "-m coverage --version")  [ "$MISSING" = coverage ] && { echo "No module named coverage" >&2; exit 1; }; exit 0 ;;
+  *commitmsgs.py)       stage=commits ;;
   "-m ruff check"*)     stage=lint ;;
   "-m ruff format"*)    stage=format ;;
   "-m mypy"*)           stage=types ;;
-  "-m unittest discover -s tests/by_value"*)  stage=tests ;;
-  "-m unittest discover -s tests/command"*)   stage=real ;;
-  "-m unittest discover -s tests/boundary"*)  stage=real ;;
+  "-m unittest discover -s tests/by_value"*)  stage=tests; ran=3; skipped=1 ;;
+  "-m unittest discover -s tests/command"*)   stage=real; ran=1; skipped=0 ;;
+  "-m unittest discover -s tests/boundary"*)  stage=real; ran=2; skipped=2 ;;
   *fixmode.py)          echo "fix: stand-in"; exit "${FIX_EXIT:-0}" ;;
   *) echo "unexpected call: $*" >&2; exit 99 ;;
 esac
 [ -n "$LIMITS_FILE" ] && echo "$stage: file blocks $(ulimit -f), address kilobytes $(ulimit -v)" >> "$LIMITS_FILE"
 echo "$stage: tool output"
+if [ -n "$ran" ] && [ -z "$NO_COUNT" ]; then
+  echo "Ran $ran test$([ "$ran" -ne 1 ] && echo s) in 0.001s"; echo
+  if [ "$skipped" -eq 0 ]; then echo OK; else echo "OK (skipped=$skipped)"; fi
+fi
 [ "$FAIL_STAGE" = "$stage" ] && exit "${FAIL_CODE:-1}"
 exit 0
 """
@@ -83,17 +88,30 @@ class CheckScriptTest(unittest.TestCase):
         self.assertEqual(
             result.stdout.splitlines(),
             [
+                "commits: passed",
                 "lint: passed",
                 "format: passed",
                 "types: passed",
                 "tests: passed",
                 "real: passed",
+                "tests run: 6, skipped: 3",
                 "check: passed",
             ],
         )
 
+    def test_the_count_line_says_so_when_the_test_output_holds_no_count(self):
+        result = self.check(NO_COUNT="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines()[-2:],
+            ["tests run: count not found in the test output", "check: passed"],
+        )
+
+    def test_a_failed_run_prints_no_count_line(self):
+        self.assertNotIn("tests run", self.check(FAIL_STAGE="real").stdout)
+
     def test_a_failing_stage_exits_1_and_the_last_line_names_it(self):
-        for stage in ("lint", "format", "types", "tests", "real"):
+        for stage in ("commits", "lint", "format", "types", "tests", "real"):
             with self.subTest(stage=stage):
                 result = self.check(FAIL_STAGE=stage)
                 self.assertEqual(result.returncode, 1)
@@ -170,7 +188,13 @@ class CheckScriptTest(unittest.TestCase):
 
     def test_a_failing_stage_stops_the_later_stages(self):
         result = self.check(FAIL_STAGE="lint")
-        self.assertEqual(result.stdout.splitlines(), ["lint: failed", "check: failed: lint"])
+        self.assertEqual(
+            result.stdout.splitlines(), ["commits: passed", "lint: failed", "check: failed: lint"]
+        )
+
+    def test_a_failing_commits_stage_runs_first_and_stops_everything_after_it(self):
+        result = self.check(FAIL_STAGE="commits")
+        self.assertEqual(result.stdout.splitlines(), ["commits: failed", "check: failed: commits"])
 
     def test_a_missing_tool_exits_2_and_names_the_tool_and_the_install_command(self):
         for tool in ("ruff", "mypy", "coverage"):

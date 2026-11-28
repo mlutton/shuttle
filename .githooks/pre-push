@@ -2,7 +2,7 @@
 # Refuses a push unless the check script passes on the tip of each ref being pushed.
 # It runs checks/all.sh and nothing else, on a copy of that commit's files in a
 # temporary folder, so uncommitted changes in the working folder neither pass nor
-# fail a push; the one exception is checks/interpreter.sh, read from the working folder.
+# fail a push (the commit messages of the commits it adds are read, though); the one exception is checks/interpreter.sh, read from the working folder.
 # A deleted branch has nothing to check.
 # Switch it on, once per clone:  git config core.hooksPath .githooks
 root=$(git rev-parse --show-toplevel) || exit 1
@@ -38,6 +38,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         refuse "could not read the commit $local_sha ($local_ref); nothing was pushed"
     [ -x "$folder/checks/all.sh" ] ||
         refuse "checks/all.sh is missing or not executable in $local_sha ($local_ref); nothing was pushed"
-    "$folder/checks/all.sh" ||
+    # The copy has no .git, so the commit-message check is told where the commits are.
+    COMMIT_CHECK_REPO=$root COMMIT_CHECK_HEAD=$local_sha "$folder/checks/all.sh" ||
         refuse "the check did not pass on $local_sha ($local_ref); fix it, commit, and push again"
 done

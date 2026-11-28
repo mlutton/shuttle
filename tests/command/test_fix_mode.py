@@ -55,7 +55,7 @@ class TreeTest(unittest.TestCase):
         self.tree = folder.name
         os.mkdir(os.path.join(self.tree, "checks"))
         shutil.copy(SCRIPT, os.path.join(self.tree, "checks", "all.sh"))
-        for helper in ("fixmode.py", "names.py"):
+        for helper in ("fixmode.py", "names.py", "commitmsgs.py"):
             shutil.copy(os.path.join(REPO, "checks", helper), os.path.join(self.tree, "checks"))
         shutil.copy(os.path.join(REPO, "pyproject.toml"), self.tree)
 
@@ -68,7 +68,15 @@ class TreeTest(unittest.TestCase):
             return f.read()
 
     def script(self, *args):
-        env = {"PATH": os.environ["PATH"], "PYTHON": sys.executable}
+        env = {
+            "PATH": os.environ["PATH"],
+            "PYTHON": sys.executable,
+            # The tree has no git of its own; the commit-message check reads this repository
+            # over an empty range.
+            "COMMIT_CHECK_REPO": REPO,
+            "COMMIT_CHECK_BASE": "HEAD",
+            "COMMIT_CHECK_HEAD": "HEAD",
+        }
         return subprocess.run(
             [os.path.join(self.tree, "checks", "all.sh"), *args],
             capture_output=True,
@@ -144,7 +152,9 @@ class FixModeTest(TreeTest):
 
         check = self.script()  # the unfixable findings still fail the check; the fixed files do not
         self.assertEqual(check.returncode, 1)
-        self.assertEqual(check.stdout.splitlines(), ["lint: failed", "check: failed: lint"])
+        self.assertEqual(
+            check.stdout.splitlines(), ["commits: passed", "lint: failed", "check: failed: lint"]
+        )
         self.assertIn("deep.py", check.stderr)
         self.assertNotIn("a.py", check.stderr.replace("deep.py", ""))
         self.assertNotIn("my file.py", check.stderr)
