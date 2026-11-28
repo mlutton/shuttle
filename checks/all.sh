@@ -3,6 +3,11 @@
 # call this script and nothing else.
 #
 # Runs, in order, and stops at the first stage that fails:
+#   commits checks/commitmsgs.py: the commits this branch adds on top of its base carry no
+#           session line, claude.ai link, email address other than a noreply one, or
+#           home-folder path in their messages (commits already on the base are not checked;
+#           the script's header says how the range is found and that a range that cannot be
+#           worked out is a failure, as a missing tool is)
 #   lint    ruff check .
 #   format  ruff format --check .
 #   types   mypy (strict, over shuttle/ and checks/; see pyproject.toml)
@@ -19,7 +24,14 @@
 # Every folder under tests/ that holds tests is in exactly one of the two (a test pins it);
 # tests/rehearsal and tests/hostile hold helpers and tables, not tests.
 # Prints one line per stage ("<stage>: passed" or "<stage>: failed"; a failed stage's
-# own output goes to standard error), then a last line on standard output:
+# own output goes to standard error), then, when every stage passed, a line with how many tests
+# the tests and real stages ran, read from the "Ran N tests" and "skipped=K" lines unittest
+# prints (a count of the same tests the report counts):
+#   tests run: <N>, skipped: <K>
+# or, when those lines are not in the output: "tests run: count not found in the test output";
+# when only some are (the tests stage makes one unittest run and the real stage two), the line
+# says the total is too low.
+# Then a last line on standard output:
 #   check: passed
 #   check: failed: <stage>
 # The format stage adds how to fix it: "check: failed: format; fix it with: ./checks/all.sh --fix"
@@ -120,7 +132,27 @@ unsettable="the real stage's %s limit cannot be set, because this shell's own li
 }
 
 output=$(mktemp) || exit 2
+ran=0
+skipped=0
+counted=no
+incomplete=no
 trap 'rm -f "$output"' EXIT
+
+# Adds this stage's unittest runs to the totals: "Ran 12 tests in 0.1s" and, after a run with
+# skips, "OK (skipped=3)" (one pair per unittest run; the real stage makes two).
+count_tests() {
+    found=0
+    for n in $(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' "$output"); do
+        ran=$((ran + n))
+        counted=yes
+        found=$((found + 1))
+    done
+    # One "Ran" line per unittest run: the tests stage makes one run, the real stage two.
+    [ "$found" -eq "$1" ] || incomplete=yes
+    for n in $(sed -n 's/^OK (.*skipped=\([0-9][0-9]*\).*/\1/p' "$output"); do
+        skipped=$((skipped + n))
+    done
+}
 
 stage() {
     name=$1
@@ -130,6 +162,7 @@ stage() {
     code=$?
     if [ "$code" -eq 0 ]; then
         echo "$name: passed"
+        case "$name" in tests) count_tests 1 ;; real) count_tests 2 ;; esac
         return 0
     fi
     echo "$name: failed"
@@ -148,6 +181,7 @@ stage() {
     exit 1
 }
 
+stage commits 0 "$PYTHON" checks/commitmsgs.py
 stage lint 0 "$PYTHON" -m ruff check .
 stage format 0 "$PYTHON" -m ruff format --check .
 stage types 0 "$PYTHON" -m mypy
@@ -158,4 +192,13 @@ stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$PYTHON" -m unittest disc
 stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c \
     'ulimit -f "$1" && ulimit -v "$2" && "$0" -m unittest discover -s tests/command -t tests && "$0" -m unittest discover -s tests/boundary -t tests' \
     "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB"
+if [ "$counted" = yes ]; then
+    if [ "$incomplete" = yes ]; then
+        echo "tests run: $ran, skipped: $skipped (a test run's count was not found in its output, so the total is too low)"
+    else
+        echo "tests run: $ran, skipped: $skipped"
+    fi
+else
+    echo "tests run: count not found in the test output"
+fi
 echo "check: passed"

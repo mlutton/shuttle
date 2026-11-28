@@ -91,6 +91,17 @@ class PrePushHookTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(self.remote_has_main())
 
+    def test_the_check_is_told_where_the_repository_and_the_pushed_tip_are(self):
+        path = os.path.join(self.work, "checks", "all.sh")
+        with open(path, "w") as f:
+            f.write('#!/bin/sh\necho "$COMMIT_CHECK_REPO $COMMIT_CHECK_HEAD" >&2\n')
+        os.chmod(path, 0o755)
+        self.commit_all("check")
+        tip = self.git("rev-parse", "HEAD", cwd=self.work).stdout.strip()
+        result = self.git("push", "origin", "main", cwd=self.work)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"{os.path.realpath(self.work)} {tip}", result.stderr)
+
     def test_a_failing_check_refuses_the_push_and_nothing_leaves(self):
         self.commit_check(1)
         result = self.git("push", "origin", "main", cwd=self.work)

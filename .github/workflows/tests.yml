@@ -17,6 +17,10 @@ jobs:
       SHUTTLE_REQUIRE_BOUNDARY: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commit-message check reads the commits the pull request adds, so the clone is
+          # not shallow.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -26,6 +30,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Run the check
         run: ./checks/all.sh
+        env:
+          # The pull request's own commits, not GitHub's merge of them into the base.
+          COMMIT_CHECK_BASE: ${{ github.event.pull_request.base.sha }}
+          COMMIT_CHECK_HEAD: ${{ github.event.pull_request.head.sha }}
       - name: Report tests, time, memory and coverage
         # A second run of the suite, under coverage (see checks/report.py). It never changes
         # whether the job passes; if the report cannot be made, it says so in one line. The
@@ -57,6 +65,10 @@ jobs:
       SHUTTLE_REQUIRE_BOUNDARY: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The commit-message check reads the commits the pull request adds, so the clone is
+          # not shallow.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -80,6 +92,8 @@ jobs:
         run: ./checks/base-check.sh "$BASE_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          COMMIT_CHECK_BASE: ${{ github.event.pull_request.base.sha }}
+          COMMIT_CHECK_HEAD: ${{ github.event.pull_request.head.sha }}
       - name: Keep the guard listing as a build artifact
         if: always()
         uses: actions/upload-artifact@v4

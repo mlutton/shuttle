@@ -18,6 +18,10 @@ Five roles. Each role on a change is held by a different agent.
 6. **Audit.** After the last review's "ready to merge". Done when the auditor has read every comment and docstring the change adds or touches against the code at the head commit and cut each one that fails **Comments give reasons** (corrected only where a reason would be lost), and cut each document line the change adds or touches that is untrue or names something that is gone; and the planner has read the auditor's commit and confirmed it changes words only, with the hosted checks green. That confirmation stands for a review of that commit; the verdict merged on is the last review's.
 7. **Merge.** The owner merges on "ready to merge". Done when each note from the reviews is filed as follow-up work, where the planner keeps it.
 
+## Public text
+
+Every commit message is public: it holds no `Claude-Session:` line or `claude.ai` link, no email address other than a `users.noreply.github.com` address or `noreply@anthropic.com`, and no path under a home folder. `./checks/all.sh` refuses a branch whose new commit messages break this (`checks/commitmsgs.py`); commits already on `main` are not checked.
+
 ## After every merge
 
 The planner asks of each finding: could a machine have caught this? One that could becomes a check in the next pull request.
