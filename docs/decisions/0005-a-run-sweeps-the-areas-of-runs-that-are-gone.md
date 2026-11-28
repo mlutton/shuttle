@@ -1,6 +1,6 @@
 # A run sweeps the run areas of runs that are gone
 
-Status: accepted, 2026-11-27. Built as of `main` at `d89f730` (pull requests 38 and 39): each run holds a lock beside its run area, and a real run's set-up removes the areas of runs whose Shuttle is gone. Not built: see Consequences.
+Status: accepted, 2026-11-27. Built as of `main` at `71aa930` (pull requests 38 and 39): each run holds a lock beside its run area, and a real run's set-up removes the areas of runs whose Shuttle is gone. Not built: see Consequences.
 
 ## Context
 
