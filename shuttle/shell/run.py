@@ -40,6 +40,7 @@ from shuttle.shell import (
     move_kept_files,
     opening_fingerprint,
     records,
+    session_record,
     set_up_run_area,
     stand_ins,
     stop_and_confirm_empty,
@@ -202,7 +203,8 @@ def step_observe(state: RunState) -> None:
     world, raw = state["world"], state["raw"]
     driver = the_driver.of(raw)
     area = state.get("run_area")
-    saved = the_driver.saved_output(world, driver, area) if area else None
+    record = session_record.of(state)[1] or None
+    saved = the_driver.saved_output(world, driver, area, record) if area else None
     if saved is None:
         saved = {"events": None, "last_message": None, "session_record": None}
     observed = driver.observe(raw["executor"]["settings"], saved)

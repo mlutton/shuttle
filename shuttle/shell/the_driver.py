@@ -83,10 +83,12 @@ def launch_context(world: Operations, raw: Mapping[str, Any], run_area: str) -> 
 LINE_LIMIT = 1 << 20
 
 
-def saved_output(world: Operations, driver: Driver, run_area: str) -> SavedOutput:
+def saved_output(
+    world: Operations, driver: Driver, run_area: str, session_record: str | None
+) -> SavedOutput:
     """What the tool left, each file a single pass over its lines, or None when it is not there
-    or cannot be opened. The session record is not found yet (the file operations cannot list a
-    folder)."""
+    or cannot be opened. `session_record` is the name of the one session record the run keeps
+    (shuttle.shell.session_record), None when there is not one."""
     files = driver.output_files(run_area)
 
     def lines(name: str | None) -> Iterator[Line] | None:
@@ -100,7 +102,7 @@ def saved_output(world: Operations, driver: Driver, run_area: str) -> SavedOutpu
     return {
         "events": lines(files.get("events")),
         "last_message": lines(files.get("last_message")),
-        "session_record": None,
+        "session_record": lines(session_record),
     }
 
 

@@ -172,6 +172,13 @@ def output_files(run_area: str) -> OutputFiles:
     }
 
 
+def session_record_path() -> tuple[str, ...]:
+    """Where the tool writes its session record, below the run area: a pattern for each name on
+    the way, the last for the file (`<tool home>/sessions/<year>/<month>/<day>/rollout-<time>-<id>.jsonl`)."""
+    home = [re.escape(name) for name in _HOME.split("/")]
+    return (*home, "sessions", "[0-9]{4}", "[0-9]{2}", "[0-9]{2}", r"rollout-[^/]+\.jsonl")
+
+
 def launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
     """`exec` mode with the event stream on standard output and the final message in a file.
 

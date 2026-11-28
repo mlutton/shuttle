@@ -2,10 +2,13 @@
 
 A run keeps three files unedited beside the statement, in the records folder the
 executor cannot see: what the executor wrote to its standard output and to its standard error,
-and the final message the driver's tool left (a driver whose tool leaves none keeps none). Nothing is
-scrubbed: a kept file holds whatever the executor printed.
+and the final message the driver's tool left (a driver whose tool leaves none keeps none). It
+keeps a fourth, the tool's session record, when exactly one regular file is where the driver says
+the tool writes it. Nothing is scrubbed: a kept file holds whatever the executor printed.
 """
 
+import re
+from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
 # The three kept files, by what each is. A kind names the receipt field (`<kind>_kept`) and, with
@@ -52,3 +55,60 @@ def what_to_do(kind: str, named: bool, look: str) -> Step:
     if look == "missing" and kind == "final_message":
         return "none"
     return "cannot_tell"
+
+
+# The kind of the session record, which is kept under `kept_name` like the others. Its receipt field
+# is `session_file_kept_at`, so it is not one of `KINDS`.
+SESSION_FILE: Final = "session_file"
+
+# What the shell saw below a folder: each name looked at, with what it found there ("file", "folder",
+# "link" or "other", as `what_to_do` reads them) and what it saw below that name (nothing unless it
+# was a folder the way leads through).
+type Seen = Mapping[str, tuple[str, Seen]]
+
+
+def on_the_way(levels: Sequence[str], depth: int, name: str) -> bool:
+    """Whether `name`, found at `depth` below the run area, is a name the way to the session record
+    goes through. `levels` is the driver's `session_record_path`: a pattern for each name from the
+    run area down to the record, the last for the record itself. Names that are not on the way are
+    never looked at."""
+    return depth < len(levels) and re.fullmatch(levels[depth], name) is not None
+
+
+def _records_below(
+    levels: Sequence[str], depth: int, seen: Seen, way: tuple[str, ...]
+) -> tuple[list[tuple[str, ...]], bool]:
+    """(the regular files at the end of the way, whether anything on the way is not a plain folder
+    or, at the end, not a regular file). A name that is not on the way is not looked at."""
+    files: list[tuple[str, ...]] = []
+    odd = False
+    for name, (look, below) in seen.items():
+        if not on_the_way(levels, depth, name):
+            continue
+        if depth == len(levels) - 1:
+            if look == "file":
+                files.append((*way, name))
+            else:
+                odd = True
+        elif look == "folder":
+            more, wrong = _records_below(levels, depth + 1, below, (*way, name))
+            files += more
+            odd = odd or wrong
+        else:
+            odd = True
+    return files, odd
+
+
+def which_session_record(levels: Sequence[str], seen: Seen) -> tuple[Step, tuple[str, ...]]:
+    """What the step does for the session record, and the names from the run area down to the file
+    when it is "copy". The same decision says which file the driver reads and which file is kept.
+
+    "copy" is exactly one regular file at the end of the way. "none" is nothing at the end of it:
+    the way is not there, or no folder on it holds the file. "cannot_tell" is anything else: several
+    files (the newest is never picked), or a link, a pipe, a device or a socket anywhere on the way
+    (a link is never followed), or a file where a folder is expected.
+    """
+    files, odd = _records_below(levels, 0, seen, ())
+    if odd or len(files) > 1:
+        return "cannot_tell", ()
+    return ("copy", files[0]) if files else ("none", ())
