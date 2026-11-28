@@ -37,7 +37,7 @@ case "$*" in
 esac
 [ -n "$LIMITS_FILE" ] && echo "$stage: file blocks $(ulimit -f), address kilobytes $(ulimit -v)" >> "$LIMITS_FILE"
 echo "$stage: tool output"
-if [ -n "$ran" ] && [ -z "$NO_COUNT" ]; then
+if [ -n "$ran" ] && [ -z "$NO_COUNT" ] && [ "$stage:$ran" != "$NO_COUNT_FOR" ]; then
   echo "Ran $ran test$([ "$ran" -ne 1 ] && echo s) in 0.001s"; echo
   if [ "$skipped" -eq 0 ]; then echo OK; else echo "OK (skipped=$skipped)"; fi
 fi
@@ -106,6 +106,14 @@ class CheckScriptTest(unittest.TestCase):
             result.stdout.splitlines()[-2:],
             ["tests run: count not found in the test output", "check: passed"],
         )
+
+    def test_a_run_whose_count_is_missing_is_said_to_leave_the_total_too_low(self):
+        for left_out in ("tests:3", "real:2"):
+            with self.subTest(left_out=left_out):
+                result = self.check(NO_COUNT_FOR=left_out)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                count = result.stdout.splitlines()[-2]
+                self.assertRegex(count, r"^tests run: \d+, skipped: \d+ \(.*total is too low\)$")
 
     def test_a_failed_run_prints_no_count_line(self):
         self.assertNotIn("tests run", self.check(FAIL_STAGE="real").stdout)

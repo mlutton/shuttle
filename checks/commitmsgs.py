@@ -31,7 +31,15 @@ SESSION_LINE = (
     re.compile(r"^[ \t]*Claude-Session:", re.IGNORECASE | re.MULTILINE),
 )
 CLAUDE_LINK = ("claude.ai link", re.compile(r"claude\.ai/", re.IGNORECASE))
-EMAIL = ("email address", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"))
+EMAIL = (
+    "email address",
+    # The last label is letters only and ends the address, so a version pin ("tool@1.2.3",
+    # "actions/checkout@v4.1.0") is not one; "host:path" after it makes it an ssh address
+    # ("git@host.com:org/repo.git"), not one either.
+    re.compile(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])(?!:[\w~./-])"
+    ),
+)
 HOME_PATH = (
     "home-folder path",
     # Not after a word character, dot, slash or hyphen, so "docs/home/x/y" is not one; the name

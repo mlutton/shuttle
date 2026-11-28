@@ -107,6 +107,24 @@ class CommitCheckTest(unittest.TestCase):
         self.commit(BAD)
         self.assertEqual(self.check().returncode, 1)
 
+    def test_the_base_is_origin_main_when_both_it_and_main_exist(self):
+        self.commit("first")
+        clone = os.path.join(self.folder, "clone")
+        self.git("clone", "-q", self.work, clone, cwd=self.folder)
+        bad = self.commit(BAD, repo=clone)  # main is ahead of origin/main
+        result = self.check(repo=clone)
+        self.assertEqual(result.stdout, f"commit {bad[:7]}: Claude-Session line\n")
+
+    def test_a_bad_commit_brought_in_by_merging_a_side_branch_is_refused(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "side", cwd=self.work)
+        bad = self.commit(BAD)
+        self.git("switch", "-q", "-c", "topic", "main", cwd=self.work)
+        self.commit("topic work")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge the side branch", "side", cwd=self.work)
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.stdout, f"commit {bad[:7]}: Claude-Session line\n")
+
     def test_a_folder_with_no_repository_is_a_failure_saying_so_in_one_line(self):
         bare = os.path.join(self.folder, "plain")
         os.mkdir(bare)

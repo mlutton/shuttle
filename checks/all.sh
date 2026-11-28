@@ -28,7 +28,9 @@
 # the tests and real stages ran, read from the "Ran N tests" and "skipped=K" lines unittest
 # prints (a count of the same tests the report counts):
 #   tests run: <N>, skipped: <K>
-# or, when those lines are not in the output: "tests run: count not found in the test output".
+# or, when those lines are not in the output: "tests run: count not found in the test output";
+# when only some are (the tests stage makes one unittest run and the real stage two), the line
+# says the total is too low.
 # Then a last line on standard output:
 #   check: passed
 #   check: failed: <stage>
@@ -133,15 +135,20 @@ output=$(mktemp) || exit 2
 ran=0
 skipped=0
 counted=no
+incomplete=no
 trap 'rm -f "$output"' EXIT
 
 # Adds this stage's unittest runs to the totals: "Ran 12 tests in 0.1s" and, after a run with
 # skips, "OK (skipped=3)" (one pair per unittest run; the real stage makes two).
 count_tests() {
+    found=0
     for n in $(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' "$output"); do
         ran=$((ran + n))
         counted=yes
+        found=$((found + 1))
     done
+    # One "Ran" line per unittest run: the tests stage makes one run, the real stage two.
+    [ "$found" -eq "$1" ] || incomplete=yes
     for n in $(sed -n 's/^OK (.*skipped=\([0-9][0-9]*\).*/\1/p' "$output"); do
         skipped=$((skipped + n))
     done
@@ -155,7 +162,7 @@ stage() {
     code=$?
     if [ "$code" -eq 0 ]; then
         echo "$name: passed"
-        case "$name" in tests | real) count_tests ;; esac
+        case "$name" in tests) count_tests 1 ;; real) count_tests 2 ;; esac
         return 0
     fi
     echo "$name: failed"
@@ -186,7 +193,11 @@ stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c \
     'ulimit -f "$1" && ulimit -v "$2" && "$0" -m unittest discover -s tests/command -t tests && "$0" -m unittest discover -s tests/boundary -t tests' \
     "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB"
 if [ "$counted" = yes ]; then
-    echo "tests run: $ran, skipped: $skipped"
+    if [ "$incomplete" = yes ]; then
+        echo "tests run: $ran, skipped: $skipped (a test run's count was not found in its output, so the total is too low)"
+    else
+        echo "tests run: $ran, skipped: $skipped"
+    fi
 else
     echo "tests run: count not found in the test output"
 fi

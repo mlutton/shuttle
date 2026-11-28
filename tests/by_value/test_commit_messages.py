@@ -55,6 +55,40 @@ class RulesTest(unittest.TestCase):
         message = "Fix\n\nnoreply@anthropic.com person@example.org\n"
         self.assertEqual(self.rules(message), ["email address"])
 
+    def test_the_allowed_addresses_pass_in_any_letter_case(self):
+        for address in ("NoReply@Anthropic.COM", "Someone@Users.NoReply.GitHub.com"):
+            with self.subTest(address=address):
+                self.assertEqual(self.rules(f"Fix\n\nCo-Authored-By: P <{address}>\n"), [])
+
+    def test_a_version_pin_or_an_ssh_address_is_not_an_email_address(self):
+        for text in (
+            "Pin ruff@0.5.1 for the build",
+            "Bump actions/checkout@v4.1.0",
+            "Bump @types/node@20.1.0",
+            "Clone git@github.com:org/repo.git first",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.rules(text), [])
+
+    def test_every_plain_address_is_still_refused(self):
+        for text in (
+            "person@example.org",
+            "PERSON@EXAMPLE.ORG",
+            "mail person@example.org.",
+            "Co-Authored-By: P <person@example.org>",
+            "a.b+c@mail.example.co.uk, thanks",
+            "person@example.org: thanks",
+            "(person@example.org)",
+            "noreply@anthropic.com.evil.org",
+            "a@users.noreply.github.com.evil.org",
+            "a@notusers.noreply.github.com",
+            "noreply@anthropic.co",
+            "xnoreply@anthropic.com",
+            "a@evil-users.noreply.github.com",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.rules(f"Fix\n\n{text}\n"), ["email address"])
+
     def test_a_path_under_a_home_folder_is_refused(self):
         for text in ("/home/someone/x", "in /Users/someone/code/x.", "(/home/someone/)"):
             with self.subTest(text=text):
