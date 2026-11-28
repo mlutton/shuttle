@@ -2,9 +2,11 @@
 
 The step that observes reads the record to fill the receipt's driver group, and the step that moves
 kept files keeps it. Both ask here, and the first to ask looks: the answer is held in the run's
-state, so the file read and the file kept are the same file by one decision
+state, so the file read and the file kept are the same name by one decision
 (`shuttle.core.evidence.which_session_record`). Looking is the world's `list_names` and `look_at`,
-which never follow a link, and only names the driver's path goes through are looked at.
+which never follow a link, and only names the driver's path goes through are looked at. The later
+read for the driver (`read_lines`) opens that name and may follow a link put there after the
+decision, and the copy refuses one: the same name is not a guarantee of the same file.
 """
 
 from shuttle.core import evidence

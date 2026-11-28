@@ -310,7 +310,7 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
         )
         self.assertEqual(
             group["tool_version"], "cannot tell"
-        )  # the session record is not found yet
+        )  # the simulated run leaves no session record at the driver's path
 
     def test_its_tool_home_is_in_the_executors_home_in_the_run_area_and_the_login_is_copied_in(
         self,

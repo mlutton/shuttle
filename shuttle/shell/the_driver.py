@@ -87,7 +87,7 @@ def saved_output(
     world: Operations, driver: Driver, run_area: str, session_record: str | None
 ) -> SavedOutput:
     """What the tool left, each file a single pass over its lines, or None when it is not there
-    or cannot be opened. `session_record` is the name of the one session record the run keeps
+    or cannot be opened. `session_record` is the name of the one session record the decision found
     (shuttle.shell.session_record), None when there is not one."""
     files = driver.output_files(run_area)
 

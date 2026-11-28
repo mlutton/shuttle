@@ -169,7 +169,7 @@ class TheDecision(unittest.TestCase):
             with self.subTest(depth=depth, name=name):
                 self.assertEqual(evidence.on_the_way(LEVELS, depth, name), expected)
 
-    def test_the_kept_name_follows_the_others(self):
+    def test_the_kept_name_is_the_request_id_and_session_file_with_dashes(self):
         self.assertEqual(
             evidence.kept_name("req-1", evidence.SESSION_FILE), "req-1.session-file.kept"
         )
@@ -261,7 +261,7 @@ class TheRun(unittest.TestCase):
         group = self.run_it(world)["executor_driver"]
         self.assertEqual(group["vendor_limit_reached"], {"state": "value", "value": True})
 
-    def test_no_record_reads_none_and_the_driver_fields_cannot_be_told(self):
+    def test_no_record_reads_none_and_the_tool_version_cannot_be_told(self):
         for label, left in (
             ("no sessions folder", {}),
             ("an empty sessions folder", {SESSIONS: "folder"}),
@@ -414,9 +414,18 @@ class TheRun(unittest.TestCase):
     def test_the_session_record_does_not_change_the_other_kept_files(self):
         world = self.world({RECORD: saved("session-record.jsonl")})
         receipt = self.run_it(world)
-        for field, what in (("standard_output_kept", "standard-output"),):
+        for field, what in (
+            ("standard_output_kept", "standard-output"),
+            ("standard_error_kept", "standard-error"),
+        ):
             where = f"/records/inj-1.{what}.kept"
-            self.assertEqual(receipt["execution"][field]["value"]["kept_at"], where)
+            self.assertEqual(
+                receipt["execution"][field],
+                {"state": "value", "value": {"kept_at": where, "hash": sha(world.text_of(where))}},
+            )
+        self.assertEqual(  # this tool leaves no final message
+            receipt["execution"]["final_message_kept"], {"state": "none", "value": None}
+        )
 
 
 if __name__ == "__main__":

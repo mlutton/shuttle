@@ -62,8 +62,8 @@ def what_to_do(kind: str, named: bool, look: str) -> Step:
 SESSION_FILE: Final = "session_file"
 
 # What the shell saw below a folder: each name looked at, with what it found there ("file", "folder",
-# "link" or "other", as `what_to_do` reads them) and what it saw below that name (nothing unless it
-# was a folder the way leads through).
+# "link", "other" or "missing", as `look_at` says; a name gone since the listing reads as an odd
+# thing) and what it saw below that name (nothing unless it was a folder the way leads through).
 type Seen = Mapping[str, tuple[str, Seen]]
 
 
@@ -106,7 +106,8 @@ def which_session_record(levels: Sequence[str], seen: Seen) -> tuple[Step, tuple
     "copy" is exactly one regular file at the end of the way. "none" is nothing at the end of it:
     the way is not there, or no folder on it holds the file. "cannot_tell" is anything else: several
     files (the newest is never picked), or a link, a pipe, a device or a socket anywhere on the way
-    (a link is never followed), or a file where a folder is expected.
+    (a link is never followed), or a file where a folder is expected, or a folder or other thing
+    where the file is expected.
     """
     files, odd = _records_below(levels, 0, seen, ())
     if odd or len(files) > 1:
