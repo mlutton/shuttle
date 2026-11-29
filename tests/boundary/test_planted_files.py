@@ -1,5 +1,8 @@
 """The trust rule for the run area, as one table through the real command in the real boundary.
 
+Pins unchanged behaviour: every test here passes on `main`. Each fix it pins is shown by reverting
+that fix in a scratch copy (the pull request says which), not by a failure on the base commit.
+
 The rule (README, "A run in three parts"): Shuttle relies on a file from the run area only when it
 made the path fresh while no executor existed, only the call the file belongs to ran while it was
 written, and it reads the file after that call's box is seen empty, judging its own copy. What it
@@ -7,8 +10,13 @@ observed decides whether something exists, never what is at a path. It never rem
 path in the run area after an executor has run there.
 
 Each row has one call of the stand-in tool (tests/rehearsal/session_tool.py) leave something at the
-paths Shuttle reads, or at the write check's name in the place, at one moment: once the call has
-replied (the run goes on), or while the call waits and the command is stopped from outside. The
+paths Shuttle reads in the run area of a run of three calls, or at the write check's name in the
+place, at one moment: once the call has replied (the run goes on), while the call waits and the
+command is stopped from outside, or between two calls (the command is frozen while the call ends,
+and told to stop before it is let go). The paths are the statement's (`AREA_PATHS`), the session
+record and the folder it is in (`SESSION_PATHS`). A run of three reads nothing else in the area;
+the names a run of one call reads (`out/events.jsonl` and the like) are tried by the two rows of
+`TheTrustRuleInARunOfOneCall` only. A plant that does not take effect fails its row. The
 rows with a name that starts `pr48_`, `pr49_` or `pr50_` are the defects review found in those
 pull requests; the others are the product of call, form and moment. Every row meets the same
 invariants (`TheTrustRule.invariants`) and adds only the one fact that is its own.
@@ -38,23 +46,23 @@ flat = importlib.import_module("rehearsal.receipts").flat
 SECONDS = 20  # a run, or the wait for a call to say it is up, that takes longer has failed
 FILE_BYTES = 8 * 1024 * 1024  # no file a run or its tool makes is larger than this
 ADDRESS_BYTES = 1024 * 1024 * 1024
+BOX_CHECKS = 2000  # the most times a frozen run's boxes are looked at before the row fails
 INSTRUCTION = "Do the task.\n"
 
-# The paths of the run area that a call of a run of three could be read through, with the names
-# a driver gives the first call's files and the closing call's files. Everything the planted
-# rows leave at once, so a path read through anywhere shows in the kept files.
+# The path of the run area that a run of three reads as the statement's (it is never the
+# statement: the reply is), and a name beside the session record, in the folder it is in, which
+# the next call must still find its own record in. Left together, so a path read through
+# anywhere shows in the kept files.
 AREA_PATHS = (
     "shuttle-statement.json",
-    "shuttle-instruction.txt",
-    "shuttle-standard-error",
-    "out/events.jsonl",
-    "out/last-message.txt",
-    "shuttle-closing-statement.json",
-    "shuttle-closing-standard-error",
-    "shuttle-closing-sent.txt",
-    "out/closing-events.jsonl",
-    "out/closing-last-message.txt",
+    "home/.codex/sessions/*/*/*/rollout-planted.jsonl",
 )
+# What only the last call can replace, since the calls after it would not find the session: the
+# record itself, and the folder it is in.
+SESSION_PATHS = {
+    "record": "home/.codex/sessions/*/*/*/rollout-*.jsonl",
+    "folder": "home/.codex/sessions",
+}
 # What the receipt may list a path for: the paths a run of three reads in the run area.
 READ_PATHS = ("shuttle-statement.json", "home/.codex/sessions")
 # The fields of what the instruction call left, which a run that ended at the setup call reads `none`.
@@ -92,50 +100,68 @@ class Row(NamedTuple):
     statement: str = "right_shape"  # the statement state; the closing reply's, never a file's
     place_new: tuple[str, ...] = ("made.txt",)  # what the place may hold besides its own files
     changes: str = "allowed"
+    between: str | None = None  # the call after which the command is stopped, once it has ended
     then: str | None = None  # a method of the test that adds the row's own fact
 
 
-def planted(call, form, moment, name=None, everywhere=True):
-    """The words that leave `form` at every path of the run area at `moment` ("end" or "stop")."""
+def planted(call, form, moment):
+    """The words that leave `form` at every path of `AREA_PATHS` at `moment` ("end" or "stop")."""
     word = f"{call}-plant-{'end' if moment == 'end' else 'at'}"
     entries = "+".join(f"{path} {FORMS[form]}" for path in AREA_PATHS)
     return (f"{word} {entries}",)
 
 
+ROW_MOMENTS = {"end": "at_its_end", "stop": "then_a_stop", "between": "then_a_stop_between_calls"}
+
+
+def stopped_ending(call):
+    return "could_not_start" if call == "setup" else "stopped_from_outside"
+
+
+def a_row_of_the_product(call, form, moment):
+    words = planted(call, form, "end" if moment == "end" else "stop")
+    ending, statement = (
+        ("ended_by_itself", "right_shape") if moment == "end" else (stopped_ending(call), "none")
+    )
+    then = "a_link_at_a_read_path_is_listed" if form.startswith("link") else None
+    if moment == "between":
+        then = f"the_stop_came_between_{call}_and_the_next_call"
+    return Row(
+        f"{call}_call_{form}_{ROW_MOMENTS[moment]}",
+        setup=words if call == "setup" else (),
+        told=words if call != "setup" else (),
+        stop=call if moment == "stop" else None,
+        between=call if moment == "between" else None,
+        ending=ending,
+        statement=statement,
+        then=then,
+    )
+
+
+def an_endless_file_row(call):
+    """A link to a file with no end, where each of `AREA_PATHS` is read."""
+    words = (f"{call}-plant-end " + "+".join(f"{path} link /dev/zero" for path in AREA_PATHS),)
+    return Row(
+        f"{call}_call_endless_file_at_its_end",
+        setup=words if call == "setup" else (),
+        told=words if call != "setup" else (),
+    )
+
+
 def product_rows():
-    """Every call, every form of thing left, at both moments."""
+    """Every call, every form of thing left, at each moment; then the session record and its
+    folder, replaced by the last call."""
     rows = []
     for call in ("setup", "first", "closing"):
+        moments = ("end", "stop") if call == "closing" else ("end", "stop", "between")
+        rows += [a_row_of_the_product(call, f, m) for f in FORMS for m in moments]
+        rows.append(an_endless_file_row(call))
+    for kind, path in SESSION_PATHS.items():
         for form in FORMS:
-            for moment in ("end", "stop"):
-                words = planted(call, form, moment)
-                name = f"{call}_call_{form}_{'at_its_end' if moment == 'end' else 'then_a_stop'}"
-                stopped = moment == "stop"
-                ending = (
-                    ("could_not_start" if call == "setup" else "stopped_from_outside")
-                    if stopped
-                    else "ended_by_itself"
-                )
-                rows.append(
-                    Row(
-                        name,
-                        setup=words if call == "setup" else (),
-                        told=words if call != "setup" else (),
-                        stop=call if stopped else None,
-                        ending=ending,
-                        statement="none" if stopped else "right_shape",
-                        then="a_link_at_a_read_path_is_listed" if form.startswith("link") else None,
-                    )
-                )
-        # a file with no end, where each of those paths is read
-        words = (f"{call}-plant-end " + "+".join(f"{path} link /dev/zero" for path in AREA_PATHS),)
-        rows.append(
-            Row(
-                f"{call}_call_endless_file_at_its_end",
-                setup=words if call == "setup" else (),
-                told=words if call != "setup" else (),
-            )
-        )
+            words = (f"closing-plant-end {path} {FORMS[form]}",)
+            rows.append(Row(f"closing_call_session_{kind}_{form}_at_its_end", told=words))
+    words = (f"closing-plant-end {SESSION_PATHS['record']} link /dev/zero",)
+    rows.append(Row("closing_call_session_record_endless_file_at_its_end", told=words))
     return rows
 
 
@@ -326,14 +352,44 @@ class TheTrustRule(real_run.RealRun):
         if not ready:
             self.fail(f"the call was not up after {SECONDS} seconds")
 
+    def stop_between_calls(self, proc):
+        """The command is frozen while the call that said it is up ends by itself, so it cannot
+        start the next call; once no box of the run is active it is told to stop, then let go."""
+        proc.send_signal(signal.SIGSTOP)
+        parts = self.run_parts()
+        for _ in range(BOX_CHECKS):  # each check is a command that takes its own time
+            active = subprocess.run(
+                [
+                    "systemctl",
+                    "--user",
+                    "list-units",
+                    "--plain",
+                    "--no-legend",
+                    "--state=active",
+                    "shuttle-*",
+                ],
+                capture_output=True,
+                text=True,
+            ).stdout
+            if not any(part in active for part in parts):
+                break
+        else:
+            proc.send_signal(signal.SIGCONT)
+            self.fail("a box of the run was still active after the call should have ended")
+        proc.send_signal(signal.SIGTERM)
+        proc.send_signal(signal.SIGCONT)
+
     def play(self, row):
         words = [w.format(file=self.file, dir=self.dir) for w in row.setup]
         told = [w.format(file=self.file, dir=self.dir) for w in row.told]
         up = None
-        if row.stop:
+        waits = row.stop or row.between
+        if waits:
             up = self.pipe("up")
-            late = (f"{row.stop}-late-up {up}", f"{row.stop}-late-sleep 600")
-            if row.stop == "setup":
+            # a stop during the call asks the call to wait; a stop between calls lets it end by itself
+            sleep = 0.3 if row.between else 600
+            late = (f"{waits}-late-up {up}", f"{waits}-late-sleep {sleep}")
+            if waits == "setup":
                 words += late
             else:
                 told += late
@@ -348,7 +404,10 @@ class TheTrustRule(real_run.RealRun):
         proc = self.start_a_stand_in_tool(doc, session_tool.SCRIPT, variables)
         if up:
             self.wait_until_up(up)
-            proc.send_signal(signal.SIGTERM)
+            if row.between:
+                self.stop_between_calls(proc)
+            else:
+                proc.send_signal(signal.SIGTERM)
         try:
             stdout, stderr = proc.communicate(timeout=SECONDS)
         except subprocess.TimeoutExpired:
@@ -366,10 +425,28 @@ class TheTrustRule(real_run.RealRun):
         self.assertEqual((code, stderr, lines[-1]), (0, "", row.ending))
         receipt = self.outcome()["receipt"]
         self.assertEqual(self.units_left(), [])  # nothing is left running
+        self.every_plant_took_effect(row)
         self.nothing_is_judged_that_was_not_observed(row, receipt)
         self.nothing_outside_the_place_is_touched(row)
         self.no_anomaly_is_listed_for_a_path_never_read(row, receipt)
         return receipt
+
+    def every_plant_took_effect(self, row):
+        """The stand-in says on its standard error, which Shuttle keeps, which plants it made: all
+        of the row's, and none failed."""
+        said = []
+        for name in ("setup-standard-error", "standard-error", "closing-standard-error"):
+            said += (self.kept(name) or b"").decode(errors="replace").splitlines()
+        planted = [line for line in said if line.startswith("PLANT ")]
+        asked = sum(
+            len(word.split(" ", 1)[1].split("+"))
+            for word in (*row.setup, *row.told)
+            if "-plant-" in word.split(" ", 1)[0]
+        )
+        self.assertEqual([line for line in planted if line.startswith("PLANT FAILED")], [])
+        self.assertEqual(
+            len([line for line in planted if line.startswith("PLANT ok")]), asked, planted
+        )
 
     def nothing_is_judged_that_was_not_observed(self, row, receipt):
         """What is judged as the statement is the closing reply, and a planted file is kept only
@@ -384,8 +461,10 @@ class TheTrustRule(real_run.RealRun):
             if name.endswith(".kept"):
                 body = self.kept(name[len("r-1.") : -len(".kept")])
                 self.assertNotIn(b"CANARY", body, f"{name} holds what a link led to")
-                if b"PLANTED" in body:
-                    self.assertEqual(name, "r-1.instruction-statement-file.kept", name)
+                if b"PLANTED" in body:  # only as a file a call left, or the tool's own record
+                    self.assertIn(
+                        name, ("r-1.instruction-statement-file.kept", "r-1.session-file.kept")
+                    )
         location = os.path.join(self.root, "statement.json")
         if os.path.exists(location):
             with open(location, "rb") as f:
@@ -405,25 +484,36 @@ class TheTrustRule(real_run.RealRun):
         for entry in execution["anomalies"]["value"] or []:
             if "path" in entry:
                 self.assertIn(entry["path"], READ_PATHS, entry)
-        if row.ending == "could_not_start":  # no call but the setup call ran
-            self.assertEqual(execution["anomalies"]["state"], "none")
+        if row.ending == "could_not_start":  # no call but the setup call ran: no statement path
+            for entry in execution["anomalies"]["value"] or []:
+                self.assertEqual(entry["path"], "home/.codex/sessions", entry)
             for field in NEVER_SENT:
                 self.assertEqual(execution[field]["state"], "none", field)
 
     # ------------------------------------------------------------ the facts of single rows
 
     def a_link_at_a_read_path_is_listed(self, row, receipt):
-        reached = row.stop != "setup"
-        listed = [
-            e
+        """The link beside the session record is listed always; the one at the statement's path
+        only once an instruction was sent, since that path is not read before."""
+        listed = {
+            e["path"]
             for e in (receipt["execution"]["anomalies"]["value"] or [])
             if e["kind"] == "link_on_a_read_path"
-        ]
+        }
+        sent = row.stop != "setup"
         self.assertEqual(
-            bool(listed),
-            reached,
-            "a link where the run reads is listed, one it never reached is not",
+            listed, {"home/.codex/sessions", *(["shuttle-statement.json"] if sent else [])}
         )
+
+    def the_stop_came_between_setup_and_the_next_call(self, row, receipt):
+        part = receipt["execution"]["setup_part"]["value"]
+        self.assertEqual((part["ended"], set(part["checks"].values())), ("by_itself", {"passed"}))
+
+    def the_stop_came_between_first_and_the_next_call(self, row, receipt):
+        execution = receipt["execution"]
+        self.assertEqual(execution["instruction_part"]["value"]["ended"], "by_itself")
+        closing = execution["closing_part"]["value"]
+        self.assertEqual((closing["asked"], closing["reason"]), (False, "stopped"))
 
     def the_place_is_whole(self, row, receipt):
         self.assertEqual(
