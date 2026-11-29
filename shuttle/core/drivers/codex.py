@@ -356,10 +356,26 @@ def _number(held: object) -> int | float | None:
     return held if isinstance(held, int | float) and not isinstance(held, bool) else None
 
 
+def _reset_time(primary: object) -> Pair:
+    """When the quota resets, whenever the tool reports a time, reached or not: "none" only when
+    the record names no time; a time that is not a number, or a window that is not an object,
+    cannot be told."""
+    if primary is None:
+        return pairs.none()
+    if not isinstance(primary, dict):
+        return pairs.cannot_tell()
+    held = primary.get("resets_at")
+    if held is None:
+        return pairs.none()
+    reset = _number(held)
+    return pairs.cannot_tell() if reset is None else pairs.value(reset)
+
+
 def _limits(
     record: tuple[dict[str, dict[str, Any]], set[str]] | None,
 ) -> tuple[Pair, Pair, Pair]:
-    """The quota used, whether a limit was reached, and when it resets (only if it was)."""
+    """The quota used, whether a limit was reached, and when it resets (when the tool says, in
+    any case)."""
     unknown = pairs.cannot_tell(), pairs.cannot_tell(), pairs.cannot_tell()
     if record is None or "token_count" in record[1]:
         return unknown
@@ -368,12 +384,12 @@ def _limits(
         return unknown
     held = limits.get("primary")
     primary: dict[str, Any] = held if isinstance(held, dict) else {}
-    used, reset = _number(primary.get("used_percent")), _number(primary.get("resets_at"))
+    used = _number(primary.get("used_percent"))
     reached = limits.get("rate_limit_reached_type") is not None
     return (
         pairs.cannot_tell() if used is None else pairs.value(used),
         pairs.value(reached),
-        pairs.value(reset) if reached and reset is not None else pairs.none(),
+        _reset_time(held),
     )
 
 
