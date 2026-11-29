@@ -212,9 +212,9 @@ class CommandSeam(unittest.TestCase):
         self.assertEqual(receipt["ending"]["everything_stopped"], {"state": "value", "value": True})
         # The run area was removed: looked, nothing went wrong.
         self.assertEqual(receipt["execution"]["teardown_failure"], {"state": "none", "value": None})
-        # Both states in one receipt: the command driver cannot look at its tool's own commits.
+        # Both states in one receipt. The place was looked at, and no commit was made in it.
         driver = receipt["executor_driver"]
-        self.assertEqual(driver["tool_made_own_commits"], {"state": "cannot tell", "value": None})
+        self.assertEqual(driver["tool_made_own_commits"], {"state": "value", "value": False})
         states = {held["state"] for group in receipt.values() for held in group.values()}
         self.assertIn("not built", states)
         self.assertIn("cannot tell", states)

@@ -123,6 +123,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "quota_level": nothing,
         "vendor_limit_reached": nothing,
         "vendor_limit_reset": nothing,
+        # No tool says this: the run looks at the place itself and fills it (shuttle.shell.own_commits).
         "tool_made_own_commits": pairs.cannot_tell(),
         "load_lists_differ": nothing,
         "load_lists_kept_file": nothing,

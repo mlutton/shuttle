@@ -286,6 +286,7 @@ class AScriptWhoseCommitTheBoxRefuses(FingerprintCase):
         self.assertNotEqual(added, "0", "the box let the index be written")
         executors_commit = self.git("rev-parse", "HEAD")
         self.assertEqual(executors_commit, self.head)  # the script's commit was refused
+        self.assertIs(outcome_fields(self)["executor_driver"]["tool_made_own_commits"], False)
         saw = outcome_fields(self)["execution"]
         self.assertEqual(saw["fingerprint_before"], self.head)
         self.assertNotIn(saw["fingerprint_after"], (self.head, executors_commit))

@@ -160,6 +160,8 @@ class SimulatedWorld:
                 look_at_place=self._look_at_place,
                 git_folders=self._git_folders,
                 freeze=self._freeze,
+                ref_tips=self._ref_tips,
+                commits_beyond=self._commits_beyond,
             ),
         )
 
@@ -218,6 +220,22 @@ class SimulatedWorld:
         held["committed"] = self._in_place(path)
         held["head"] = self._commit(held["committed"], held["head"])
         return held["head"]
+
+    def commit_on_branch(self, path, branch):
+        """A commit made on a branch of the place that is not checked out (a new branch starts at
+        the checked-out commit); the files and the checkout are as they were."""
+        held = self.places[path]
+        refs = held.setdefault("refs", {})
+        here = refs.get(branch, held["head"])
+        refs[branch] = self._commit({**held["committed"], f"on-{branch}": b"made"}, here)
+        return refs[branch]
+
+    def point_branch_at(self, path, branch, commit):
+        """A branch moved to a commit that is already there, or made at it."""
+        self.places[path].setdefault("refs", {})[branch] = commit
+
+    def delete_branch(self, path, branch):
+        del self.places[path].setdefault("refs", {})[branch]
 
     def put_a_name_that_leads_nowhere(self, path):
         self.dangling.add(path)
@@ -809,6 +827,32 @@ class SimulatedWorld:
         if held is None:
             return []
         return list(held.get("git_folders", [f"{place}/.git"]))
+
+    def _reachable(self, starts):
+        found, pending = set(), list(starts)
+        while pending:
+            commit = pending.pop()
+            if commit is not None and commit not in found:
+                found.add(commit)
+                pending.append(self.commits[commit]["parent"])
+        return found
+
+    def _ref_tips(self, place, environment):
+        """The commits the place's branches lead to, and the checked-out one. A place marked
+        `refs_unreadable` is one git cannot answer for."""
+        self._enter("git.ref_tips", place, dict(environment))
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable"):
+            raise OSError("git cannot list the references")
+        return list(dict.fromkeys([*held.get("refs", {}).values(), held["head"]]))
+
+    def _commits_beyond(self, place, environment, tips):
+        self._enter("git.commits_beyond", place, dict(environment), list(tips))
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable") or any(t not in self.commits for t in tips):
+            raise OSError("git cannot count the commits")
+        reached = self._reachable([*held.get("refs", {}).values(), held["head"]])
+        return len(reached - self._reachable(tips))
 
     def _freeze(self, command, environment):
         """Run the freeze's command: the scope's tool around the freeze script. The files of the

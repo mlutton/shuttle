@@ -251,7 +251,7 @@ class Observing(unittest.TestCase):
             "session_id": ("value", "thread-0001"),
             "quota_level": ("value", 12.5),
             "vendor_limit_reached": ("value", False),
-            "vendor_limit_reset": ("none", None),
+            "vendor_limit_reset": ("value", 1700000000),  # shown though no limit was reached
             "waiting_question": ("none", None),
         }
         self.assertEqual({k: state_of(got[k]) for k in expected}, expected)
@@ -265,7 +265,6 @@ class Observing(unittest.TestCase):
             "quota_level",
             "vendor_limit_reached",
             "refused_actions",
-            "tool_made_own_commits",
         ):
             self.assertEqual(state_of(got[field]), ("cannot tell", None), field)
 
@@ -287,6 +286,163 @@ class Observing(unittest.TestCase):
         self.assertEqual(state_of(got["vendor_limit_reached"]), ("value", True))
         self.assertEqual(state_of(got["vendor_limit_reset"]), ("value", 1700003600))
         self.assertEqual(state_of(got["quota_level"]), ("value", 100))
+
+    def test_the_limits_by_value(self):
+        """(label, the rate limits the record holds, quota, reached, reset): the reset time shows
+        whenever the tool gives one."""
+        window = {"used_percent": 12.5, "resets_at": 1700000000}
+        rows = [
+            (
+                "a time and no limit reached",
+                {"primary": window, "rate_limit_reached_type": None},
+                ("value", 12.5),
+                ("value", False),
+                ("value", 1700000000),
+            ),
+            (
+                "a time and a limit reached",
+                {"primary": window, "rate_limit_reached_type": "primary"},
+                ("value", 12.5),
+                ("value", True),
+                ("value", 1700000000),
+            ),
+            (
+                "a time as a decimal",
+                {"primary": {**window, "resets_at": 1700000000.5}},
+                ("value", 12.5),
+                ("value", False),
+                ("value", 1700000000.5),
+            ),
+            (
+                "a time of zero",
+                {"primary": {**window, "resets_at": 0}},
+                ("value", 12.5),
+                ("value", False),
+                ("value", 0),
+            ),
+            (
+                "no time in the window",
+                {"primary": {"used_percent": 3}},
+                ("value", 3),
+                ("value", False),
+                ("none", None),
+            ),
+            (
+                "a time of null",
+                {"primary": {"used_percent": 3, "resets_at": None}},
+                ("value", 3),
+                ("value", False),
+                ("none", None),
+            ),
+            (
+                "a limit reached and no time",
+                {"primary": {"used_percent": 100}, "rate_limit_reached_type": "primary"},
+                ("value", 100),
+                ("value", True),
+                ("none", None),
+            ),
+            (
+                "no window",
+                {"rate_limit_reached_type": None},
+                ("cannot tell", None),
+                ("value", False),
+                ("none", None),
+            ),
+            (
+                "a time that is text",
+                {"primary": {**window, "resets_at": "soon"}},
+                ("value", 12.5),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "a time that is not a number",
+                {"primary": {**window, "resets_at": float("nan")}},
+                ("value", 12.5),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "a time that is infinite",
+                {"primary": {**window, "resets_at": float("inf")}},
+                ("value", 12.5),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "a quota that is not a number",
+                {"primary": {**window, "used_percent": float("nan")}},
+                ("cannot tell", None),
+                ("value", False),
+                ("value", 1700000000),
+            ),
+            (
+                "a quota that is infinite",
+                {"primary": {**window, "used_percent": float("-inf")}},
+                ("cannot tell", None),
+                ("value", False),
+                ("value", 1700000000),
+            ),
+            (
+                "a time that is true",
+                {"primary": {**window, "resets_at": True}},
+                ("value", 12.5),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "a window that is not an object",
+                {"primary": "full"},
+                ("cannot tell", None),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "limits that are not an object",
+                "none",
+                ("cannot tell", None),
+                ("cannot tell", None),
+                ("cannot tell", None),
+            ),
+            (
+                "no limits at all",
+                None,
+                ("cannot tell", None),
+                ("cannot tell", None),
+                ("cannot tell", None),
+            ),
+        ]
+        for label, limits, quota, reached, reset in rows:
+            with self.subTest(label):
+                held = {"rate_limits": limits} if limits is not None else {}
+                got = codex._limits(({"token_count": held}, set()))
+                self.assertEqual([state_of(pair) for pair in got], [quota, reached, reset])
+
+    def test_a_number_the_record_cannot_hold_never_reaches_the_receipt(self):
+        for token in ("NaN", "Infinity", "-Infinity", "1e999"):
+            for key in ("resets_at", "used_percent"):
+                with self.subTest(token=token, key=key):
+                    line = (
+                        '{"type":"event_msg","payload":{"type":"token_count","rate_limits":'
+                        f'{{"primary":{{"used_percent":1,"resets_at":2,"{key}":{token}}},'
+                        '"rate_limit_reached_type":null}}}\n'
+                    )
+                    record = as_lines(line)
+                    got = codex.observe(
+                        SETTINGS, {"events": None, "last_message": None, "session_record": record}
+                    )["group"]
+                    field = "vendor_limit_reset" if key == "resets_at" else "quota_level"
+                    self.assertEqual(state_of(got[field]), ("cannot tell", None))
+                    json.dumps(got, allow_nan=False)  # a value that is not valid JSON raises
+
+    def test_a_record_that_could_not_be_read_cannot_tell_any_of_the_limits(self):
+        for record in (None, ({}, {"token_count"})):
+            got = codex._limits(record)
+            self.assertEqual([state_of(pair) for pair in got], [("cannot tell", None)] * 3)
+
+    def test_a_record_with_no_token_count_cannot_tell_any_of_the_limits(self):
+        got = codex._limits(({}, set()))
+        self.assertEqual([state_of(pair) for pair in got], [("cannot tell", None)] * 3)
 
     def test_the_driver_group_has_every_field_of_the_receipts_group(self):
         from shuttle.core.shapes import ExecutorDriverGroup

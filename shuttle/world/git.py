@@ -126,6 +126,63 @@ def git_folders(place: str, environment: Mapping[str, str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def ref_tips(place: str, environment: Mapping[str, str]) -> list[str]:
+    """Where every reference of the place leads, as commits, and where the checkout is.
+
+    A tag is followed to the commit it names (`%(*objectname)` follows a chain of tags to the
+    end); one that ends at a tree or a file holds no history and is left out. Shuttle's own
+    references (the closing freeze's) are left out, so its commit is never one the tool made.
+    Any other answer than the one asked for is an error, never a guess."""
+    listed = _git(
+        place,
+        environment,
+        "for-each-ref",
+        "--format=%(refname)%09%(objecttype)%09%(*objecttype)%09%(objectname)%09%(*objectname)",
+    )
+    if listed.returncode != 0:
+        raise OSError(f"git for-each-ref failed with status {listed.returncode}")
+    tips: list[str] = []
+    for line in os.fsdecode(listed.stdout).splitlines():
+        fields = line.split("\t")
+        if len(fields) != 5:
+            raise OSError("git for-each-ref gave a line of an unexpected shape")
+        if fields[0].startswith("refs/shuttle/"):
+            continue
+        _, kind, peeled_kind, named, peeled = fields
+        found = named if kind == "commit" else peeled if peeled_kind == "commit" else None
+        if found is not None:
+            if not _COMMIT_ID.fullmatch(found):
+                raise OSError("git for-each-ref gave an id that is not a commit id")
+            tips.append(found)
+    head = _git(place, environment, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    text = os.fsdecode(head.stdout).strip()
+    if head.returncode != 0 or not _COMMIT_ID.fullmatch(text):
+        raise OSError("the checkout has no commit")
+    return list(dict.fromkeys([*tips, text]))
+
+
+def commits_beyond(place: str, environment: Mapping[str, str], tips: Sequence[str]) -> int:
+    """How many commits the place's references and checkout reach that `tips` do not. The tips
+    reach git on its standard input, so any number of them fit."""
+    if not all(_COMMIT_ID.fullmatch(tip) for tip in tips):
+        raise ValueError("a tip is not a commit id")
+    counted = _git(
+        place,
+        environment,
+        "rev-list",
+        "--count",
+        "--exclude=refs/shuttle/*",
+        "--all",
+        "HEAD",
+        "--stdin",
+        given="".join(f"^{tip}\n" for tip in tips).encode(),
+    )
+    text = os.fsdecode(counted.stdout).strip()
+    if counted.returncode != 0 or not (text.isascii() and text.isdigit()):
+        raise OSError(f"git rev-list failed with status {counted.returncode}")
+    return int(text)
+
+
 def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnswer:
     done = subprocess.run(
         list(command),
@@ -137,4 +194,10 @@ def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnsw
     return FreezeAnswer(done.returncode, done.stdout)
 
 
-GIT = GitOperations(look_at_place=look_at_place, git_folders=git_folders, freeze=freeze)
+GIT = GitOperations(
+    look_at_place=look_at_place,
+    git_folders=git_folders,
+    freeze=freeze,
+    ref_tips=ref_tips,
+    commits_beyond=commits_beyond,
+)

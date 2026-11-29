@@ -290,6 +290,12 @@ def _failed_before_launch(f: Mapping[str, object]) -> bool:
     )
 
 
+def stop_is_confirmed(facts: Mapping[str, object]) -> bool:
+    """Whether everything the executor started was seen to have ended, so nothing is writing the
+    place."""
+    return facts.get("stop") == "confirmed" and facts.get("wait") != "error"
+
+
 def step_runs(step: str, facts: Mapping[str, object]) -> bool:
     """Whether a step runs, given the facts so far.
 
@@ -316,7 +322,7 @@ def step_runs(step: str, facts: Mapping[str, object]) -> bool:
         return False
     # Nothing is frozen or delivered unless the stop is confirmed: until then something may still
     # be writing the place.
-    stop_confirmed = facts.get("stop") == "confirmed" and facts.get("wait") != "error"
+    stop_confirmed = stop_is_confirmed(facts)
     if step == "take_closing_freeze":
         return stop_confirmed
     if step == "deliver":

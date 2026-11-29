@@ -21,6 +21,7 @@ one, while a line that is not a JSON object and names one is not counted and mak
 """
 
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -301,6 +302,8 @@ class _Events:
         return pairs.cannot_tell() if self.thread_id is None else pairs.value(self.thread_id)
 
     def activity(self) -> Pair:
+        """Every `item.completed` line, whatever the item: a rough count for telemetry. What the
+        tool never wrote to the stream is not in it (README, "What three driver fields hold")."""
         lost = self.lost or self.count_lost
         return pairs.cannot_tell() if lost else pairs.value(self.completed_items)
 
@@ -353,13 +356,33 @@ def _from_record(
 
 
 def _number(held: object) -> int | float | None:
-    return held if isinstance(held, int | float) and not isinstance(held, bool) else None
+    """A number the tool gave that a record can hold: a finite one (`NaN`, `Infinity` and a
+    value such as 1e999 parse as numbers but cannot be written as JSON)."""
+    if isinstance(held, bool) or not isinstance(held, int | float):
+        return None
+    return held if isinstance(held, int) or math.isfinite(held) else None
+
+
+def _reset_time(primary: object) -> Pair:
+    """When the quota resets, whenever the tool reports a time, reached or not: "none" only when
+    the record names no time; a time that is not a number, or a window that is not an object,
+    cannot be told."""
+    if primary is None:
+        return pairs.none()
+    if not isinstance(primary, dict):
+        return pairs.cannot_tell()
+    held = primary.get("resets_at")
+    if held is None:
+        return pairs.none()
+    reset = _number(held)
+    return pairs.cannot_tell() if reset is None else pairs.value(reset)
 
 
 def _limits(
     record: tuple[dict[str, dict[str, Any]], set[str]] | None,
 ) -> tuple[Pair, Pair, Pair]:
-    """The quota used, whether a limit was reached, and when it resets (only if it was)."""
+    """The quota used, whether a limit was reached, and when it resets (when the tool says, in
+    any case)."""
     unknown = pairs.cannot_tell(), pairs.cannot_tell(), pairs.cannot_tell()
     if record is None or "token_count" in record[1]:
         return unknown
@@ -368,12 +391,12 @@ def _limits(
         return unknown
     held = limits.get("primary")
     primary: dict[str, Any] = held if isinstance(held, dict) else {}
-    used, reset = _number(primary.get("used_percent")), _number(primary.get("resets_at"))
+    used = _number(primary.get("used_percent"))
     reached = limits.get("rate_limit_reached_type") is not None
     return (
         pairs.cannot_tell() if used is None else pairs.value(used),
         pairs.value(reached),
-        pairs.value(reset) if reached and reset is not None else pairs.none(),
+        _reset_time(held),
     )
 
 
@@ -426,6 +449,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "quota_level": quota,
         "vendor_limit_reached": reached,
         "vendor_limit_reset": reset,
+        # No tool says this: the run looks at the place itself and fills it (shuttle.shell.own_commits).
         "tool_made_own_commits": unknown,
         "load_lists_differ": unknown,
         "load_lists_kept_file": unknown,
