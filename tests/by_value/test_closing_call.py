@@ -895,6 +895,18 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
             self.assertEqual(receipt["execution"][field]["state"], "none", field)
         self.assertEqual(receipt["execution"]["anomalies"]["state"], "none")
 
+    def test_a_signal_between_the_setup_call_and_the_instruction_carries_the_comparison(self):
+        world = asked_thrice()
+        world.on_call("git.freeze", lambda: world.deliver("SIGTERM"), nth=1)
+        receipt, got = self.run_it(world)
+        self.assertEqual(self.starts(world), 1)
+        self.assertEqual(
+            (got["ending"]["ending"], got["ending"]["reason"]), ("could_not_start", "stopped")
+        )
+        self.assertIs(got["execution"]["changed_nothing"], True)  # the comparison, not none
+        self.assertNotEqual(got["execution"]["fingerprint_after"], "none")
+        self.assertEqual(receipt["execution"]["duration_closing_freeze_seconds"]["state"], "none")
+
     def test_a_setup_boundary_not_seen_empty_is_a_stop_that_is_not_confirmed(self):
         world = asked_thrice()
         world.on_call(

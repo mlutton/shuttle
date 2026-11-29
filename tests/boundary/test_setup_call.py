@@ -222,6 +222,49 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual(receipt["execution"]["anomalies"]["state"], "none")
         self.assertEqual(self.units_left(), [])
 
+    def test_a_run_that_ended_at_the_setup_call_lists_no_link_on_a_path_it_never_reads(self):
+        _, ending, receipt = self.run_it("skip-command;setup-plant link;link-out inside")
+        self.ended_before_the_instruction(ending, receipt, "readiness_run_command_failed")
+        self.assertEqual(receipt["execution"]["anomalies"], {"state": "none", "value": None})
+
+    def test_a_file_the_setup_call_leaves_at_the_statement_path_is_kept_as_left_by_a_call_before_the_closing_call(
+        self,
+    ):
+        _, ending, receipt = self.run_it("setup-statement right")
+        self.assertEqual(ending, "ended_by_itself")
+        self.assertEqual(receipt["execution"]["instruction_statement_file_kept"]["state"], "value")
+        self.assertIn(b"PLANTED", self.kept("instruction-statement-file"))
+        self.assertNotIn(b"PLANTED", self.kept("statement"))  # never the statement
+        self.assertEqual(self.kept("statement"), self.kept("closing-final-message"))
+
+    def test_a_run_that_ended_at_the_setup_call_does_not_report_a_closing_freeze_duration(self):
+        _, ending, receipt = self.run_it("skip-command;change-place")
+        got = self.ended_before_the_instruction(ending, receipt, "readiness_run_command_failed")
+        self.assertEqual(receipt["execution"]["duration_closing_freeze_seconds"]["state"], "none")
+        self.assertEqual(got["execution"]["files_added"], 1)  # the comparison's result stays
+
+    def test_a_stop_between_the_setup_call_and_the_instruction_carries_the_comparison(self):
+        up = self.pipe("up")
+        doc = self.document_for_a_tool("build", INSTRUCTION)
+        doc["environment"] = ["STAND_IN_SETUP"]
+        words = f"change-place;setup-late-up {up};setup-late-sleep 0"
+        proc = self.start_a_stand_in_tool(
+            doc, session_tool.SCRIPT, {"HOME": self.home, "STAND_IN_SETUP": words}
+        )
+        with open(up) as f:
+            f.read()
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=60)
+        receipt = self.outcome()["receipt"]
+        got = flat(receipt)
+        # whichever side of the setup call's end the signal fell, the run ended before the
+        # instruction and its place fields say what the comparison found
+        self.assertEqual(got["ending"]["ending"], "could_not_start")
+        self.assertEqual(len(self.prompts()), 1)
+        self.assertIn(got["execution"]["files_added"], (1, "cannot tell"))
+        self.assertNotEqual(receipt["execution"]["files_added"]["state"], "none")
+        self.assertEqual(receipt["execution"]["duration_closing_freeze_seconds"]["state"], "none")
+
     # --------------------------------------------------------------- the place, and what is asked
 
     def test_a_failed_check_does_not_hide_a_change_the_setup_call_made_in_the_place(self):
