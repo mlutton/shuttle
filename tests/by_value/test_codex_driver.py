@@ -356,6 +356,34 @@ class Observing(unittest.TestCase):
                 ("cannot tell", None),
             ),
             (
+                "a time that is not a number",
+                {"primary": {**window, "resets_at": float("nan")}},
+                ("value", 12.5),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "a time that is infinite",
+                {"primary": {**window, "resets_at": float("inf")}},
+                ("value", 12.5),
+                ("value", False),
+                ("cannot tell", None),
+            ),
+            (
+                "a quota that is not a number",
+                {"primary": {**window, "used_percent": float("nan")}},
+                ("cannot tell", None),
+                ("value", False),
+                ("value", 1700000000),
+            ),
+            (
+                "a quota that is infinite",
+                {"primary": {**window, "used_percent": float("-inf")}},
+                ("cannot tell", None),
+                ("value", False),
+                ("value", 1700000000),
+            ),
+            (
                 "a time that is true",
                 {"primary": {**window, "resets_at": True}},
                 ("value", 12.5),
@@ -389,6 +417,23 @@ class Observing(unittest.TestCase):
                 held = {"rate_limits": limits} if limits is not None else {}
                 got = codex._limits(({"token_count": held}, set()))
                 self.assertEqual([state_of(pair) for pair in got], [quota, reached, reset])
+
+    def test_a_number_the_record_cannot_hold_never_reaches_the_receipt(self):
+        for token in ("NaN", "Infinity", "-Infinity", "1e999"):
+            for key in ("resets_at", "used_percent"):
+                with self.subTest(token=token, key=key):
+                    line = (
+                        '{"type":"event_msg","payload":{"type":"token_count","rate_limits":'
+                        f'{{"primary":{{"used_percent":1,"resets_at":2,"{key}":{token}}},'
+                        '"rate_limit_reached_type":null}}}\n'
+                    )
+                    record = as_lines(line)
+                    got = codex.observe(
+                        SETTINGS, {"events": None, "last_message": None, "session_record": record}
+                    )["group"]
+                    field = "vendor_limit_reset" if key == "resets_at" else "quota_level"
+                    self.assertEqual(state_of(got[field]), ("cannot tell", None))
+                    json.dumps(got, allow_nan=False)  # a value that is not valid JSON raises
 
     def test_a_record_that_could_not_be_read_cannot_tell_any_of_the_limits(self):
         for record in (None, ({}, {"token_count"})):

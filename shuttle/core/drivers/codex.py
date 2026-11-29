@@ -21,6 +21,7 @@ one, while a line that is not a JSON object and names one is not counted and mak
 """
 
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -355,7 +356,11 @@ def _from_record(
 
 
 def _number(held: object) -> int | float | None:
-    return held if isinstance(held, int | float) and not isinstance(held, bool) else None
+    """A number the tool gave that a record can hold: a finite one (`NaN`, `Infinity` and a
+    value such as 1e999 parse as numbers but cannot be written as JSON)."""
+    if isinstance(held, bool) or not isinstance(held, int | float):
+        return None
+    return held if isinstance(held, int) or math.isfinite(held) else None
 
 
 def _reset_time(primary: object) -> Pair:
