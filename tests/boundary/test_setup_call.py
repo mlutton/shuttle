@@ -381,7 +381,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual(ending, "ended_by_itself")
         prompts = self.prompts()
         self.assertEqual(len(prompts), 1)
-        self.assertTrue(prompts[0].startswith(INSTRUCTION + "\n\nShuttle notice, version 1\n"))
+        self.assertTrue(prompts[0].startswith(INSTRUCTION + "\n\nShuttle notice, version 2\n"))
         part = receipt["execution"]["setup_part"]["value"]
         self.assertEqual((part["asked"], part["reason"]), (False, "kind_without_setup_call"))
         self.assertEqual(receipt["execution"]["setup_sent_kept"]["state"], "none")
@@ -391,7 +391,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual(ending, "ended_by_itself")
         prompts = self.prompts()
         self.assertEqual(len(prompts), 1)
-        self.assertTrue(prompts[0].startswith(INSTRUCTION + "\n\nShuttle notice, version 1\n"))
+        self.assertTrue(prompts[0].startswith(INSTRUCTION + "\n\nShuttle notice, version 2\n"))
         self.assertIn("Give your statement as your final message", prompts[0])
         part = receipt["execution"]["setup_part"]["value"]
         self.assertEqual((part["asked"], part["reason"]), (False, "kind_without_setup_call"))
@@ -411,5 +411,5 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual((part["asked"], part["reason"]), (False, "driver_cannot_resume"))
         with open(os.path.join(self.place, "got.txt")) as f:
             sent = f.read()
-        self.assertTrue(sent.startswith(INSTRUCTION + "\n\nShuttle notice, version 1\n"))
+        self.assertTrue(sent.startswith(INSTRUCTION + "\n\nShuttle notice, version 2\n"))
         self.assertEqual(receipt["execution"]["statement_asked_by"]["value"], "single_call")

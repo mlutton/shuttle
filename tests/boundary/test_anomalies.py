@@ -193,7 +193,19 @@ LEAVES_A_STATEMENT_AND_SHUTS_THE_AREA = """
 import json, os, re, sys
 inner = re.search("exact path: (.+)", sys.stdin.read()).group(1)
 with open(inner, "w") as f:
-    json.dump({"claim": "done", "summary": "s", "evidence": [], "not_tested": [], "feedback": "f"}, f)
+    json.dump(
+        {
+            "claim": "done",
+            "summary": "s",
+            "asked_for": "a",
+            "evidence": [],
+            "failures": [],
+            "not_done_as_asked": [],
+            "not_tested": [],
+            "feedback": "f",
+        },
+        f,
+    )
 os.chmod(os.path.dirname(inner), 0o600)
 """
 

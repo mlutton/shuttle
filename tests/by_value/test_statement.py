@@ -24,6 +24,9 @@ RIGHT = {
     "claim": "done",
     "summary": "Did it.",
     "evidence": [{"claim": "the tests pass", "command": "./checks/all.sh"}],
+    "failures": [{"command": "make slow", "what_happened": "it timed out"}],
+    "asked_for": "Make the file and show it exists.",
+    "not_done_as_asked": ["the file was made by hand, not by the generator"],
     "not_tested": ["the hosted runner"],
     "feedback": "The instruction was clear.",
 }
@@ -43,6 +46,17 @@ ACCEPTED = {
     "every field right": text_of(RIGHT),
     "each claim word": None,  # expanded below
     "no evidence and nothing left untested": text_of(changed(evidence=[], not_tested=[])),
+    "nothing failed": text_of(changed(failures=[])),
+    "nothing done differently": text_of(changed(not_done_as_asked=[])),
+    "several failures and departures": text_of(
+        changed(
+            failures=[
+                {"command": "a", "what_happened": "b"},
+                {"command": "c", "what_happened": "d"},
+            ],
+            not_done_as_asked=["x", "y"],
+        )
+    ),
     "several evidence items and not-tested items": text_of(
         changed(
             evidence=[{"claim": "a", "command": "b"}, {"claim": "c", "command": "d"}],
@@ -87,6 +101,23 @@ REJECTED = {
     "not_tested a text": text_of(changed(not_tested="nothing")),
     "not_tested with a blank item": text_of(changed(not_tested=["a", " "])),
     "not_tested with an item that is not text": text_of(changed(not_tested=[1])),
+    "failures missing": text_of(changed(failures=...)),
+    "failures not a list": text_of(changed(failures="none")),
+    "failures an object": text_of(changed(failures={"command": "a", "what_happened": "b"})),
+    "a failure that is text": text_of(changed(failures=["it timed out"])),
+    "a failure without its command": text_of(changed(failures=[{"what_happened": "b"}])),
+    "a failure without what happened": text_of(changed(failures=[{"command": "a"}])),
+    "a failure with a command that is not text": text_of(
+        changed(failures=[{"command": 1, "what_happened": "b"}])
+    ),
+    "a failure with a field of its own": text_of(
+        changed(failures=[{"command": "a", "what_happened": "b", "log": "pasted"}])
+    ),
+    "asked_for missing": text_of(changed(asked_for=...)),
+    "asked_for a list": text_of(changed(asked_for=["make the file"])),
+    "not_done_as_asked missing": text_of(changed(not_done_as_asked=...)),
+    "not_done_as_asked a text": text_of(changed(not_done_as_asked="nothing")),
+    "not_done_as_asked with an item that is not text": text_of(changed(not_done_as_asked=[1])),
     "feedback missing": text_of(changed(feedback=...)),
     "feedback blank": text_of(changed(feedback="")),
     "a field the schema does not have": text_of(changed(confidence="high")),
@@ -123,6 +154,9 @@ class TheShapeCheck(unittest.TestCase):
             (changed(evidence=[{"claim": "a"}]), "evidence[0].command is missing"),
             (changed(not_tested=["a", 1]), "not_tested[1]"),
             (changed(feedback=...), "feedback is missing"),
+            (changed(failures=[{"command": "a"}]), "failures[0].what_happened is missing"),
+            (changed(asked_for=...), "asked_for is missing"),
+            (changed(not_done_as_asked=[1]), "not_done_as_asked[0]"),
             (changed(extra=1), "extra is not a field of it"),
         )
         for held, expected in cases:
@@ -147,7 +181,16 @@ class TheSchemaIsData(unittest.TestCase):
     def test_the_file_names_the_fields_the_ticket_names_in_plain_words(self):
         self.assertEqual(
             [f["name"] for f in SCHEMA["fields"]],
-            ["claim", "summary", "evidence", "not_tested", "feedback"],
+            [
+                "claim",
+                "summary",
+                "asked_for",
+                "evidence",
+                "failures",
+                "not_done_as_asked",
+                "not_tested",
+                "feedback",
+            ],
         )
 
     def test_the_claim_is_one_list_of_single_words(self):
@@ -231,6 +274,28 @@ class TheNotice(unittest.TestCase):
     def test_a_kind_that_expects_a_statement_and_has_no_instruction_gets_the_notice_alone(self):
         got = self.given(None, True)
         self.assertTrue(got.startswith(f"Shuttle notice, version {fixed.NOTICE_VERSION}"))
+
+    def test_both_ways_of_asking_name_every_field_and_the_fields_of_a_failure(self):
+        file_notice = notice.notice("/out/s.json", SCHEMA, [], "file")
+        reply_notice = notice.notice("/out/s.json", SCHEMA, [], "reply")
+        closing = notice.closing_text("{fields}", SCHEMA)
+        names = [f["name"] for f in SCHEMA["fields"]] + ["command", "what_happened"]
+        for label, text in (("file", file_notice), ("reply", reply_notice), ("closing", closing)):
+            for name in names:
+                with self.subTest(label, name=name):
+                    self.assertIn(f"- {name}: ", text)
+        self.assertIn("- failures: a list (it may be empty) of an object with exactly", closing)
+        self.assertIn("- asked_for: text that is not blank", closing)
+        self.assertIn(
+            "- not_done_as_asked: a list (it may be empty) of text that is not blank", closing
+        )
+
+    def test_the_notice_says_an_evidence_command_is_one_that_was_run_and_succeeded(self):
+        for arrives in ("file", "reply"):
+            with self.subTest(arrives):
+                got = notice.notice("/out/s.json", SCHEMA, [], arrives)
+                self.assertIn(notice.EVIDENCE_RULE, got)
+        self.assertNotIn(notice.EVIDENCE_RULE, notice.notice(None, SCHEMA, []))
 
     def test_references_are_named_with_their_paths_and_win_over_the_place(self):
         got = self.given("x", True, references=self.REFERENCES)

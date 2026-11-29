@@ -20,6 +20,14 @@ from typing import Any
 from shuttle.core import fixed
 from shuttle.core.shapes import StatementArrival
 
+# Wording only: Shuttle does not check that an evidence command was run. The closing call's
+# wording file says the same of the closing call.
+EVIDENCE_RULE = (
+    "Every command you give as evidence must be one you ran while doing this work and saw "
+    "succeed; if you ran none, say so in the item instead of giving one. A command that failed "
+    "goes in failures, not in evidence."
+)
+
 
 def _describe(spec: Mapping[str, Any]) -> str:
     kind = spec["kind"]
@@ -74,6 +82,7 @@ def notice(
             "fields, and no others, and nothing else in the message (no words before or after "
             "it, no code fence):",
             *field_lines(schema["fields"], "  "),
+            EVIDENCE_RULE,
             "Execution keeps your final message exactly as you wrote it and never changes or "
             "completes it.",
         ]
@@ -83,6 +92,7 @@ def notice(
             f"Write your statement as one JSON file at this exact path: {statement_path}",
             "It must be one JSON object with exactly these fields, and no others:",
             *field_lines(schema["fields"], "  "),
+            EVIDENCE_RULE,
             "Execution keeps the file exactly as you wrote it and never changes or completes it.",
         ]
     lines += rules(references)

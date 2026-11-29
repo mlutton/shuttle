@@ -8,10 +8,10 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 9
+RECORD_VERSION = 10
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
-NOTICE_VERSION = 1
+NOTICE_VERSION = 2
 
 # How long the closing call may run: its own limit, one fixed value for every run. The call is
 # asked to answer from memory, so the figure is generous; the closing duration on each receipt is

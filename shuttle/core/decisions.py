@@ -1009,6 +1009,24 @@ def _with_session_total(
     return cast(ExecutorDriverGroup, group)
 
 
+def _with_setup_total(
+    driver: ExecutorDriverGroup, steps: Mapping[str, StepResult]
+) -> ExecutorDriverGroup:
+    """The driver group of a run that never started the instruction, with its token fields the
+    setup call's total when that call was made: the last call that ran gives the session's total,
+    and here it is the only call, so its total when it is usable (`tokens.usable`) and otherwise
+    `cannot tell`, whatever the stream read as. A run that made no call leaves them `none`."""
+    setup = steps.get("setup_call")
+    if not _asked(setup, "setup_part"):
+        return driver
+    held = (setup.get("setup_total") if setup else None) or {}
+    group = dict(driver)
+    for count in tokens.COUNTS:
+        figure = tokens.usable(held.get(count))
+        group[count] = pairs.cannot_tell() if figure is None else pairs.value(figure)
+    return cast(ExecutorDriverGroup, group)
+
+
 def _closing_part(steps: Mapping[str, StepResult]) -> Pair:
     """The closing part's record: the step's, with the answer state filled in from the shape the
     kept statement was judged to have (that is decided after the closing call, when the statement
@@ -1167,6 +1185,8 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         if observed is not None
         else _driver_group_of(pairs.cannot_tell() if launched else unlooked)
     )
+    if observed is None and not launched:
+        driver = _with_setup_total(driver, steps)
     return {
         "ending": ending,
         "execution": cast(ExecutionGroup, saw),

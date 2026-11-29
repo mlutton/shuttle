@@ -183,6 +183,9 @@ class TheSetupText(unittest.TestCase):
             "evidence",
             "feedback",
             "not_tested",
+            "failures",
+            "asked_for",
+            "not_done_as_asked",
             "claim",
         ):
             self.assertIsNone(re.search(rf"\b{word}\b", text), word)

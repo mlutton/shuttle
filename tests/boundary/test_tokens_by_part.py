@@ -91,6 +91,18 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "instruction"), [NONE] * 3)
         self.assertEqual(figures(receipt, "closing"), [NONE] * 3)
         self.assertEqual(figures(receipt, "framework"), [value(1000), value(50), value(0)])
+        # the setup call is the last call that ran: its total is the session's
+        group = receipt["executor_driver"]
+        self.assertEqual(
+            [group[f"tokens_{count}"] for count in COUNTS], [value(1000), value(50), value(0)]
+        )
+
+    def test_a_run_that_ended_at_setup_with_no_total_to_read_cannot_tell(self):
+        receipt = self.run_it(setup="skip-command;setup-usage none")
+        self.assertEqual(receipt["ending"]["failed_step"]["value"], "setup_call")
+        group = receipt["executor_driver"]
+        self.assertEqual([group[f"tokens_{count}"] for count in COUNTS], [CANNOT_TELL] * 3)
+        self.assertEqual(group["activity"], NONE)
 
     def test_a_closing_call_that_failed_cannot_be_told_and_so_cannot_the_framework(self):
         receipt = self.run_it("closing-exit 2")
@@ -232,7 +244,7 @@ class RunsWithNoSetupOrClosingCallAreAsTheyWere(real_run.RealRun):
         self.assertEqual(receipt["executor_driver"]["tokens_in"], value(1000))
         self.assertEqual(receipt["executor_driver"]["tokens_out"], value(50))
         self.assertEqual(receipt["executor_driver"]["tokens_cached"], value(0))
-        self.assertEqual(self.outcome()["header"]["record_version"], 9)
+        self.assertEqual(self.outcome()["header"]["record_version"], 10)
 
     def test_a_judge_run_keeps_its_token_fields_and_the_new_ones_are_none(self):
         doc = self.document_for_a_tool("judge", "Do the task.")

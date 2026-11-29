@@ -88,6 +88,9 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
                        the call's `turn.completed` gives a running total of the session that is
                        lower than the call before it (WORD is down), or it prints none (none), or its input count
                        is a whole number of 400 digits (huge)
+  (A statement a call writes has the fields its text asked for: the three newer ones only when
+  that text names them.)
+  closing-drop FIELD   the resumed call leaves FIELD out of its statement
   closing-write        the resumed call tries to append a line to `closing-check.txt` in the place
                        and says what happened in its statement's feedback
 """
@@ -189,7 +192,17 @@ if directives.get(f"{phase}-rewrite-input") is not None:
                 f.write("TAMPERED\n")
         except OSError:
             pass
-PLANTED = {"claim": "done", "summary": "PLANTED", "evidence": [], "not_tested": [], "feedback": "x"}
+# The three fields the statement gained (failures, asked_for, not_done_as_asked) are written only
+# when the text the call was sent asks for them, so the statement is right-shaped under the schema
+# that text came from, whichever it is.
+NEW_FIELDS = {"failures": [], "asked_for": "what the stand-in was asked", "not_done_as_asked": []}
+
+
+def shaped(statement):
+    return {**statement, **NEW_FIELDS} if "not_done_as_asked" in prompt else statement
+
+
+PLANTED = shaped({"claim": "done", "summary": "PLANTED", "evidence": [], "not_tested": [], "feedback": "x"})
 
 
 def plant(word):
@@ -372,12 +385,14 @@ if "closing-write" in directives:
         attempt = "append worked"
     except OSError as error:
         attempt = "append refused: " + type(error).__name__
-statement = {
+statement = shaped({
     "claim": "done",
     "summary": "Remembered: " + "; ".join(c["command"] for c in earlier) + ". Sandbox flag: " + sandbox + ".",
     "evidence": [{"claim": "a file was made", "command": "cat made.txt"}],
     "not_tested": ["everything the stand-in does not do"],
     "feedback": attempt,
-}
+})
+if directives.get("closing-drop"):
+    statement.pop(directives["closing-drop"], None)
 finish(json.dumps(statement))
 """
