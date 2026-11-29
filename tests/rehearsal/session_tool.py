@@ -34,6 +34,7 @@ closing call is known by its prompt, which begins `Shuttle closing call.`.
   write-wrong          it writes the file with other text
   write-folder         it makes a folder at the file's name
   write-link PATH      it makes a link to PATH at the file's name
+  write-pipe           it makes a named pipe at the file's name
   wrong-shape          its reply is a JSON object without the restatement
   not-json             its reply is text that is not JSON
   no-session-id        it prints no `thread.started`
@@ -88,6 +89,17 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
                        the call's `turn.completed` gives a running total of the session that is
                        lower than the call before it (WORD is down), or it prints none (none), or its input count
                        is a whole number of 400 digits (huge)
+  plant-at LIST        (with a phase prefix: `setup-plant-at`, `first-plant-at`, `closing-plant-at`)
+                       after the call's own plants and before it says it is late-up, it replaces
+                       what is at named paths with something else. LIST is `NAME FORM [TARGET]`
+                       entries joined with `+`. NAME is below the run area, or below the place
+                       when it starts with `@`. FORM is `file` (it holds a right-shaped
+                       statement), `link` (to TARGET), `folder` or `pipe` (a named pipe, with no
+                       one to read it or write to it). What a read-only place refuses is
+                       skipped, not an error.
+  plant-end LIST       the same, once the call has replied and before it ends.
+  at-end LINE          (with a phase prefix) a line the call's shell runs once it has replied and
+                       before it ends, in the place, with the run area's path in `$AREA`.
   (A statement a call writes has the fields its text asked for: the three newer ones only when
   that text names them.)
   closing-drop FIELD   the resumed call leaves FIELD out of its statement
@@ -96,7 +108,7 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
 """
 
 SCRIPT = r"""
-import glob, json, os, re, subprocess, sys, time, uuid
+import glob, json, os, re, shutil, subprocess, sys, time, uuid
 
 arguments = sys.argv[1:]
 home = os.environ["CODEX_HOME"]
@@ -233,6 +245,32 @@ if directives.get(f"{phase}-plant"):
             with open(where, "w") as f:
                 f.write(json.dumps(PLANTED))
 
+def plant_at(entries):
+    area = os.path.dirname(os.path.dirname(first_call_last))
+    for entry in entries.split("+"):
+        name, form, *target = entry.split()
+        where = os.path.join(place, name[1:]) if name.startswith("@") else os.path.join(area, name)
+        try:
+            if os.path.islink(where) or os.path.isfile(where):
+                os.remove(where)
+            elif os.path.isdir(where):
+                shutil.rmtree(where)
+            if form == "link":
+                os.symlink(target[0], where)
+            elif form == "folder":
+                os.makedirs(where)
+            elif form == "pipe":
+                os.mkfifo(where)
+            else:
+                with open(where, "w") as f:
+                    f.write(json.dumps(PLANTED))
+        except OSError:
+            pass
+
+
+if directives.get(f"{phase}-plant-at"):
+    plant_at(directives[f"{phase}-plant-at"])
+
 if directives.get(f"{phase}-statement"):
     plant(directives[f"{phase}-statement"])
 
@@ -300,6 +338,11 @@ def finish(final, status=0):
             f.write(final)
     if directives.get(f"{phase}-link-out"):
         link_out(directives[f"{phase}-link-out"])
+    if directives.get(f"{phase}-plant-end"):
+        plant_at(directives[f"{phase}-plant-end"])
+    if directives.get(f"{phase}-at-end"):
+        area = os.path.dirname(os.path.dirname(first_call_last))
+        subprocess.run(directives[f"{phase}-at-end"], shell=True, cwd=place, env={**os.environ, "AREA": area})
     sys.exit(status)
 
 
@@ -325,6 +368,8 @@ if phase == "setup":
         where = os.path.join(place, name)
         if "write-folder" in directives:
             os.mkdir(where)
+        elif "write-pipe" in directives:
+            os.mkfifo(where)
         elif "write-link" in directives:
             os.symlink(directives["write-link"], where)
         elif "skip-write" not in directives:
