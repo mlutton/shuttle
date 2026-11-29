@@ -25,7 +25,7 @@ the work as it stands: the ending is the instruction's, and the receipt's closin
 statement is absent or what shape it has. Only a stop from outside changes the ending, as it does
 for any call. A call that is made is always stopped by name and seen empty, whatever happens
 inside this step; a scope not seen empty is the run's `stop_not_confirmed`, as the first call's is.
-Before the call this step keeps what the instruction call left (its files, and a file at the
+Before the call this step keeps what the calls before it left (the instruction call's files, and a file at the
 statement path): the call's box has the run area writable.
 """
 

@@ -25,7 +25,9 @@ def _read_paths(state: RunState, area: str) -> list[str]:
         else [run_area.statement_path(area)]
     )
     files, in_area = the_driver.instruction_files(state)
-    if in_area:  # in a run of three calls the instruction call's files are not in the area
+    # the instruction call's files are read only once it was sent, and only when they are in the
+    # area (in a run of three calls they are not)
+    if state.get("instruction_sent") and in_area:
         names += cast("Mapping[str, str]", files).values()
     return [name for name in names if run_area.folders_above(area, name) is not None]
 

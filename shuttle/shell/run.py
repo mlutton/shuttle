@@ -270,6 +270,10 @@ def step_deliver(state: RunState) -> None:  # stand-in
 
 def _full_receipt(state: RunState, decision: Decision) -> Receipt:
     facts, world = state["facts"], state["world"]
+    if not state.get("instruction_sent") and "setup_comparison" in state:
+        # a run that ended before the instruction (the setup call's own ending, or a stop after
+        # it): no closing freeze was taken, and the place fields carry the comparison that was
+        state["stand_ins"]["closing_freeze"] = state["setup_comparison"]
     return decisions.build_receipt(
         decision,
         {

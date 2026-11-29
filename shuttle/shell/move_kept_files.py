@@ -194,7 +194,8 @@ def keep_instruction_files(
 
 
 def keep_instruction_call(state: RunState) -> StepResult:
-    """What the instruction call left, kept now. The closing call has the run area writable, so a
+    """What the calls before the closing call left (the setup call's file at the statement path
+    is not told from the instruction call's), kept now. The closing call has the run area writable, so a
     run that asks twice keeps these before it starts that call, and nothing the call does can
     change what is kept: the step that moves the kept files uses this result and does not copy
     them again. The session record is not here: the closing call appends to it by design."""

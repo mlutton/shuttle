@@ -225,6 +225,9 @@ class StepResult(TypedDict, total=False):
     # record (shuttle.core.parts.part_record)
     asked_by: str
     setup_part: dict[str, object]
+    # set on the result of the comparison after the setup call, which stands in the closing
+    # freeze's place fields of a run that ended before the instruction: it has no duration
+    after_setup: bool
     instruction_part: dict[str, object]
     closing_part: dict[str, object]
     # the anomalies step's result: the entries (shuttle.core.anomalies); a key left out is "cannot tell"
@@ -461,6 +464,9 @@ class RunState(TypedDict, total=False):
     # every reader uses to say the instruction was sent (nothing infers it from launch facts or
     # from a path)
     instruction_sent: bool
+    # what the freeze after the setup call found (`shuttle.core.place.closing_result`, without its
+    # duration); `{"ok": False}` when it could not be made or the box was not seen empty
+    setup_comparison: StepResult
     setup_seconds: float  # how long the setup call took: the instruction call has what is left
     setup_session_ids: SessionIdFacts  # what the setup call's own stream said about its id
     setup_reply: str  # the file the setup call's reply was written to, in `setup_work`

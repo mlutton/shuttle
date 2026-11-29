@@ -18,7 +18,7 @@ KINDS: Final = ("standard_output", "standard_error", "final_message")
 # part as the receipt's field and the kept file are (`closing_final_message_kept`,
 # `<id>.closing-final-message.kept`): the text each call was sent (`instruction_sent`,
 # `closing_sent`) and the closing call's own output, from the private folder it was made in.
-# What the instruction call left at the path a statement is written at, in a run that asks twice:
+# What a call before the closing call (setup or instruction: which is not known) left at the path a statement is written at, in a run that asks twice:
 # it is not the statement (the closing call's reply is), and it is kept so it is not lost.
 LEFT_STATEMENT: Final = "instruction_statement_file"
 

@@ -24,7 +24,7 @@ kept and never judged. A call stopped from outside is the stop before launch. No
 """
 
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 from shuttle.core import boundary, decisions, fixed, parts, setup
 from shuttle.core.shapes import Line, RunState, StepResult
@@ -249,7 +249,10 @@ def step(state: RunState) -> None:
         if not_asked:
             record["not_asked"] = not_asked
         if not made.empty:  # nothing is looked at while a box may run: no comparison either
-            state["stand_ins"]["closing_freeze"] = {"ok": False}
+            state["setup_comparison"] = {
+                "ok": False,
+                "after_setup": True,
+            }  # cannot tell, never none
             record["checks"] = setup.check_states(named, {}, not_asked)
             _end(state, "stop_not_confirmed", "")
             return
@@ -259,9 +262,14 @@ def step(state: RunState) -> None:
         # whatever became of the call, once its box is seen empty the place is compared with its
         # opening fingerprint, and a run that ends here shows what was found in its place fields
         place, compared = _place(state)
+        # what was found, for the place fields of a run that ends before the instruction (it is
+        # not a closing freeze: its duration is not reported)
+        state["setup_comparison"] = cast(
+            StepResult,
+            {**{k: v for k, v in compared.items() if k != "duration_seconds"}, "after_setup": True},
+        )
         if made.ended == "stopped":
             facts["launch"] = "stopped_before"  # a stop from outside, before the instruction
-            state["stand_ins"]["closing_freeze"] = compared
             return
         reason, text = setup.verdict(
             {
@@ -274,7 +282,6 @@ def step(state: RunState) -> None:
             }
         )
         if reason is not None:
-            state["stand_ins"]["closing_freeze"] = compared
             _end(state, reason, text)
             return
         state["setup_session_id"] = str(session)

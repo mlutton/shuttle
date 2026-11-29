@@ -815,6 +815,16 @@ def _from_step(result: StepResult | None, key: str) -> Pair:
     return pairs.observed(values[key])
 
 
+def _closing_freeze_duration(steps: Mapping[str, StepResult]) -> Pair:
+    """The closing freeze's duration. A result that is the comparison after the setup call (in a
+    run that ended before the instruction) stands in for the place fields only: no closing freeze
+    was taken, so this reads as for a step never reached."""
+    result = steps.get("closing_freeze")
+    if result is not None and result.get("after_setup"):
+        return pairs.none()
+    return _from_step(result, "duration_seconds")
+
+
 def _files_list(result: StepResult | None) -> Pair:
     """The list of files kept. No step builds it yet, so a step that did not give one has not
     built it ("not built"); "cannot tell" is for a step that tried to build it and could not."""
@@ -1009,9 +1019,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
             steps.get("opening_fingerprint"), "duration_seconds"
         ),
         "duration_executor_seconds": pairs.observed(facts["executor_duration"]),
-        "duration_closing_freeze_seconds": _from_step(
-            steps.get("closing_freeze"), "duration_seconds"
-        ),
+        "duration_closing_freeze_seconds": _closing_freeze_duration(steps),
         "duration_delivery_seconds": _from_step(steps.get("delivery"), "duration_seconds"),
         "input_hash": pairs.cannot_tell()
         if facts["input_hash"] is None
