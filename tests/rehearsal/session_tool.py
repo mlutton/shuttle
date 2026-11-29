@@ -29,6 +29,7 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
   closing-exit N       the resumed call ends with status N without replying
   closing-wrong        the resumed call replies with text that is not a statement
   session-id VALUE     the first call prints VALUE as its session id (a odd one, say)
+  two-session-ids      the first call prints a second `thread.started`, with another id
   closing-overwrite    the resumed call overwrites the first call's files in the run area (its
                        event stream, error output, final message and the text each call was sent)
   first-statement WORD   the first call writes a file at the path a statement is written at in
@@ -41,6 +42,10 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
                        folder or link)
   first-link-out DEST    at its end the first call replaces the folder `out` of the run area with a
                          link to DEST: `inside` (a folder in the run area), `place`, or a path
+  first-session-links N  the first call makes N links, named like session records, in the folder
+                         the session record is in (they lead nowhere)
+  first-odd-links    the first call does the same with names holding a newline, an escape
+                         character and bytes that are not text
   closing-link-out DEST  the resumed call does the same after it has replied
   closing-long           the resumed call replies with a statement whose line is longer than any
                          line of its stream is read (2 MiB)
@@ -110,6 +115,8 @@ calls = sum(1 for r in history if r.get("type") == "user_message") + 1
 
 if "no-session-id" not in directives or resume:
     emit({"type": "thread.started", "thread_id": (None if resume else directives.get("session-id")) or session})
+    if "two-session-ids" in directives and not resume:
+        emit({"type": "thread.started", "thread_id": str(uuid.uuid4())})
 emit({"type": "turn.started"})
 append(rollout, {"type": "turn_context", "payload": {"model": "example-model", "effort": "low",
                                                      "sandbox_flag": sandbox, "place": place,
@@ -201,6 +208,12 @@ def link_out(word):
     os.symlink(dest, out)
 
 
+def session_links(names):
+    folder = os.path.dirname(rollout)
+    for name in names:
+        os.symlink("/nonexistent", os.path.join(os.fsencode(folder), name))
+
+
 def finish(final, status=0):
     item("agent_message", text=final)
     append(rollout, {"type": "task_complete", "payload": {"last_agent_message": final}})
@@ -217,6 +230,10 @@ def finish(final, status=0):
 
 if not resume:
     run("echo made by the tool > made.txt")
+    if directives.get("first-session-links"):
+        session_links([f"rollout-flood-{n}.jsonl".encode() for n in range(int(directives["first-session-links"]))])
+    if "first-odd-links" in directives:
+        session_links([b"rollout-a\nb.jsonl", b"rollout-\x1b[31m.jsonl", b"rollout-\xff\xfe.jsonl"])
     final = "Stand-in done. Sandbox flag: " + sandbox + "."
     if "first-exit" in directives:
         sys.stderr.write("the first call failed, as it was told to\n")
