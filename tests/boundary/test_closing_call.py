@@ -119,13 +119,13 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         self.assertIn(b"thread.started", self.kept("standard-output"))
         self.assertIn(b"thread.started", self.kept("closing-standard-output"))
 
-    def test_the_receipts_token_fields_are_read_from_the_instruction_calls_own_stream_only(self):
+    def test_the_receipts_token_fields_are_the_sessions_total_at_the_end_of_the_last_call(self):
         _, receipt = self.run_it(self.the_document())
         group = flat(receipt)["executor_driver"]
-        # the figures that stream gives (a running total of the session: the stand-in's second
-        # call reports the session's total); each part's own figures are in test_tokens_by_part.py
+        # the stand-in's third call (the closing call) reports the session's total; each part's
+        # own figures are in test_tokens_by_part.py
         self.assertEqual(
-            (group["tokens_in"], group["tokens_out"], group["tokens_cached"]), (2100, 120, 1000)
+            (group["tokens_in"], group["tokens_out"], group["tokens_cached"]), (3500, 200, 2100)
         )
         self.assertIn(b'"input_tokens": 1000', self.kept("setup-standard-output"))
 

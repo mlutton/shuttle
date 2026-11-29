@@ -77,3 +77,20 @@ def receipt_fields(totals: Mapping[str, Mapping[str, Pair] | None]) -> dict[str,
         for part, figure in figures.items():
             fields[f"{part}_{count}"] = figure
     return fields
+
+
+def session_total(instruction: Pair, closing: Pair | None) -> Pair:
+    """One count of the session's total, for the receipt's existing token fields, from the total the
+    instruction call's stream ended on and the closing call's (None when no closing call was made).
+
+    No closing call: the instruction's, as it was read. A closing call made: its total when it is a
+    number that can be subtracted and has not gone down from the instruction's (a total the
+    instruction's cannot be compared with is taken as it stands); otherwise `cannot tell`, never the
+    instruction's, since the true total is then unknown. Where every part is known the parts of
+    `part_figures` add up to this."""
+    if closing is None:
+        return instruction
+    now, before = _number(closing), _number(instruction)
+    if now is None or (before is not None and now < before):
+        return pairs.cannot_tell()
+    return pairs.value(now)

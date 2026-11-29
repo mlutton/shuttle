@@ -52,16 +52,15 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "instruction"), [value(1100), value(70), value(1000)])
         self.assertEqual(figures(receipt, "closing"), [value(1400), value(80), value(1100)])
         self.assertEqual(figures(receipt, "framework"), [value(2400), value(130), value(1100)])
-        # the session's total at the end of the last call is the parts added up; the existing
-        # fields are the total at the end of the instruction call (setup included, closing not)
-        for count, field in zip(COUNTS, ("tokens_in", "tokens_out", "tokens_cached"), strict=True):
+        # the existing token fields are the session's total, the closing call's included: the
+        # parts add up to them
+        for position, field in enumerate(("tokens_in", "tokens_out", "tokens_cached")):
             parts = [
-                figures(receipt, part)[COUNTS.index(count)]["value"]
+                figures(receipt, part)[position]["value"]
                 for part in ("setup", "instruction", "closing")
             ]
-            self.assertEqual(sum(parts), (3500, 200, 2100)[COUNTS.index(count)])
-            held = receipt["executor_driver"][field]["value"]
-            self.assertEqual(held, sum(parts[:2]))
+            self.assertEqual(receipt["executor_driver"][field], value(sum(parts)))
+            self.assertEqual(sum(parts), (3500, 200, 2100)[position])
 
     def test_a_run_that_ended_at_setup_has_the_setup_figures_and_nothing_for_the_rest(self):
         receipt = self.run_it(setup="skip-command")
@@ -78,10 +77,15 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "instruction"), [value(1100), value(70), value(1000)])
         self.assertEqual(figures(receipt, "closing"), [CANNOT_TELL] * 3)
         self.assertEqual(figures(receipt, "framework"), [CANNOT_TELL] * 3)
+        # the true total is unknown, so the existing fields are not the instruction call's
+        for field in ("tokens_in", "tokens_out", "tokens_cached"):
+            self.assertEqual(receipt["executor_driver"][field], CANNOT_TELL)
         self.assertEqual(receipt["execution"]["closing_questions_version"]["state"], "value")
 
     def test_a_closing_call_that_was_not_made_reads_none_and_the_framework_is_the_setup(self):
         receipt = self.run_it("vendor-limit")
+        # no closing call: the session's total is the instruction call's
+        self.assertEqual(receipt["executor_driver"]["tokens_in"], value(2100))
         self.assertEqual(receipt["execution"]["closing_part"]["value"]["asked"], False)
         self.assertEqual(figures(receipt, "closing"), [NONE] * 3)
         self.assertEqual(figures(receipt, "framework"), [value(1000), value(50), value(0)])
@@ -95,6 +99,7 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "instruction"), [value(1100), value(70), value(1000)])
         self.assertEqual(figures(receipt, "closing"), [CANNOT_TELL] * 3)
         self.assertEqual(figures(receipt, "framework"), [CANNOT_TELL] * 3)
+        self.assertEqual(receipt["executor_driver"]["tokens_in"], CANNOT_TELL)
 
     def test_a_total_that_went_down_cannot_be_told_and_the_stream_after_it_is_measured_from_it(
         self,
@@ -103,6 +108,7 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "instruction"), [value(1100), value(70), value(1000)])
         self.assertEqual(figures(receipt, "closing"), [CANNOT_TELL] * 3)
         self.assertEqual(figures(receipt, "framework"), [CANNOT_TELL] * 3)
+        self.assertEqual(receipt["executor_driver"]["tokens_in"], CANNOT_TELL)
 
     def test_the_questions_have_a_version_that_is_the_same_in_every_run_of_the_same_words(self):
         first = self.run_it()["execution"]

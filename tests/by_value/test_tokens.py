@@ -127,3 +127,43 @@ class ReceiptFields(unittest.TestCase):
         self.assertEqual(fields["closing_tokens_in"], NONE)
         self.assertEqual(fields["framework_tokens_out"], CANNOT)
         self.assertEqual(fields["framework_tokens_cached"], v(0))
+
+
+# (the instruction call's total, the closing call's: None when none was made) -> the session's total
+SESSION_ROWS = {
+    "no closing call: the instruction's": (v(25), None, v(25)),
+    "no closing call and the instruction's is unreadable": (CANNOT, None, CANNOT),
+    "no closing call and the instruction gave none": (NONE, None, NONE),
+    "closing made and readable: its total": (v(25), v(40), v(40)),
+    "closing total equal to the instruction's": (v(25), v(25), v(25)),
+    "closing made, its total cannot be read": (v(25), CANNOT, CANNOT),
+    "closing made, its stream gave none": (v(25), NONE, CANNOT),
+    "closing total went down": (v(25), v(3), CANNOT),
+    "closing total not finite": (v(25), v(inf), CANNOT),
+    "closing total not a number": (v(25), v(nan), CANNOT),
+    "closing readable, instruction's is not: taken as it stands": (CANNOT, v(40), v(40)),
+}
+
+
+class SessionTotal(unittest.TestCase):
+    def test_each_row(self):
+        for label, (instruction, closing, expected) in SESSION_ROWS.items():
+            with self.subTest(label):
+                self.assertEqual(tokens.session_total(instruction, closing), expected)
+
+    def test_where_every_part_is_known_the_parts_add_up_to_the_total(self):
+        for label, totals in {
+            "three calls": {"setup": v(10), "instruction": v(25), "closing": v(40)},
+            "no setup call": {"setup": None, "instruction": v(7), "closing": v(9)},
+        }.items():
+            with self.subTest(label):
+                figures = tokens.part_figures(totals)
+                parts = [
+                    figures[p]["value"]
+                    for p in ("setup", "instruction", "closing")
+                    if totals[p] is not None
+                ]
+                self.assertEqual(
+                    sum(parts),
+                    tokens.session_total(totals["instruction"], totals["closing"])["value"],
+                )

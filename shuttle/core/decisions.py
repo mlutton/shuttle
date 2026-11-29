@@ -983,6 +983,25 @@ def _part_tokens(
     return tokens.receipt_fields(totals)
 
 
+def _with_session_total(
+    observed: ExecutorDriverGroup, steps: Mapping[str, StepResult]
+) -> ExecutorDriverGroup:
+    """The driver group with its token fields the whole session's total: the closing call's, when
+    one was made (`tokens.session_total`). The driver read the instruction call's stream before the
+    closing call was made."""
+    closing = steps.get("closing_call")
+    if not _asked(closing, "closing_part"):
+        return observed
+    held = closing.get("closing_total") if closing else None
+    group = dict(observed)
+    for count in tokens.COUNTS:
+        group[count] = tokens.session_total(
+            observed[count],  # type: ignore[literal-required]
+            held[count] if held is not None else pairs.cannot_tell(),
+        )
+    return cast(ExecutorDriverGroup, group)
+
+
 def _closing_part(steps: Mapping[str, StepResult]) -> Pair:
     """The closing part's record: the step's, with the answer state filled in from the shape the
     kept statement was judged to have (that is decided after the closing call, when the statement
@@ -1137,7 +1156,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         **_part_tokens(steps, observed),
     }
     driver = (
-        observed
+        _with_session_total(observed, steps)
         if observed is not None
         else _driver_group_of(pairs.cannot_tell() if launched else unlooked)
     )
