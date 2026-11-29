@@ -993,11 +993,16 @@ def _with_session_total(
     if not _asked(closing, "closing_part"):
         return observed
     held = closing.get("closing_total") if closing else None
+    setup = steps.get("setup_call")
+    before = setup.get("setup_total") if _asked(setup, "setup_part") and setup else None
     group = dict(observed)
     for count in tokens.COUNTS:
         group[count] = tokens.session_total(
-            observed[count],  # type: ignore[literal-required]
-            held[count] if held is not None else pairs.cannot_tell(),
+            {
+                "setup": None if before is None else before[count],
+                "instruction": observed[count],  # type: ignore[literal-required]
+                "closing": held[count] if held is not None else pairs.cannot_tell(),
+            }
         )
     return cast(ExecutorDriverGroup, group)
 

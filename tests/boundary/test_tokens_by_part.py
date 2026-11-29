@@ -19,6 +19,27 @@ NONE = {"state": "none", "value": None}
 CANNOT_TELL = {"state": "cannot tell", "value": None}
 
 
+# the fields of the receipt's execution group, bar the token figures, that an ordinary three-part
+# run does not give a value (none, cannot tell or not built)
+ORDINARY_NOT_A_VALUE = {
+    "anomalies",
+    "delivered",
+    "delivery_branch",
+    "delivery_branch_reason",
+    "duration_delivery_seconds",
+    "files_list_kept_file",
+    "instruction_statement_file_kept",
+    "observed_runtime",
+    "peak_memory_bytes",
+    "processor_time_seconds",
+    "reference_hashes",
+    "signal",
+    "stop_asker",
+    "stop_reason",
+    "teardown_failure",
+}
+
+
 def value(number):
     return {"state": "value", "value": number}
 
@@ -48,6 +69,7 @@ class EachPartHasItsFigures(real_run.RealRun):
 
     def test_an_ordinary_run_gives_each_part_its_own_figures_and_they_add_up_to_the_total(self):
         receipt = self.run_it()
+        self.the_rest_of_the_receipt_is_as_in_an_ordinary_run(receipt)
         self.assertEqual(figures(receipt, "setup"), [value(1000), value(50), value(0)])
         self.assertEqual(figures(receipt, "instruction"), [value(1100), value(70), value(1000)])
         self.assertEqual(figures(receipt, "closing"), [value(1400), value(80), value(1100)])
@@ -99,6 +121,64 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "instruction"), [value(1100), value(70), value(1000)])
         self.assertEqual(figures(receipt, "closing"), [CANNOT_TELL] * 3)
         self.assertEqual(figures(receipt, "framework"), [CANNOT_TELL] * 3)
+        self.assertEqual(receipt["executor_driver"]["tokens_in"], CANNOT_TELL)
+
+    def test_a_total_that_went_down_at_the_instruction_leaves_the_parts_measured_from_it_unknown(
+        self,
+    ):
+        receipt = self.run_it("first-usage down")  # in and out fall below the setup call's
+        self.assertEqual(figures(receipt, "setup"), [value(1000), value(50), value(0)])
+        self.assertEqual(figures(receipt, "instruction"), [CANNOT_TELL, CANNOT_TELL, value(0)])
+        self.assertEqual(figures(receipt, "closing"), [CANNOT_TELL, CANNOT_TELL, value(2100)])
+        self.assertEqual(figures(receipt, "framework"), [CANNOT_TELL, CANNOT_TELL, value(2100)])
+        # the closing call's total is above every total before it, so it is the session's
+        group = receipt["executor_driver"]
+        self.assertEqual(
+            [group[f"tokens_{count}"] for count in COUNTS], [value(3500), value(200), value(2100)]
+        )
+
+    def the_rest_of_the_receipt_is_as_in_an_ordinary_run(self, receipt):
+        """Every field that is no token figure reads the state it reads in an ordinary run (the
+        fields that are not a value there are named), and the run ended as an ordinary one."""
+        states = {
+            name: held["state"]
+            for name, held in receipt["execution"].items()
+            if "tokens" not in name
+        }
+        self.assertEqual(
+            {name for name, state in states.items() if state != "value"}, ORDINARY_NOT_A_VALUE
+        )
+        self.assertEqual(receipt["ending"]["ending"]["value"], "ended_by_itself")
+        self.assertEqual(receipt["executor"]["statement_state"]["value"], "right_shape")
+        self.assertEqual(receipt["execution"]["closing_part"]["value"]["answer"], "right_shape")
+
+    def test_a_count_too_large_for_a_decimal_number_in_the_setup_call(self):
+        receipt = self.run_it(setup="setup-usage huge")
+        self.the_rest_of_the_receipt_is_as_in_an_ordinary_run(receipt)
+        self.assertEqual(figures(receipt, "setup")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "instruction")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "closing")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "framework")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "framework")[1:], [value(130), value(1100)])
+        # the closing call's total is usable and above every total before it that is
+        self.assertEqual(receipt["executor_driver"]["tokens_in"], value(3500))
+
+    def test_a_count_too_large_for_a_decimal_number_in_the_instruction_call(self):
+        receipt = self.run_it("first-usage huge")
+        self.the_rest_of_the_receipt_is_as_in_an_ordinary_run(receipt)
+        self.assertEqual(figures(receipt, "setup")[0], value(1000))
+        self.assertEqual(figures(receipt, "instruction")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "closing")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "framework")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "closing")[1:], [value(80), value(1100)])
+        self.assertEqual(receipt["executor_driver"]["tokens_in"], value(3500))
+
+    def test_a_count_too_large_for_a_decimal_number_in_the_closing_call(self):
+        receipt = self.run_it("closing-usage huge")
+        self.the_rest_of_the_receipt_is_as_in_an_ordinary_run(receipt)
+        self.assertEqual(figures(receipt, "instruction")[0], value(1100))
+        self.assertEqual(figures(receipt, "closing")[0], CANNOT_TELL)
+        self.assertEqual(figures(receipt, "framework")[0], CANNOT_TELL)
         self.assertEqual(receipt["executor_driver"]["tokens_in"], CANNOT_TELL)
 
     def test_a_total_that_went_down_cannot_be_told_and_the_stream_after_it_is_measured_from_it(

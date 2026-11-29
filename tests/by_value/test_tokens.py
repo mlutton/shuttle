@@ -46,7 +46,7 @@ ROWS = {
     ),
     "the setup total is missing": (
         {"setup": CANNOT, "instruction": v(25), "closing": v(40)},
-        {"setup": CANNOT, "instruction": CANNOT, "closing": v(15), "framework": CANNOT},
+        {"setup": CANNOT, "instruction": CANNOT, "closing": CANNOT, "framework": CANNOT},
     ),
     "the instruction total is missing: the closing has nothing to be measured from": (
         {"setup": v(10), "instruction": CANNOT, "closing": v(40)},
@@ -62,7 +62,7 @@ ROWS = {
     ),
     "a total that went down at the instruction": (
         {"setup": v(10), "instruction": v(4), "closing": v(9)},
-        {"setup": v(10), "instruction": CANNOT, "closing": v(5), "framework": v(15)},
+        {"setup": v(10), "instruction": CANNOT, "closing": CANNOT, "framework": CANNOT},
     ),
     "a total that went down at the closing call": (
         {"setup": v(10), "instruction": v(25), "closing": v(3)},
@@ -70,7 +70,48 @@ ROWS = {
     ),
     "a number that is not finite, at the setup": (
         {"setup": v(inf), "instruction": v(25), "closing": v(40)},
-        {"setup": CANNOT, "instruction": CANNOT, "closing": v(15), "framework": CANNOT},
+        {"setup": CANNOT, "instruction": CANNOT, "closing": CANNOT, "framework": CANNOT},
+    ),
+    "a total that went down at the instruction does not hide itself in the closing figure": (
+        {"setup": v(1000), "instruction": v(10), "closing": v(3500)},
+        {"setup": v(1000), "instruction": CANNOT, "closing": CANNOT, "framework": CANNOT},
+    ),
+    "a total of zero at the instruction, setup not run": (
+        {"setup": None, "instruction": v(0), "closing": v(9)},
+        {"setup": NONE, "instruction": v(0), "closing": v(9), "framework": v(9)},
+    ),
+    "a count too large for a decimal number, at the setup": (
+        {"setup": v(10**400), "instruction": v(25), "closing": v(40)},
+        {"setup": CANNOT, "instruction": CANNOT, "closing": CANNOT, "framework": CANNOT},
+    ),
+    "a count too large for a decimal number, at the instruction": (
+        {"setup": v(10), "instruction": v(10**400), "closing": v(40)},
+        {"setup": v(10), "instruction": CANNOT, "closing": CANNOT, "framework": CANNOT},
+    ),
+    "a count too large for a decimal number, at the closing call": (
+        {"setup": v(10), "instruction": v(25), "closing": v(10**400)},
+        {"setup": v(10), "instruction": v(15), "closing": CANNOT, "framework": CANNOT},
+    ),
+    "a count above the most used, as a decimal number": (
+        {"setup": v(1e300), "instruction": None, "closing": None},
+        {"setup": CANNOT, "instruction": NONE, "closing": NONE, "framework": CANNOT},
+    ),
+    "a count just at the most used": (
+        {"setup": v(tokens.MOST), "instruction": None, "closing": None},
+        {
+            "setup": v(tokens.MOST),
+            "instruction": NONE,
+            "closing": NONE,
+            "framework": v(tokens.MOST),
+        },
+    ),
+    "a count that is a list": (
+        {"setup": v([1]), "instruction": v(25), "closing": None},
+        {"setup": CANNOT, "instruction": CANNOT, "closing": NONE, "framework": CANNOT},
+    ),
+    "a count that is an object": (
+        {"setup": v({"a": 1}), "instruction": None, "closing": None},
+        {"setup": CANNOT, "instruction": NONE, "closing": NONE, "framework": CANNOT},
     ),
     "not a number, at the closing call": (
         {"setup": v(10), "instruction": v(25), "closing": v(nan)},
@@ -129,27 +170,76 @@ class ReceiptFields(unittest.TestCase):
         self.assertEqual(fields["framework_tokens_cached"], v(0))
 
 
-# (the instruction call's total, the closing call's: None when none was made) -> the session's total
+# (the totals of the parts that ran, None for one that did not) -> the session's total
 SESSION_ROWS = {
-    "no closing call: the instruction's": (v(25), None, v(25)),
-    "no closing call and the instruction's is unreadable": (CANNOT, None, CANNOT),
-    "no closing call and the instruction gave none": (NONE, None, NONE),
-    "closing made and readable: its total": (v(25), v(40), v(40)),
-    "closing total equal to the instruction's": (v(25), v(25), v(25)),
-    "closing made, its total cannot be read": (v(25), CANNOT, CANNOT),
-    "closing made, its stream gave none": (v(25), NONE, CANNOT),
-    "closing total went down": (v(25), v(3), CANNOT),
-    "closing total not finite": (v(25), v(inf), CANNOT),
-    "closing total not a number": (v(25), v(nan), CANNOT),
-    "closing readable, instruction's is not: taken as it stands": (CANNOT, v(40), v(40)),
+    "no closing call: the instruction's": (
+        {"setup": v(10), "instruction": v(25), "closing": None},
+        v(25),
+    ),
+    "no closing call and the instruction's is unreadable": (
+        {"setup": None, "instruction": CANNOT, "closing": None},
+        CANNOT,
+    ),
+    "no closing call and the instruction gave none": (
+        {"setup": None, "instruction": NONE, "closing": None},
+        NONE,
+    ),
+    "closing made and readable: its total": (
+        {"setup": v(10), "instruction": v(25), "closing": v(40)},
+        v(40),
+    ),
+    "closing total equal to the instruction's": (
+        {"setup": v(10), "instruction": v(25), "closing": v(25)},
+        v(25),
+    ),
+    "closing made, its total cannot be read": (
+        {"setup": v(10), "instruction": v(25), "closing": CANNOT},
+        CANNOT,
+    ),
+    "closing made, its stream gave none": (
+        {"setup": v(10), "instruction": v(25), "closing": NONE},
+        CANNOT,
+    ),
+    "closing total went down from the instruction's": (
+        {"setup": v(10), "instruction": v(25), "closing": v(3)},
+        CANNOT,
+    ),
+    "closing total went down from the setup's, the instruction's being unusable": (
+        {"setup": v(10), "instruction": CANNOT, "closing": v(3)},
+        CANNOT,
+    ),
+    "closing total not finite": ({"setup": None, "instruction": v(25), "closing": v(inf)}, CANNOT),
+    "closing total not a number": (
+        {"setup": None, "instruction": v(25), "closing": v(nan)},
+        CANNOT,
+    ),
+    "closing total too large for a decimal number": (
+        {"setup": None, "instruction": v(25), "closing": v(10**400)},
+        CANNOT,
+    ),
+    "closing total a list": ({"setup": None, "instruction": v(25), "closing": v([4])}, CANNOT),
+    "closing total a string": ({"setup": None, "instruction": v(25), "closing": v("40")}, CANNOT),
+    "closing total a boolean": ({"setup": None, "instruction": v(25), "closing": v(True)}, CANNOT),
+    "closing readable, instruction's is not usable: taken as it stands": (
+        {"setup": None, "instruction": CANNOT, "closing": v(40)},
+        v(40),
+    ),
+    "closing readable, instruction's too large: taken as it stands": (
+        {"setup": None, "instruction": v(10**400), "closing": v(40)},
+        v(40),
+    ),
+    "the instruction went down from the setup's, the closing is above both": (
+        {"setup": v(1000), "instruction": v(10), "closing": v(3500)},
+        v(3500),
+    ),
 }
 
 
 class SessionTotal(unittest.TestCase):
     def test_each_row(self):
-        for label, (instruction, closing, expected) in SESSION_ROWS.items():
+        for label, (totals, expected) in SESSION_ROWS.items():
             with self.subTest(label):
-                self.assertEqual(tokens.session_total(instruction, closing), expected)
+                self.assertEqual(tokens.session_total(totals), expected)
 
     def test_where_every_part_is_known_the_parts_add_up_to_the_total(self):
         for label, totals in {
@@ -163,7 +253,45 @@ class SessionTotal(unittest.TestCase):
                     for p in ("setup", "instruction", "closing")
                     if totals[p] is not None
                 ]
-                self.assertEqual(
-                    sum(parts),
-                    tokens.session_total(totals["instruction"], totals["closing"])["value"],
-                )
+                self.assertEqual(sum(parts), tokens.session_total(totals)["value"])
+
+
+class NothingRaises(unittest.TestCase):
+    """Whatever JSON value a total holds, neither rule raises, and a value that is not usable
+    only makes the figures that depend on it `cannot tell`."""
+
+    VALUES = (
+        0,
+        1,
+        -1,
+        10**400,
+        -(10**400),
+        2**53,
+        2**53 + 1,
+        1.5,
+        1e308,
+        1e309,
+        inf,
+        -inf,
+        nan,
+        True,
+        False,
+        None,
+        "",
+        "7",
+        [],
+        [3],
+        {},
+        {"a": 1},
+        [[[]]],
+        {"a": {"b": [1]}},
+    )
+
+    def test_every_value_in_every_position(self):
+        for held in self.VALUES:
+            for position in ("setup", "instruction", "closing"):
+                totals = {"setup": v(10), "instruction": v(25), "closing": v(40)}
+                totals[position] = {"state": "value", "value": held}
+                with self.subTest(value=repr(held)[:20], position=position):
+                    tokens.part_figures(totals)
+                    tokens.session_total(totals)

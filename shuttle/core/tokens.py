@@ -21,31 +21,36 @@ FRAMEWORK_PARTS = ("setup", "closing")
 FIELDS = tuple(f"{part}_{count}" for part in (*PARTS, "framework") for count in COUNTS)
 
 
-def _number(total: Pair | None) -> int | float | None:
-    """The total when it is a number that can be subtracted: a whole or finite number that is not
-    negative. Anything else (missing, unreadable, no turn finished) is None."""
+# The largest count that is used. A count above it is not a token count a tool gave, and a bigger
+# whole number does not survive a sum with a decimal one; it is read as not usable.
+MOST = 2**53
+
+
+def usable(total: Pair | None) -> int | float | None:
+    """What a total gives for arithmetic, or None when it gives none: the pair holds a value that
+    is a whole or decimal number (never a boolean, text, a list or an object), finite, not
+    negative and not above `MOST`. Every rule here (a part's figure, the framework's, the
+    session's total) uses this one reading, and none of them raises for any value."""
     if total is None or total["state"] != fixed.VALUE:
         return None
     held = total["value"]
     if isinstance(held, bool) or not isinstance(held, int | float):
         return None
-    return held if math.isfinite(held) and held >= 0 else None
-
-
-def _difference(now: int | float | None, before: int | float | None) -> Pair:
-    if now is None or before is None or now < before:
-        return pairs.cannot_tell()
-    return pairs.value(now - before)
+    if isinstance(held, float) and not math.isfinite(held):
+        return None
+    return held if 0 <= held <= MOST else None
 
 
 def part_figures(totals: Mapping[str, Pair | None]) -> dict[str, Pair]:
     """One count's figure for each part (`PARTS`) and for the framework. `totals` gives, for each
     part, the pair the end of its call's stream gave, or None when the part did not run.
 
-    A part that ran reads its difference from the call before it that ran; it is `cannot tell`
-    when either total is missing or unreadable, not finite, or when the total went down. A part
-    that did not run reads `none`. The framework is the setup and closing figures added; `none`
-    when neither ran, and `cannot tell` when one that ran cannot be told."""
+    A part that ran reads its difference from the call before it that ran (from nothing, for the
+    first) only when both totals are usable and the later is not below the earlier. Once a total
+    is not usable or went down, it and every part measured after it read `cannot tell`: they are
+    measured from a number that is not the session's. A part that did not run reads `none`. The
+    framework is the setup and closing figures added; `none` when neither ran, and `cannot tell`
+    when one that ran cannot be told."""
     figures: dict[str, Pair] = {}
     before: int | float | None = 0
     for part in PARTS:
@@ -53,10 +58,12 @@ def part_figures(totals: Mapping[str, Pair | None]) -> dict[str, Pair]:
         if total is None:
             figures[part] = pairs.none()
             continue
-        now = _number(total)
-        figures[part] = _difference(now, before)
-        before = now
-    ran = [_number(figures[part]) for part in FRAMEWORK_PARTS if totals.get(part) is not None]
+        now = usable(total)
+        if before is None or now is None or now < before:
+            figures[part], before = pairs.cannot_tell(), None
+        else:
+            figures[part], before = pairs.value(now - before), now
+    ran = [usable(figures[part]) for part in FRAMEWORK_PARTS if totals.get(part) is not None]
     if not ran:
         figures["framework"] = pairs.none()
     elif any(held is None for held in ran):
@@ -79,18 +86,24 @@ def receipt_fields(totals: Mapping[str, Mapping[str, Pair] | None]) -> dict[str,
     return fields
 
 
-def session_total(instruction: Pair, closing: Pair | None) -> Pair:
-    """One count of the session's total, for the receipt's existing token fields, from the total the
-    instruction call's stream ended on and the closing call's (None when no closing call was made).
+def session_total(totals: Mapping[str, Pair | None]) -> Pair:
+    """One count of the session's total, for the receipt's existing token fields. `totals` is as
+    for `part_figures`.
 
-    No closing call: the instruction's, as it was read. A closing call made: its total when it is a
-    number that can be subtracted and has not gone down from the instruction's (a total the
-    instruction's cannot be compared with is taken as it stands); otherwise `cannot tell`, never the
-    instruction's, since the true total is then unknown. Where every part is known the parts of
-    `part_figures` add up to this."""
+    No closing call made: the total of the last call that ran, as it was read. A closing call
+    made: its total when it is usable and not below any usable total before it; otherwise
+    `cannot tell`, never an earlier call's, since the true total is then unknown. A total before it
+    that is not usable does not stop the closing call's from being the session's. Where every part
+    is known the parts of `part_figures` add up to this."""
+    closing = totals.get("closing")
     if closing is None:
-        return instruction
-    now, before = _number(closing), _number(instruction)
-    if now is None or (before is not None and now < before):
+        for part in ("instruction", "setup"):
+            held = totals.get(part)
+            if held is not None:
+                return held
+        return pairs.none()
+    now = usable(closing)
+    earlier = [usable(totals.get(part)) for part in ("setup", "instruction")]
+    if now is None or any(held is not None and held > now for held in earlier):
         return pairs.cannot_tell()
     return pairs.value(now)
