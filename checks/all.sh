@@ -7,7 +7,9 @@
 #           session line, claude.ai link, email address other than a noreply one, or
 #           home-folder path in their messages (commits already on the base are not checked;
 #           the script's header says how the range is found and that a range that cannot be
-#           worked out is a failure, as a missing tool is)
+#           worked out is a failure, as a missing tool is); and no such commit that changes
+#           a file under tests/rehearsal/ also changes a file outside it (the failure names the
+#           commit and says to split it)
 #   lint    ruff check .
 #   format  ruff format --check .
 #   types   mypy (strict, over shuttle/ and checks/; see pyproject.toml)

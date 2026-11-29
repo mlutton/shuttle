@@ -18,6 +18,10 @@ GIT_ENV = {
     "HOME": os.devnull,
 }
 BAD = "Fix\n\nClaude-Session: abc\n"
+MIXED = (
+    "changes tests/rehearsal/ and files outside it; "
+    "split it so the tests/rehearsal/ change is a commit of its own, ahead of the code that needs it"
+)
 CANNOT = "commit messages: not checked, the commits this branch adds cannot be worked out: "
 
 
@@ -59,6 +63,107 @@ class CommitCheckTest(unittest.TestCase):
         result = self.check(COMMIT_CHECK_BASE="main")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, f"commit {bad[:7]}: Claude-Session line\n")
+
+    def write(self, path, text="x\n"):
+        full = os.path.join(self.work, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as handle:
+            handle.write(text)
+        self.git("add", path, cwd=self.work)
+
+    def test_a_commit_that_mixes_the_harness_folder_with_other_files_is_refused(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.write("tests/rehearsal/helper.py")
+        self.write("shuttle/code.py")
+        mixed = self.commit("Add the helper and the code")
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, f"commit {mixed[:7]}: {MIXED}\n")
+
+    def test_the_harness_folder_and_other_files_in_separate_commits_pass(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.write("tests/rehearsal/helper.py")
+        self.commit("Add the helper")
+        self.write("shuttle/code.py")
+        self.commit("Add the code")
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_a_mixed_commit_already_on_the_base_is_not_checked(self):
+        self.write("tests/rehearsal/helper.py")
+        self.write("shuttle/code.py")
+        self.commit("mixed, long ago")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.commit("clean")
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_a_merge_commit_is_not_mixed_but_a_mixed_commit_it_brings_in_is(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "side", cwd=self.work)
+        self.write("tests/rehearsal/helper.py")
+        self.write("shuttle/code.py")
+        mixed = self.commit("Mixed on a side branch")
+        self.git("switch", "-q", "-c", "topic", "main", cwd=self.work)
+        self.write("docs/note.md")
+        self.commit("topic work")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge the side branch", "side", cwd=self.work)
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.stdout, f"commit {mixed[:7]}: {MIXED}\n")
+
+    def test_a_merge_that_changes_both_sides_in_its_own_result_is_refused_by_its_own_hash(self):
+        self.write("tests/rehearsal/h.py")
+        self.write("shuttle/c.py")
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.commit("topic work")
+        self.git("switch", "-q", "-c", "side", "main", cwd=self.work)
+        self.write("shuttle/side.py")
+        self.commit("side work")
+        self.git("switch", "-q", "topic", cwd=self.work)
+        self.git("merge", "-q", "--no-commit", "--no-ff", "side", cwd=self.work)
+        self.write("tests/rehearsal/h.py", "edited in the merge\n")
+        self.write("shuttle/c.py", "edited in the merge\n")
+        self.git("commit", "-q", "-m", "Merge the side branch", cwd=self.work)
+        merge = self.git("rev-parse", "HEAD", cwd=self.work)
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, f"commit {merge[:7]}: {MIXED}\n")
+
+    def test_a_root_commit_in_the_range_that_mixes_the_two_is_refused(self):
+        self.commit("first")
+        self.git("switch", "-q", "--orphan", "other", cwd=self.work)
+        self.write("tests/rehearsal/h.py")
+        self.write("shuttle/c.py")
+        root = self.commit("A new root")
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.stdout, f"commit {root[:7]}: {MIXED}\n")
+
+    def test_files_git_cannot_list_for_a_commit_are_a_failure_saying_so_in_one_line(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.write("shuttle/c.py")
+        broken = self.commit("Add the code")
+        tree = self.git("rev-parse", f"{broken}^{{tree}}", cwd=self.work)
+        loose = os.path.join(self.work, ".git", "objects", tree[:2], tree[2:])
+        os.remove(loose)
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stdout,
+            "commit files: not checked, git could not list the files a commit in the range changes\n",
+        )
+
+    def test_a_folder_that_only_starts_like_the_harness_folder_is_not_it(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.write("tests/rehearsal_notes/a.md")
+        self.write("shuttle/code.py")
+        self.commit("Add notes and code")
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_a_commit_already_on_the_base_is_not_checked(self):
         self.commit(BAD)
