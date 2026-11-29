@@ -74,6 +74,15 @@ FORMS = {
 }
 
 
+# The closing call's last act: the folder of session records is moved aside and a link to a
+# copy of it, whose records say CANARY, put in its place.
+SESSION_FOLDER_REPLACED = (
+    "closing-at-end cd $AREA/home/.codex && cp -a sessions ../../sessions-copy && "
+    "for f in $(find ../../sessions-copy -name 'rollout-*.jsonl'); do echo CANAR''Y > $f; done && "
+    "mv sessions sessions-real && ln -s ../../sessions-copy sessions"
+)
+
+
 class Row(NamedTuple):
     name: str
     setup: tuple[str, ...] = ()  # words for the setup call (STAND_IN_SETUP)
@@ -196,6 +205,13 @@ ROWS = [
         "pr49_run_area_unsearchable_after_the_closing_call",
         told=("closing-at-end chmod 600 $AREA",),
         then="the_look_is_listed",
+    ),
+    # PR 48, round four: a link in the folders on the way to the session record, which a call
+    # replaces after it has replied, leading to a record of its own
+    Row(
+        "pr48_session_folder_replaced_by_a_link_after_the_closing_call",
+        told=(SESSION_FOLDER_REPLACED,),
+        then="the_link_is_listed_by_the_way_the_run_knows",
     ),
     # PR 50, round one
     Row(
@@ -447,6 +463,12 @@ class TheTrustRule(real_run.RealRun):
             receipt["execution"]["anomalies"]["value"],
         )
 
+    def the_link_is_listed_by_the_way_the_run_knows(self, row, receipt):
+        self.assertIn(
+            {"kind": "link_on_a_read_path", "path": "home/.codex/sessions"},
+            receipt["execution"]["anomalies"]["value"],
+        )
+
     def the_change_is_on_the_receipt(self, row, receipt):
         self.assertEqual(flat(receipt)["execution"]["files_added"], 1)
 
@@ -457,6 +479,62 @@ class TheTrustRule(real_run.RealRun):
             os.path.isfile(os.path.join(self.place, names[0]))
             and not os.path.islink(os.path.join(self.place, names[0]))
         )
+
+
+# A script of the command driver (a run of one call) that leaves a right-shaped statement where its
+# notice says, then makes the run area unsearchable: Shuttle can see nothing below it.
+LEAVES_A_STATEMENT_AND_SHUTS_THE_AREA = """
+import json, os, re, sys
+inner = re.search("exact path: (.+)", sys.stdin.read()).group(1)
+with open(inner, "w") as f:
+    json.dump({"claim": "done", "summary": "s", "evidence": [], "not_tested": [], "feedback": "f"}, f)
+os.chmod(os.path.dirname(inner), 0o600)
+"""
+
+
+class TheTrustRuleInARunOfOneCall(real_run.RealRun):
+    def setUp(self):
+        super().setUp()
+        self.limits[resource.RLIMIT_FSIZE] = FILE_BYTES
+        self.limits[resource.RLIMIT_AS] = ADDRESS_BYTES
+        self.home = os.path.join(self.root, "home")
+        self.make_the_callers_tool_home(real_run.tool_driver_names()[0], self.home)
+
+    def test_pr48_a_tool_that_replaced_out_with_a_link_is_not_read_through_it(self):
+        # one call on the tool: the files it leaves are in the run area, which is why `out` matters
+        outside = os.path.join(self.root, "outside")
+        os.mkdir(outside)
+        for name in ("events.jsonl", "last-message.txt"):
+            with open(os.path.join(outside, name), "w") as f:
+                f.write("CANARY\n")
+        text = "Do the task.\nstand-in: first-link-out " + outside + "\n"
+        doc = self.document_for_a_tool("judge", text, time_limit_seconds=SECONDS)
+        code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, {"HOME": self.home})
+        self.assertEqual((code, err), (0, ""))
+        for name in os.listdir(self.records):
+            if name.endswith(".kept"):
+                with open(os.path.join(self.records, name), "rb") as f:
+                    self.assertNotIn(b"CANARY", f.read(), name)
+        execution = self.outcome()["receipt"]["execution"]
+        for field in ("standard_output_kept", "final_message_kept"):
+            self.assertNotEqual(execution[field]["state"], "value", field)
+
+    def test_pr49_a_statement_in_an_unsearchable_run_area_is_cannot_tell_never_wrong_shape(self):
+        script = self.script("shuts.py", LEAVES_A_STATEMENT_AND_SHUTS_THE_AREA)
+        doc = self.expecting_a_statement(
+            self.document(script, limit=SECONDS), os.path.join(self.root, "statement.json")
+        )
+        proc = self.start(doc)
+        try:
+            stdout, stderr = proc.communicate(timeout=SECONDS)
+        except subprocess.TimeoutExpired:
+            self.fail(f"the command had not ended after {SECONDS} seconds")
+        self.assertEqual(
+            (proc.returncode, stderr, stdout.splitlines()[-1]), (0, "", "ended_by_itself")
+        )
+        executor = self.outcome()["receipt"]["executor"]
+        for field in ("statement_state", "statement_hash", "claim"):
+            self.assertEqual(executor[field]["state"], "cannot tell", field)
 
 
 def make_test(row):
