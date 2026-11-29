@@ -14,7 +14,7 @@ paths Shuttle reads in the run area of a run of three calls, or at the write che
 place, at one moment: once the call has replied (the run goes on), while the call waits and the
 command is stopped from outside, or between two calls (the command is frozen while the call ends,
 and told to stop before it is let go). The paths are the statement's (`AREA_PATHS`), the session
-record and the folder it is in (`SESSION_PATHS`). A run of three reads nothing else in the area;
+record and the `sessions` folder three levels above it (`SESSION_PATHS`). A run of three reads nothing else in the area;
 the names a run of one call reads (`out/events.jsonl` and the like) are tried by the two rows of
 `TheTrustRuleInARunOfOneCall` only. A plant that does not take effect fails its row. The
 rows with a name that starts `pr48_`, `pr49_` or `pr50_` are the defects review found in those
@@ -58,7 +58,7 @@ AREA_PATHS = (
     "home/.codex/sessions/*/*/*/rollout-planted.jsonl",
 )
 # What only the last call can replace, since the calls after it would not find the session: the
-# record itself, and the folder it is in.
+# record itself, and the `sessions` folder three levels above it.
 SESSION_PATHS = {
     "record": "home/.codex/sessions/*/*/*/rollout-*.jsonl",
     "folder": "home/.codex/sessions",
