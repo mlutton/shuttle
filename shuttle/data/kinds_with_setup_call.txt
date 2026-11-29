@@ -1,0 +1,4 @@
+# Kinds whose runs open with a setup call, in the session the instruction then resumes, when the
+# driver can resume a session; each with the readiness checks that call carries, in order, named
+# from `READINESS_CHECKS` in shuttle/core/fixed.py. A line is `<kind>: <check> <check> ...`.
+build: run_command read_reference write_file

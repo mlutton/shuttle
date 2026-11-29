@@ -8,7 +8,7 @@ time limit and the memory cap; nothing here times or measures the executor. The 
 from collections.abc import Sequence
 
 from shuttle.core import boundary, decisions, fixed, notice, parts, run_area
-from shuttle.core.shapes import Operations, RunState
+from shuttle.core.shapes import LaunchSpec, Operations, RunState
 from shuttle.shell import kinds, move_kept_files, statement_schema, the_driver, the_reach
 
 
@@ -91,20 +91,57 @@ def reach_of(state: RunState, place_writable: bool) -> boundary.Reach:
     }
 
 
+def resume_the_session(state: RunState, session_id: str) -> tuple[LaunchSpec, str]:
+    """The instruction call of a run of three calls: the session the setup call started, asked
+    again with the caller's instruction and nothing else, by the id that call's own output gave.
+    Shuttle writes nothing in the run area now (an executor has run in it): the text it is sent
+    and the call's standard output and standard error are in a private folder of its own in the
+    records folder. Returns the command and the file the text is in."""
+    world, raw = state["world"], state["raw"]
+    source = state["facts"]["header_source"]
+    if source is None:
+        raise RuntimeError("no header source: the document was not read")
+    driver = the_driver.of(raw)
+    folder = decisions.join_path(
+        source["records_location"], f"{source['request_id']}.instruction-work"
+    )
+    world.files.make_private_folder(folder)
+    state["instruction_work"] = folder
+    sent = parts.sent_path(folder)
+    text = raw.get("instruction") or ""  # the caller's instruction, byte for byte
+    world.files.write_new(sent, text)
+    own_copy = f"{folder}/{parts.SENT_RECORD_NAME}"
+    world.files.write_new(own_copy, text)  # the call holds `sent` open as its standard input
+    state["instruction_sent_kept"] = move_kept_files.keep_output_file(
+        world, source, "instruction_sent", own_copy
+    )
+    state["instruction_files"] = {
+        **driver.closing_output_files(folder),
+        "last_message": parts.reply_path(folder),
+    }
+    state["instruction_files_in_area"] = False
+    context = the_driver.launch_context(world, raw, state["run_area"])
+    return driver.resume_launch(raw["executor"]["settings"], context, session_id), sent
+
+
 def step(state: RunState) -> None:
     world = state["world"]
     raw = state["raw"]
     names = raw.get("environment", [])
-    spec = the_driver.of(raw).launch(
-        raw["executor"]["settings"], the_driver.launch_context(world, raw, state["run_area"])
-    )
+    session_id = state.get("setup_session_id")
+    if session_id is None:
+        spec = the_driver.of(raw).launch(
+            raw["executor"]["settings"], the_driver.launch_context(world, raw, state["run_area"])
+        )
+        instruction_file = put_instruction(state)
+    else:
+        spec, instruction_file = resume_the_session(state, session_id)
     state["program"] = spec["argv"][0]
     environment = tool_environment(state)
-    instruction_file = put_instruction(state)
     source = state["facts"]["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
-    if statement_flow(state) == parts.CLOSING_CALL:
+    if session_id is None and statement_flow(state) == parts.CLOSING_CALL:
         # kept now, from the file Shuttle has just written and before any executor exists: the
         # executor holds this file open as its standard input and could rewrite it
         state["instruction_sent_kept"] = move_kept_files.keep_output_file(
@@ -117,7 +154,7 @@ def step(state: RunState) -> None:
     state["memory_limit_bytes"] = raw.get("memory_limit_bytes")
     argv = boundary.launch_argv(
         name,
-        float(raw["time_limit_seconds"]),
+        float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
         spec["argv"],
         names,
         reach,
@@ -126,7 +163,7 @@ def step(state: RunState) -> None:
     )
     state["started_at"] = world.clock.timestamp()
     state["clock_start"] = world.clock.now()
-    files = the_driver.of(raw).output_files(state["run_area"])
+    files, _ = the_driver.instruction_files(state)
     state["boundary_process"] = world.processes.start(
         argv,
         environment,

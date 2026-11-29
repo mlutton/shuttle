@@ -334,6 +334,94 @@ def release_lock(path: str, remove: bool) -> None:
             os.close(descriptor)
 
 
+# The handle of every folder this process holds, by the name it was taken at. Opened without
+# following a link at its name and closed on exec, so a child never inherits it.
+_folders: dict[str, int] = {}
+_HELD_READ_LIMIT = 1 << 16
+
+
+def hold_folder(path: str) -> None:
+    if path in _folders:
+        raise FileExistsError(errno.EEXIST, "folder is held already", path)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    try:
+        _folders[path] = os.open(path, flags)
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENOTDIR):  # a link, or not a folder
+            raise NotADirectoryError(error.errno, "not a folder", path) from error
+        raise
+
+
+def _handle(path: str, name: str) -> int:
+    """The handle of the held folder, once `name` is one name in a folder."""
+    if not name or name in (".", "..") or "/" in name or "\0" in name:
+        raise ValueError("not one name in a folder")
+    try:
+        return _folders[path]
+    except KeyError:
+        raise OSError(errno.EBADF, "folder is not held", path) from None
+
+
+def _kind_of(mode: int) -> str:
+    return (
+        "file"
+        if stat.S_ISREG(mode)
+        else "folder"
+        if stat.S_ISDIR(mode)
+        else "link"
+        if stat.S_ISLNK(mode)
+        else "other"
+    )
+
+
+def look_in_held(path: str, name: str) -> tuple[str, bytes | None]:
+    folder = _handle(path, name)
+    try:
+        seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        return "missing", None
+    kind = _kind_of(seen.st_mode)
+    if kind != "file":
+        return kind, None
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        descriptor = os.open(name, flags, dir_fd=folder)
+    except FileNotFoundError:
+        return "missing", None
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENXIO):  # swapped for a link or a pipe meanwhile
+            return "other", None
+        raise
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (
+            seen.st_dev,
+            seen.st_ino,
+        ):
+            return "other", None
+        return "file", os.read(descriptor, _HELD_READ_LIMIT)
+    finally:
+        os.close(descriptor)
+
+
+def remove_in_held(path: str, name: str) -> bool:
+    folder = _handle(path, name)
+    try:
+        seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(seen.st_mode):
+        return False
+    os.unlink(name, dir_fd=folder)
+    return True
+
+
+def release_held(path: str) -> None:
+    descriptor = _folders.pop(path, None)
+    if descriptor is not None:
+        os.close(descriptor)
+
+
 FILES = FileOperations(
     read=read,
     read_lines=read_lines,
@@ -357,4 +445,8 @@ FILES = FileOperations(
     release_lock=release_lock,
     list_names=list_names,
     look_at=look_at,
+    hold_folder=hold_folder,
+    look_in_held=look_in_held,
+    remove_in_held=remove_in_held,
+    release_held=release_held,
 )

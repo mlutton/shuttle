@@ -23,12 +23,13 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TextIO
 
 from shuttle import __version__
-from shuttle.core import boundary, decisions, parts, refusals, run_area, statement
+from shuttle.core import boundary, decisions, fixed, parts, refusals, run_area, statement
 from shuttle.core.shapes import (
     Conclusion,
     Decision,
     HeaderSource,
     Operations,
+    OutputFiles,
     Receipt,
     RunState,
 )
@@ -45,6 +46,7 @@ from shuttle.shell import (
     records,
     session_record,
     set_up_run_area,
+    setup_call,
     stand_ins,
     stop_and_confirm_empty,
     tear_down,
@@ -207,7 +209,10 @@ def step_observe(state: RunState) -> None:
     driver = the_driver.of(raw)
     area = state.get("run_area")
     record = session_record.of(state)[1] or None
-    saved = the_driver.saved_output(world, driver, area, record) if area else None
+    files, in_area = the_driver.instruction_files(state)
+    if not in_area:
+        _keep_the_instruction_reply(state, files)
+    saved = the_driver.saved_output(world, driver, area, record, files, in_area) if area else None
     if saved is None:
         saved = {"events": None, "last_message": None, "session_record": None}
     observed = driver.observe(raw["executor"]["settings"], saved)
@@ -215,7 +220,16 @@ def step_observe(state: RunState) -> None:
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)
     state["executor_driver_observations"] = observed["group"]
     state["session_ids"] = observed["session_ids"]
-    reply = driver.output_files(area or "").get("last_message")
+    setup_id = state.get("setup_session_id")
+    if setup_id is not None:  # the calls of one session: the stream of each says what it says
+        named = observed["group"]["session_id"]
+        state["session_ids"] = parts.merged_session_ids(
+            state["setup_session_ids"],
+            observed["session_ids"],
+            setup_id,
+            named["value"] if named["state"] == fixed.VALUE else None,
+        )
+    reply = files.get("last_message") if in_area else None
     if reply and area:
         inner = run_area.statement_path(area)
         if decisions.copy_reply_to_statement(
@@ -227,6 +241,24 @@ def step_observe(state: RunState) -> None:
         ):
             with contextlib.suppress(OSError):  # nothing left there is a statement not given
                 world.files.copy(reply, inner)
+
+
+def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:
+    """The instruction call's reply, in a run of three calls: the last agent message of its own
+    event stream, written to a file in its private folder once its box is seen empty, so that file
+    is kept as the caller's answer. A stream that holds none, or cannot be read, leaves none."""
+    world, facts = state["world"], state["facts"]
+    events, reply = files.get("events"), files.get("last_message")
+    if events is None or reply is None or not decisions.stop_is_confirmed(facts):
+        return
+    try:
+        found, text = the_driver.of(state["raw"]).call_reply(
+            world.files.read_lines(events, the_driver.LINE_LIMIT)
+        )
+        if found == "replied" and text is not None:
+            world.files.write_new(reply, text)
+    except OSError:
+        return
 
 
 def step_deliver(state: RunState) -> None:  # stand-in
@@ -328,6 +360,7 @@ STEPS = (
     ("run_gates", step_run_gates),
     ("set_up_run_area", set_up_run_area.step),
     ("take_opening_fingerprint", opening_fingerprint.step),
+    ("ask_the_setup_call", setup_call.step),
     ("launch_executor", launch_executor.step),
     ("wait_for_the_end", wait_for_the_end.step),
     ("stop_everything_and_confirm_empty", stop_and_confirm_empty.step),

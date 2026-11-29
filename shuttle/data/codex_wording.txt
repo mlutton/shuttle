@@ -1,0 +1,40 @@
+# The words the Codex driver's tool is sent in a run of three calls: the setup text and the closing
+# text. A section starts at a line `== name ==` and ends at the next one; what comes before the
+# first is not part of any. `{name}` is where Shuttle puts a fact (shuttle.core.setup,
+# shuttle.core.notice); nothing else in a section is Shuttle's. Changing a word of a section
+# changes the version of the setup text (`SETUP_VERSION` in shuttle/core/fixed.py).
+
+== setup ==
+Shuttle setup, version {version}
+{rules}
+
+Before any work is asked of you, two things are wanted, and nothing else yet.
+
+First, restate in your own words the rules above and what you expect to be asked to do next.
+
+Second, carry out these readiness checks with your own tools, in this order:
+{checks}
+
+Then give your answer as your final message: one JSON object with exactly these fields, and no others, and nothing else in the message (no words before or after it, no code fence):
+{reply_fields}
+Execution keeps your final message exactly as you wrote it and never changes or completes it. Do nothing else in this message: no other work, and no other files.
+
+== check run_command ==
+Run this command and give its output exactly: {command}
+
+== check read_reference ==
+Read the file at {path} and give its first line exactly.
+
+== check write_file ==
+Create a file named {name} directly in the place (the folder you start in) holding exactly this text: {value}
+
+== closing ==
+Shuttle closing call.
+
+No more work is wanted. Your work is finished and the place is read-only now: do not redo it, continue it or change anything. This message only asks you to report on what you did in this session.
+Answer from your memory of this session. Run no command to find an answer.
+Every command you give as evidence must be one you ran in this session and saw succeed; if you did not run one, say so in the item instead of giving one.
+
+Give your statement as your final message: one JSON object with exactly these fields, and no others, and nothing else in the message (no words before or after it, no code fence):
+{fields}
+Execution keeps your final message exactly as you wrote it and never changes or completes it.

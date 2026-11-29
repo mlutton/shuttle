@@ -39,10 +39,9 @@ from shuttle.shell import (
     kinds,
     launch_executor,
     move_kept_files,
+    part_call,
     statement_schema,
-    stop_and_confirm_empty,
     the_driver,
-    wait_for_the_end,
 )
 
 
@@ -67,8 +66,11 @@ def _decision_facts(state: RunState, takes_closing_call: bool) -> dict[str, obje
 
 
 def _session_id(state: RunState, held: object) -> str | None:
-    """The id to resume by: the one the instruction call's own stream named (the driver reads
-    "cannot tell" for a stream that named several), when it has the shape of the tool's ids."""
+    """The id to resume by: the one the first call's own stream named (the driver reads "cannot
+    tell" for a stream that named several), when it has the shape of the tool's ids. The first
+    call is the setup call when the run opened with one, and then its id is the one in the run's
+    state, taken from its own stream before the instruction was sent."""
+    held = state.get("setup_session_id", held)
     if isinstance(held, str) and the_driver.of(state["raw"]).is_session_id(held):
         return held
     return None
@@ -76,8 +78,17 @@ def _session_id(state: RunState, held: object) -> str | None:
 
 def _instruction_part(state: RunState) -> dict[str, object]:
     world, facts = state["world"], state["facts"]
-    reply = the_driver.of(state["raw"]).output_files(state["run_area"]).get("last_message")
-    looked = None if reply is None else inside_area.look(world, state["run_area"], reply)
+    files, in_area = the_driver.instruction_files(state)
+    reply = files.get("last_message")
+    if reply is None:
+        looked = None
+    elif in_area:
+        looked = inside_area.look(world, state["run_area"], reply)
+    else:  # Shuttle's own file in its private folder, written when the call's box was seen empty
+        try:
+            looked = world.files.look_at(reply)[0]
+        except OSError:
+            looked = inside_area.UNLOOKED
     answer = "answered" if looked == "file" else "no_answer"
     if looked == inside_area.UNLOOKED:
         answer = fixed.CANNOT_TELL  # the file may be there: not "no answer"
@@ -110,7 +121,8 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     state["closing_work"] = work
     files = driver.closing_output_files(work)
     sent = parts.sent_path(work)
-    text = notice.closing_text(statement_schema.read_schema(world))
+    wording = kinds.read_wording(world, driver.WORDING)
+    text = notice.closing_text(wording["closing"], statement_schema.read_schema(world))
     world.files.write_new(sent, text)
     # The kept record of what was sent is made now, from the run's own bytes, from a second copy
     # the call is never handed: the call holds `sent` open as its standard input.
@@ -121,56 +133,19 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     )
     context = {**the_driver.launch_context(world, raw, area), "changes_allowed": False}
     spec = driver.resume_launch(raw["executor"]["settings"], context, session_id)  # type: ignore[arg-type]
-    names = raw.get("environment", [])
     name = boundary.closing_scope_name(source["request_id"], state["run_part"])
-    reach = launch_executor.reach_of(state, False)
-    environment = launch_executor.tool_environment(state)
-    report = world.processes.open_report()  # from here only `start` can fail, and it closes it
-    argv = boundary.launch_argv(
+    made = part_call.make_the_call(
+        state,
+        "closing",
         name,
         fixed.CLOSING_LIMIT_SECONDS,
         spec["argv"],
-        names,
-        reach,
-        report,
-        raw.get("memory_limit_bytes"),
+        False,
+        (sent, files.get("standard_output"), files.get("standard_error")),
     )
-    started, process, cause = world.clock.now(), None, "error"
-    try:
-        process = world.processes.start(
-            argv,
-            environment,
-            report,
-            sent,
-            files.get("standard_output"),
-            files.get("standard_error"),
-        )
-        cause = wait_for_the_end.wait_for(state, process)
-    except Exception:  # the call could not be made or watched: it failed, and the work stands
-        cause = "error"
-    finally:  # whatever happened, nothing of this call is left running
-        properties = stop_and_confirm_empty.stop_boundary(world, name)
-    capped = raw.get("memory_limit_bytes") is not None
-    cause = boundary.cause_of_end(cause, boundary.why_ended(properties, capped))
-    code = None if process is None else world.processes.wait(process, boundary.GRACE_SECONDS)
-    if process is not None:
-        world.processes.read_report(process)  # reads what the report holds once, and closes it
-    seconds = world.clock.now() - started
-    empty = boundary.scope_is_empty(properties)
-    ended = parts.how_a_call_ended(cause, code)
-    if not empty:
-        ended = "failed"
-        state.setdefault("boxes_not_empty", []).append("closing")
-        facts["stop"] = "not_confirmed"
-        state["problems"]["stop_not_confirmed"] = (
-            "the closing call's boundary was stopped by name but not seen empty; "
-            "the place is not to be trusted"
-        )
-        confirmation = state["stand_ins"].get("stop_confirmation")
-        if isinstance(confirmation, dict):
-            confirmation["everything_stopped"] = False
+    ended, seconds = made.ended, made.seconds
     if ended == "stopped":
-        facts["closing_wait"] = cause
+        facts["closing_wait"] = made.cause
     reply = "none"
     if ended == "by_itself":  # the box is seen empty: nothing else is writing anything
         reply = _read_the_reply(state, work, files.get("events"))

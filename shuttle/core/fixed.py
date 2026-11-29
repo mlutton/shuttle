@@ -8,7 +8,7 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 7
+RECORD_VERSION = 8
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
 NOTICE_VERSION = 1
@@ -17,6 +17,15 @@ NOTICE_VERSION = 1
 # asked to answer from memory, so the figure is generous; the closing duration on each receipt is
 # what a later change refines it from.
 CLOSING_LIMIT_SECONDS = 60.0
+
+# The version of the setup text a run of three calls opens with (`shuttle.core.setup`, and the
+# driver's wording file). It changes whenever the words or the checks change.
+SETUP_VERSION = 1
+# The readiness checks the setup call may carry, each decided by Shuttle from what it observed
+# (`shuttle.core.setup`); which of them a kind has is data (`shuttle/data/kinds_with_setup_call.txt`).
+READINESS_CHECKS = ("run_command", "read_reference", "write_file")
+# Why the setup call is not made, from the first reason that applies (`parts.setup_decision`).
+SETUP_NOT_ASKED = ("kind_without_setup_call", "driver_cannot_resume", "setup_call_not_made")
 
 # How the statement was asked for (`shuttle.core.parts`). A kind that expects none has no entry.
 STATEMENT_ASKED_BY = ("closing_call", "single_call")
@@ -51,7 +60,22 @@ ANOMALY_KINDS = {
 # The most entries of one kind the list holds, so the list has a fixed upper size.
 ANOMALY_LIMIT = 8
 # The calls a box can be left not seen empty after.
-ANOMALY_CALLS = ("instruction", "closing")
+ANOMALY_CALLS = ("setup", "instruction", "closing")
+
+# What the setup call can end a run before the instruction with: the reasons above that belong to
+# it, and "stop_not_confirmed" (the call's box was not seen empty), which is the ending of that
+# name. The first row of `shuttle.core.setup.verdict` that applies names one.
+SETUP_ENDINGS = (
+    "readiness_run_command_failed",
+    "readiness_read_reference_failed",
+    "readiness_write_file_failed",
+    "place_changed_by_setup",
+    "place_not_compared_after_setup",
+    "no_session_id_from_setup",
+    "setup_limit_passed",
+    "setup_call_not_made",
+    "stop_not_confirmed",
+)
 
 # The four states of a receipt field, in the one list. A field is a pair of a state and a value.
 VALUE = "value"  # looked, and found this
@@ -125,6 +149,14 @@ REASONS_BY_ENDING = {
         "gate_said_no",
         "gate_failed",
         "setup_failed",
+        "readiness_run_command_failed",
+        "readiness_read_reference_failed",
+        "readiness_write_file_failed",
+        "place_changed_by_setup",
+        "place_not_compared_after_setup",
+        "no_session_id_from_setup",
+        "setup_limit_passed",
+        "setup_call_not_made",
         "freeze_failed",
         "launch_failed",
         "program_not_started",
@@ -154,6 +186,7 @@ STEPS_BY_ENDING = {
         "id_claim",
         "setup",
         "opening_freeze",
+        "setup_call",
         "launch",
     ),
     "execution_failed": ("stop_not_confirmed", "closing_freeze", "delivery"),
@@ -181,6 +214,14 @@ STEPS_FOR_REASON = {
     "gate_said_no": ("gates",),
     "gate_failed": ("gates",),
     "setup_failed": ("setup",),
+    "readiness_run_command_failed": ("setup_call",),
+    "readiness_read_reference_failed": ("setup_call",),
+    "readiness_write_file_failed": ("setup_call",),
+    "place_changed_by_setup": ("setup_call",),
+    "place_not_compared_after_setup": ("setup_call",),
+    "no_session_id_from_setup": ("setup_call",),
+    "setup_limit_passed": ("setup_call",),
+    "setup_call_not_made": ("setup_call",),
     "freeze_failed": ("opening_freeze",),
     "launch_failed": ("launch",),
     "program_not_started": ("launch",),
@@ -239,11 +280,16 @@ RECEIPT_GROUPS = {
         "final_message_kept",
         "instruction_sent_kept",
         "instruction_statement_file_kept",
+        "setup_sent_kept",
+        "setup_standard_output_kept",
+        "setup_standard_error_kept",
+        "setup_final_message_kept",
         "closing_sent_kept",
         "closing_standard_output_kept",
         "closing_standard_error_kept",
         "closing_final_message_kept",
         "statement_asked_by",
+        "setup_part",
         "instruction_part",
         "closing_part",
         "anomalies",

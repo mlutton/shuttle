@@ -60,6 +60,16 @@ NOTHING: StepResult = {
 }
 
 
+# Looked, and there is nothing: the instruction call was never made, so none of its files exist.
+NO_INSTRUCTION_CALL: StepResult = {
+    "standard_output_kept": "",
+    "standard_error_kept": "",
+    "final_message_kept": "",
+    "instruction_sent_kept": "",
+    "instruction_statement_file_kept": "",
+}
+
+
 def _judged(world: Operations, kept: str) -> StepResult:
     """The state and claim of the kept file; left out (cannot tell) when the schema is not readable."""
     data = world.files.read(kept)
@@ -174,7 +184,7 @@ def keep_instruction_files(
 ) -> StepResult:
     """The instruction call's three output files, and the text it was sent when `sent` names it
     (None: the run asked once and has no such file, so the field reads "none"), and what it left
-    at the statement's path when `left` names it (a run that asks twice: not the statement, and
+    at the statement's path when `left` names it (a run that asks more than once: not the statement, and
     kept so it is not lost)."""
     kept: dict[str, dict[str, str] | str] = {}
     kept.update(cast("Mapping[str, dict[str, str] | str]", keep_output(world, source, files, area)))
@@ -192,40 +202,51 @@ def keep_instruction_call(state: RunState) -> StepResult:
     source = state["facts"].get("header_source")
     if source is None or not area:
         raise RuntimeError("no header source or run area")
-    files = the_driver.of(state["raw"]).output_files(area)
+    files, in_area = the_driver.instruction_files(state)
     kept = keep_instruction_files(
-        state["world"], source, files, None, run_area.statement_path(area), area
+        state["world"],
+        source,
+        files,
+        None,
+        run_area.statement_path(area),
+        area if in_area else None,
     )
     kept.update(cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""})))
     return kept
 
 
-def keep_parts(world: Operations, source: HeaderSource, state: RunState) -> StepResult:
+def keep_parts(
+    world: Operations, source: HeaderSource, state: RunState, prefix: str = "closing"
+) -> StepResult:
     """The results for the closing call's own files: the text it was sent, its event stream, its
     error output and its reply. They are in the private folder the closing step made in the
     records folder (`state["closing_work"]`), which no executor could ever write, so they are
     copied as they stand. A run that did not make the call has none and reads "none"; a call that
     was made keeps its files whatever became of it, a failed one included, since its error output
     is the account of why it failed."""
-    work = state.get("closing_work")
+    work, sent_kept = (
+        (state.get("setup_work"), state.get("setup_sent_kept"))
+        if prefix == "setup"
+        else (state.get("closing_work"), state.get("closing_sent_kept"))
+    )
     named: dict[str, str | None] = dict.fromkeys(
         (
-            "closing_standard_output",
-            "closing_standard_error",
-            "closing_final_message",
+            f"{prefix}_standard_output",
+            f"{prefix}_standard_error",
+            f"{prefix}_final_message",
         )
     )
     if work is not None:
         driver = the_driver.of(state["raw"])
         files = cast("Mapping[str, str]", driver.closing_output_files(work))
         named = {
-            "closing_standard_output": files.get("standard_output"),
-            "closing_standard_error": files.get("standard_error"),
-            "closing_final_message": parts.reply_path(work),
+            f"{prefix}_standard_output": files.get("standard_output"),
+            f"{prefix}_standard_error": files.get("standard_error"),
+            f"{prefix}_final_message": parts.reply_path(work),
         }
     kept: dict[str, dict[str, str] | str] = {}
     # the text sent was kept before the call started, from the run's own bytes
-    kept.update(state.get("closing_sent_kept", {"closing_sent_kept": ""}))
+    kept.update(sent_kept if sent_kept is not None else {f"{prefix}_sent_kept": ""})
     for kind, name in named.items():
         kept.update(keep_output_file(world, source, kind, name))
     return cast(StepResult, kept)
@@ -274,15 +295,26 @@ def step(state: RunState) -> None:
         return statement.location_copy_target(wanted, start, now, facts.get("stop") == "confirmed")
 
     twice = state["stand_ins"].get("closing_call", {}).get("asked_by") == parts.CLOSING_CALL
-    statement_result = keep_statement(
-        world, source, inner, location if area else None, copy_to, None if twice else area
+    # the instruction was never sent when the setup call ended the run: nothing in the run area is
+    # a statement or an output of it, whatever the setup call left there
+    never_sent = "launch" not in facts
+    statement_result: StepResult = (
+        {**NOTHING}
+        if never_sent
+        else keep_statement(
+            world, source, inner, location if area else None, copy_to, None if twice else area
+        )
     )
-    files = the_driver.of(state["raw"]).output_files(area) if area else {}
+    files, in_area = the_driver.instruction_files(state)
+    if not area:
+        files = {}
     session = keep_session_record(world, source, session_record.of(state), area)
     early = state.get("instruction_call_kept")
-    if early is None:  # not kept before a closing call: keep it now
+    if never_sent:
+        early = cast(StepResult, dict(NO_INSTRUCTION_CALL))
+    elif early is None:  # not kept before a closing call: keep it now
         left = run_area.statement_path(area) if twice and area else None
-        early = keep_instruction_files(world, source, files, None, left, area)
+        early = keep_instruction_files(world, source, files, None, left, area if in_area else None)
         early.update(
             cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""}))
         )
@@ -290,6 +322,7 @@ def step(state: RunState) -> None:
         **statement_result,
         **early,
         **keep_parts(world, source, state),
+        **keep_parts(world, source, state, "setup"),
         **session,
     }
     statement_left = twice and isinstance(early.get("instruction_statement_file_kept"), dict)

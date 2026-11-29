@@ -12,6 +12,7 @@ the run area, never the document's statement location. The place is not named: t
 notice says "the place" and nothing depends on where it is.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -31,13 +32,27 @@ def _describe(spec: Mapping[str, Any]) -> str:
     return f"an object with exactly the fields {names}"
 
 
-def _field_lines(fields: Sequence[Mapping[str, Any]], indent: str) -> list[str]:
+def field_lines(fields: Sequence[Mapping[str, Any]], indent: str) -> list[str]:
     lines: list[str] = []
     for field in fields:
         lines.append(f"{indent}- {field['name']}: {_describe(field)}. {field.get('about', '')}")
         inner = field.get("items", {})
         if inner.get("kind") == "object":
-            lines += _field_lines(inner["fields"], indent + "    ")
+            lines += field_lines(inner["fields"], indent + "    ")
+    return lines
+
+
+def rules(references: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The rules of a run the executor needs to do its work, each line after a blank one: where
+    each reference is found and that it wins over a file of the same name in the place (only when
+    the document has references), and that the executor cannot commit in the place. A run of three
+    calls gives them in its setup text, and any other run in the notice."""
+    lines: list[str] = []
+    if references:
+        lines += ["", "References are read-only for you. Each is found at this path:"]
+        lines += [f"- {reference['name']}: {reference['path']}" for reference in references]
+        lines.append("A reference wins over a file of the same name in the place.")
+    lines += ["", "You cannot commit in the place; leave your changes as files."]
     return lines
 
 
@@ -57,7 +72,7 @@ def notice(
             "Give your statement as your final message: one JSON object with exactly these "
             "fields, and no others, and nothing else in the message (no words before or after "
             "it, no code fence):",
-            *_field_lines(schema["fields"], "  "),
+            *field_lines(schema["fields"], "  "),
             "Execution keeps your final message exactly as you wrote it and never changes or "
             "completes it.",
         ]
@@ -66,14 +81,10 @@ def notice(
             "",
             f"Write your statement as one JSON file at this exact path: {statement_path}",
             "It must be one JSON object with exactly these fields, and no others:",
-            *_field_lines(schema["fields"], "  "),
+            *field_lines(schema["fields"], "  "),
             "Execution keeps the file exactly as you wrote it and never changes or completes it.",
         ]
-    if references:
-        lines += ["", "References are read-only for you. Each is found at this path:"]
-        lines += [f"- {reference['name']}: {reference['path']}" for reference in references]
-        lines.append("A reference wins over a file of the same name in the place.")
-    lines += ["", "You cannot commit in the place; leave your changes as files."]
+    lines += rules(references)
     return "\n".join(lines) + "\n"
 
 
@@ -92,27 +103,18 @@ def with_notice(
     return text if instruction is None else instruction + "\n\n" + text
 
 
-def closing_text(schema: Mapping[str, Any]) -> str:
-    """What the closing call is sent: the whole of it, nothing of the caller's. It says that no
-    more work is wanted (a message into a session that has done work is otherwise read as more
-    work), that the place is read-only now, that the answers come from memory, and which of the
-    session's commands an evidence item may name. The reply is the statement, in the shape the
-    schema gives; it is kept exactly as written."""
-    lines = [
-        "Shuttle closing call.",
-        "",
-        "No more work is wanted. Your work is finished and the place is read-only now: do not "
-        "redo it, continue it or change anything. This message only asks you to report on what "
-        "you did in this session.",
-        "Answer from your memory of this session. Run no command to find an answer.",
-        "Every command you give as evidence must be one you ran in this session and saw "
-        "succeed; if you did not run one, say so in the item instead of giving one.",
-        "",
-        "Give your statement as your final message: one JSON object with exactly these "
-        "fields, and no others, and nothing else in the message (no words before or after "
-        "it, no code fence):",
-        *_field_lines(schema["fields"], "  "),
-        "Execution keeps your final message exactly as you wrote it and never changes or "
-        "completes it.",
-    ]
-    return "\n".join(lines) + "\n"
+def closing_text(wording: str, schema: Mapping[str, Any]) -> str:
+    """What the closing call is sent: the whole of it, nothing of the caller's. `wording` is the
+    driver's own text for it (its wording file, section `closing`), with `{fields}` where the
+    fields of the statement's schema go. The words say that no more work is wanted (a message into
+    a session that has done work is otherwise read as more work), that the place is read-only
+    now, that the answers come from memory, and which of the session's commands an evidence item
+    may name. The reply is the statement, in the shape the schema gives; it is kept exactly as
+    written."""
+    return fill(wording, {"fields": "\n".join(field_lines(schema["fields"], "  "))}) + "\n"
+
+
+def fill(template: str, values: Mapping[str, str]) -> str:
+    """The template with each `{name}` the values name replaced, in one pass: what was put in is
+    never read again for a name of its own, and a `{name}` the values do not name stays as it is."""
+    return re.sub(r"\{(\w+)\}", lambda found: values.get(found.group(1), found.group(0)), template)

@@ -8,17 +8,19 @@ a whole answer is a failed closing freeze: no closing fingerprint, the opening o
 """
 
 from shuttle.core import boundary, place
-from shuttle.core.shapes import RunState
+from shuttle.core.shapes import RunState, StepResult
 from shuttle.shell import stop_and_confirm_empty
 
 
-def step(state: RunState) -> None:
+def freeze(state: RunState, scope: str) -> StepResult:
+    """One freeze of the place's files in the scope named `scope`, the result as
+    `place.closing_result` gives it. The closing freeze and the comparison after the setup call
+    are this, each in a scope of its own."""
     world, raw = state["world"], state["raw"]
     source = state["facts"]["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
     opening = state["stand_ins"]["opening_fingerprint"]
-    scope = boundary.freeze_scope_name(source["request_id"], state["run_part"])
     started = world.clock.now()
     environment = place.git_environment(world.environment.read_variable("PATH"))
     for variable in boundary.BUS_VARIABLES:  # to reach the user's systemd
@@ -40,7 +42,15 @@ def step(state: RunState) -> None:
     finally:  # whatever happened, nothing of the freeze's is left running
         properties = stop_and_confirm_empty.stop_boundary(world, scope)
     why = boundary.why_ended(properties)
-    result = place.closing_result(answer, why, world.clock.now() - started)
+    return place.closing_result(answer, why, world.clock.now() - started)
+
+
+def step(state: RunState) -> None:
+    source = state["facts"]["header_source"]
+    if source is None:
+        raise RuntimeError("no header source: the document was not read")
+    scope = boundary.freeze_scope_name(source["request_id"], state["run_part"])
+    result = freeze(state, scope)
     state["stand_ins"]["closing_freeze"] = result
     state["facts"]["closing_freeze"] = "ok" if result["ok"] else "failed"
     if not result["ok"]:

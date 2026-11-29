@@ -224,6 +224,7 @@ class StepResult(TypedDict, total=False):
     # the closing call's step: how the statement was asked for ("" for none), and each part's
     # record (shuttle.core.parts.part_record)
     asked_by: str
+    setup_part: dict[str, object]
     instruction_part: dict[str, object]
     closing_part: dict[str, object]
     # the anomalies step's result: the entries (shuttle.core.anomalies); a key left out is "cannot tell"
@@ -248,6 +249,11 @@ class Facts(TypedDict, total=False):
     gates: str
     setup: str
     opening_freeze: str
+    # The setup call of a run of three calls: "ok" (no step was owed or the readiness checks
+    # held), "stop_not_confirmed", or the reason code it ended the run before the instruction
+    # with (`fixed.SETUP_ENDINGS`); and whether the call was made (its files are then kept).
+    setup_call: str
+    setup_call_made: bool
     launch: str
     wait: str
     stop: str
@@ -312,11 +318,16 @@ class ExecutionGroup(TypedDict):
     final_message_kept: Pair
     instruction_sent_kept: Pair
     instruction_statement_file_kept: Pair
+    setup_sent_kept: Pair
+    setup_standard_output_kept: Pair
+    setup_standard_error_kept: Pair
+    setup_final_message_kept: Pair
     closing_sent_kept: Pair
     closing_standard_output_kept: Pair
     closing_standard_error_kept: Pair
     closing_final_message_kept: Pair
     statement_asked_by: Pair
+    setup_part: Pair
     instruction_part: Pair
     closing_part: Pair
     anomalies: Pair
@@ -432,6 +443,23 @@ class RunState(TypedDict, total=False):
     session_ids: SessionIdFacts
     boxes_not_empty: list[str]
     statement_flow: str  # how the statement is asked for (shuttle.core.parts), once decided
+    # the private folders in the records folder that hold the files of a call Shuttle itself
+    # captures (the setup call's, the instruction call's of a run of three calls, the closing
+    # call's); each removed at the tear-down
+    setup_work: str
+    instruction_work: str
+    # where the instruction call's files are, and whether they are in the run area
+    instruction_files: OutputFiles
+    instruction_files_in_area: bool
+    # the folder Shuttle took a handle on before the setup call (the place's top folder), released
+    # at the tear-down
+    held_place: str
+    # the session id the setup call's own event stream gave: the one every later call resumes
+    setup_session_id: str
+    setup_sent_kept: dict[str, dict[str, str] | str]
+    setup_seconds: float  # how long the setup call took: the instruction call has what is left
+    setup_session_ids: SessionIdFacts  # what the setup call's own stream said about its id
+    setup_reply: str  # the file the setup call's reply was written to, in `setup_work`
     # where the place's references led before the executor started; None when git could not say
     tips_before: list[str] | None
     executor_driver_observations: ExecutorDriverGroup
@@ -557,6 +585,25 @@ class FileOperations(NamedTuple):
     ]  # (kind, owned): kind is "missing", "file", "folder", "link" (to anything, a link that
     # leads nowhere too) or "other" (a pipe, a device, a socket); owned is whether the user the
     # command runs as owns the name itself, never what a link leads to; False for "missing"
+    # A folder held by a handle taken once, so what is looked at and removed in it is by name in
+    # that very folder: no path is walked again and no link is followed at any step.
+    hold_folder: Callable[
+        [str], None
+    ]  # take the handle; the name is looked at, never followed: FileNotFoundError when nothing
+    # is there, NotADirectoryError for a link or anything that is not a folder, FileExistsError
+    # when it is held already
+    look_in_held: Callable[
+        [str, str], tuple[str, bytes | None]
+    ]  # (held folder, one name in it): the name as `look_at` says ("missing", "file", "folder",
+    # "link", "other") and, for a regular file, the first 64 KiB of its bytes (None otherwise).
+    # Nothing waits on a pipe. ValueError for a name that is not one name (empty, `.`, `..`, a
+    # slash or a null); OSError when the folder is not held
+    remove_in_held: Callable[
+        [str, str], bool
+    ]  # (held folder, one name in it): remove it if it is a regular file there (a link is
+    # never followed and is not removed) and say True; anything else, or nothing there, removes
+    # nothing and says False. The same errors as `look_in_held`
+    release_held: Callable[[str], None]  # let go of the handle; no error when none is held
 
 
 class Starter(Protocol):

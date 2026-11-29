@@ -35,6 +35,9 @@ class Driver(Protocol):
     # call's output gave. A driver that says so offers `resume_launch` and `closing_output_files`;
     # one that does not never has them called.
     RESUMES: bool
+    # The name of the driver's own wording file under `shuttle/data/` (the setup text and the
+    # closing text, `shuttle.core.setup.parse_wording`); empty for a driver that cannot resume.
+    WORDING: str
 
     def settings_refusal(self, settings: Settings) -> tuple[str, str] | None:
         """(reason code, one line) when the settings are not this driver's, else None."""
@@ -92,6 +95,28 @@ class Driver(Protocol):
         of its lines: "replied" with the reply's text, "none", or "unreadable" (a line cut for its
         length or not whole where the reply would be: nothing is guessed). A driver that cannot
         resume raises RuntimeError."""
+        ...
+
+    def call_reply(self, lines: Iterable[Line] | None) -> tuple[str, str | None]:
+        """What `closing_reply` says, for the reply of any call Shuttle captures into a folder of
+        its own (the setup call's, the instruction call's of a run of three calls): the last agent
+        message of the call's turn. A driver that cannot resume raises RuntimeError."""
+        ...
+
+    def setup_launch(self, settings: Settings, context: LaunchContext) -> LaunchSpec:
+        """The command that starts the session with the setup call: the first call of a run of
+        three calls. The prompt is read from standard input and no file is named for the tool to
+        leave its reply in: the reply is read from the call's own event stream (`call_reply`). The
+        later calls resume this session by the id its output gave. A driver that cannot resume
+        raises RuntimeError."""
+        ...
+
+    def ran_command(self, lines: Iterable[Line] | None, command: str) -> tuple[str, str | None]:
+        """(what was found, the command's output) in a call's own event stream, read a line at a
+        time: "ran" with the output of a completed command item whose command holds `command` and
+        that ended well, "failed" when such a command ended with a failure, "not_seen" when the
+        stream holds none, "unreadable" when a line was cut for its length or was not a JSON
+        object (nothing is guessed). A driver that cannot resume raises RuntimeError."""
         ...
 
     def output_files(self, run_area: str) -> OutputFiles:

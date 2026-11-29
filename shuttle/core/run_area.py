@@ -41,7 +41,11 @@ STATEMENT_NAME = "shuttle-statement.json"
 # request may name either.
 STANDARD_OUTPUT_NAME = "shuttle-standard-output"
 STANDARD_ERROR_NAME = "shuttle-standard-error"
+# The file Shuttle makes before the setup call, for the check that reads a reference. No request
+# may name it.
+READ_CHECK_NAME = "shuttle-read-check.txt"
 _KEPT_NAMES = (
+    READ_CHECK_NAME,
     INSTRUCTION_NAME,
     STATEMENT_NAME,
     STANDARD_OUTPUT_NAME,
@@ -100,6 +104,11 @@ def tmp_path(area: str) -> str:
 def statement_path(area: str) -> str:
     """The path inside the run area where the executor writes its statement."""
     return _inside(area, STATEMENT_NAME)
+
+
+def read_check_path(area: str) -> str:
+    """The path inside the run area of the file the reading check reads."""
+    return _inside(area, READ_CHECK_NAME)
 
 
 def instruction_path(area: str) -> str:

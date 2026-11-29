@@ -18,11 +18,15 @@ from shuttle.shell import inside_area, session_record, the_driver
 def _read_paths(state: RunState, area: str) -> list[str]:
     """The paths in the run area that Shuttle reads or copies: the statement's and the files the
     driver says its tool leaves."""
-    driver = the_driver.of(state["raw"])
+    # the statement's path is looked at only once an instruction was sent
     names = (
-        [] if state["raw"].get("statement_location") is None else [run_area.statement_path(area)]
+        []
+        if state["raw"].get("statement_location") is None or "launch" not in state["facts"]
+        else [run_area.statement_path(area)]
     )
-    names += cast("Mapping[str, str]", driver.output_files(area)).values()
+    files, in_area = the_driver.instruction_files(state)
+    if in_area:  # in a run of three calls the instruction call's files are not in the area
+        names += cast("Mapping[str, str]", files).values()
     return [name for name in names if run_area.folders_above(area, name) is not None]
 
 
