@@ -6,6 +6,9 @@ last call, when no executor process exists: a link met on any path Shuttle reads
 named by the path as the area holds it now, never followed.
 """
 
+from collections.abc import Mapping
+from typing import cast
+
 from shuttle.core import anomalies, run_area
 from shuttle.core.shapes import RunState, StepResult
 from shuttle.shell import session_record, the_driver
@@ -15,8 +18,10 @@ def _read_paths(state: RunState, area: str) -> list[str]:
     """The paths in the run area that Shuttle reads or copies: the statement's, the files the
     driver says its tool leaves, and the session record's way."""
     driver = the_driver.of(state["raw"])
-    names = [] if state["raw"].get("statement_location") is None else [run_area.statement_path(area)]
-    names += list(driver.output_files(area).values())
+    names = (
+        [] if state["raw"].get("statement_location") is None else [run_area.statement_path(area)]
+    )
+    names += cast("Mapping[str, str]", driver.output_files(area)).values()
     return [name for name in names if run_area.folders_above(area, name) is not None]
 
 

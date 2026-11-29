@@ -120,7 +120,12 @@ class TheSessionIdsOfTheFirstCallsStream(unittest.TestCase):
 
 class ABoxNotSeenEmpty(unittest.TestCase):
     def test_names_the_call_in_the_order_the_calls_are_made(self):
-        for calls in (["instruction"], ["closing"], ["instruction", "closing"], ["closing", "instruction"]):
+        for calls in (
+            ["instruction"],
+            ["closing"],
+            ["instruction", "closing"],
+            ["closing", "instruction"],
+        ):
             with self.subTest(calls=calls):
                 got = entries(boxes_not_empty=calls)
                 self.assertEqual(

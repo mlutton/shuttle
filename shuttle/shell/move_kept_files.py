@@ -289,8 +289,8 @@ def step(state: RunState) -> None:
         **keep_parts(world, source, state),
         **session,
     }
-    left = twice and isinstance(early.get("instruction_statement_file_kept"), dict)
+    statement_left = twice and isinstance(early.get("instruction_statement_file_kept"), dict)
     try:
-        state["stand_ins"]["anomalies"] = anomalies.gather(state, left)
+        state["stand_ins"]["anomalies"] = anomalies.gather(state, statement_left)
     except Exception:  # a list that could not be made reads "cannot tell"; nothing else changes
         state["stand_ins"]["anomalies"] = {}
