@@ -55,9 +55,31 @@ class TheSetupQuestionsVersion(unittest.TestCase):
         self.assertEqual(setup.text(moved, [], CHECKS, asked), sent)
         self.assertEqual(self.version(moved), self.version())
 
+    def test_it_covers_the_lines_that_describe_the_replys_fields(self):
+        sections = [WORDING["setup"], *(WORDING[f"check {c}"] for c in CHECKS)]
+        lines = notice.field_lines(setup.reply_schema(CHECKS)["fields"], "  ")
+        self.assertTrue(lines)  # the reply is described by lines of its own
+        self.assertEqual(self.version(), notice.version_of([*sections, *lines]))
+        self.assertNotEqual(self.version(), notice.version_of(sections))
+
     def test_a_missing_section_is_a_key_error(self):
         with self.assertRaises(KeyError):
             self.version({"setup": "x"})
+
+
+class WhereOneTextEndsAndTheNextBegins(unittest.TestCase):
+    def test_moving_the_end_of_one_text_into_the_next_changes_the_version(self):
+        self.assertNotEqual(notice.version_of(["ab", "c"]), notice.version_of(["a", "bc"]))
+        self.assertNotEqual(notice.version_of(["a", ""]), notice.version_of(["a"]))
+        self.assertNotEqual(notice.version_of(["a", "b"]), notice.version_of(["ab"]))
+
+    def test_the_closing_version_keeps_the_wording_apart_from_the_field_lines(self):
+        lines = notice.field_lines(SCHEMA["fields"], "  ")
+        joined = WORDING["closing"] + lines[0]
+        self.assertNotEqual(
+            notice.closing_version(WORDING["closing"], SCHEMA),
+            notice.version_of([joined, *lines[1:]]),
+        )
 
 
 class TheClosingQuestionsVersion(unittest.TestCase):
