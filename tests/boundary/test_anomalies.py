@@ -37,14 +37,16 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
         self.driver = real_run.tool_driver_names()[0]
         self.make_the_callers_tool_home(self.driver, self.home)
 
-    def run_it(self, *told, path_first=None):
+    def run_it(self, *told, path_first=None, setup=None):
+        """`told` steers the instruction call and `setup` (words separated by semicolons) the
+        setup call, which the instruction cannot reach."""
         text = "Do the task.\n" + "".join(f"stand-in: {line}\n" for line in told)
-        code, lines, err = self.run_a_stand_in_tool(
-            self.document_for_a_tool("build", text),
-            session_tool.SCRIPT,
-            {"HOME": self.home},
-            path_first,
-        )
+        doc = self.document_for_a_tool("build", text)
+        variables = {"HOME": self.home}
+        if setup is not None:
+            doc["environment"] = ["STAND_IN_SETUP"]
+            variables["STAND_IN_SETUP"] = setup
+        code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, variables, path_first)
         self.assertEqual((code, err), (0, ""))
         return lines[-1], self.outcome()["receipt"]
 
@@ -55,47 +57,32 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
         _, receipt = self.run_it()
         self.assertEqual(self.anomalies(receipt), {"state": "none", "value": None})
 
-    def test_a_link_in_a_folder_the_run_reads_is_named_with_its_path_and_changes_no_field(self):
+    def test_a_link_in_place_of_out_is_no_read_path_of_a_run_of_three_calls(self):
+        # the instruction call's files are in a folder of Shuttle's own: nothing is read through
+        # the link, so nothing is listed and every field is whole
         ending, receipt = self.run_it("first-link-out inside")
-        self.assertEqual(
-            self.anomalies(receipt)["value"],
-            [
-                {"kind": "link_on_a_read_path", "path": "out/events.jsonl"},
-                {"kind": "link_on_a_read_path", "path": "out/last-message.txt"},
-            ],
-        )
-        # the link still makes these fields read cannot tell
+        self.assertEqual(self.anomalies(receipt), {"state": "none", "value": None})
         self.assertEqual(ending, "ended_by_itself")
-        self.assertEqual(flat(receipt)["execution"]["standard_output_kept"], "cannot tell")
-        self.assertEqual(flat(receipt)["execution"]["final_message_kept"], "cannot tell")
-        self.assertEqual(flat(receipt)["executor_driver"]["session_id"], "cannot tell")
+        for field in ("standard_output_kept", "final_message_kept"):
+            self.assertEqual(receipt["execution"][field]["state"], "value", field)
+        self.assertEqual(receipt["executor_driver"]["session_id"]["state"], "value")
 
     def test_a_link_to_a_file_where_a_folder_was_expected_costs_only_its_own_entries(self):
         _, receipt = self.run_it("first-link-out /etc/hostname", "first-plant link")
         self.assertEqual(
             self.anomalies(receipt)["value"],
-            [
-                {"kind": "link_on_a_read_path", "path": "shuttle-statement.json"},
-                {"kind": "link_on_a_read_path", "path": "out/events.jsonl"},
-                {"kind": "link_on_a_read_path", "path": "out/last-message.txt"},
-            ],
+            [{"kind": "link_on_a_read_path", "path": "shuttle-statement.json"}],
         )
 
-    def test_a_link_to_a_file_in_place_of_out_leaves_the_closing_call_a_decision_and_a_reason(self):
+    def test_a_link_to_a_file_in_place_of_out_leaves_the_closing_call_asked_and_the_run_whole(self):
         ending, receipt = self.run_it("first-link-out /etc/hostname")
         execution = receipt["execution"]
         self.assertEqual(ending, "ended_by_itself")
         self.assertEqual(execution["statement_asked_by"]["value"], "closing_call")
         part = execution["closing_part"]["value"]
-        self.assertEqual((part["asked"], part["reason"]), (False, "no_session_id"))
-        self.assertEqual(execution["instruction_part"]["value"]["answer"], "no_answer")
-        self.assertEqual(
-            self.anomalies(receipt)["value"],
-            [
-                {"kind": "link_on_a_read_path", "path": "out/events.jsonl"},
-                {"kind": "link_on_a_read_path", "path": "out/last-message.txt"},
-            ],
-        )
+        self.assertEqual((part["asked"], part["reason"]), (True, None))
+        self.assertEqual(execution["instruction_part"]["value"]["answer"], "answered")
+        self.assertEqual(self.anomalies(receipt), {"state": "none", "value": None})
 
     def test_a_link_at_the_statements_path_is_listed_by_that_path(self):
         _, receipt = self.run_it("first-plant link")
@@ -142,24 +129,22 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
         self.assertEqual(flat(receipt)["executor"]["statement_state"], "right_shape")
 
     def test_two_different_session_ids_in_one_stream_are_listed_with_how_many_lines_named_one(self):
-        ending, receipt = self.run_it("two-session-ids")
+        ending, receipt = self.run_it(setup="two-session-ids")
         self.assertEqual(
             self.anomalies(receipt)["value"], [{"kind": "two_session_ids", "count": 2}]
         )
-        self.assertEqual(ending, "ended_by_itself")
-        self.assertEqual(flat(receipt)["executor_driver"]["session_id"], "cannot tell")
-        part = receipt["execution"]["closing_part"]["value"]
-        self.assertEqual((part["asked"], part["reason"]), (False, "no_session_id"))
+        # the setup call named two: no id to resume by, so the run ends before the instruction
+        self.assertEqual(ending, "could_not_start")
+        self.assertEqual(flat(receipt)["ending"]["reason"], "no_session_id_from_setup")
 
     def test_a_session_id_not_shaped_like_one_is_listed(self):
-        ending, receipt = self.run_it("session-id not-a-uuid")
+        ending, receipt = self.run_it(setup="session-id not-a-uuid")
         self.assertEqual(
             self.anomalies(receipt)["value"],
             [{"kind": "session_id_not_shaped_like_one", "count": 1}],
         )
-        self.assertEqual(ending, "ended_by_itself")
-        part = receipt["execution"]["closing_part"]["value"]
-        self.assertEqual((part["asked"], part["reason"]), (False, "no_session_id"))
+        self.assertEqual(ending, "could_not_start")
+        self.assertEqual(flat(receipt)["ending"]["reason"], "no_session_id_from_setup")
 
     def a_systemctl_that_sees_scopes_active(self, prefix):
         folder = os.path.join(self.support, "lying-systemctl")
@@ -181,6 +166,16 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
         self.assertEqual(ending, "execution_failed")  # as a box not seen empty always ended a run
         self.assertEqual(flat(receipt)["ending"]["reason"], "stop_not_confirmed")
         self.assertIs(flat(receipt)["ending"]["everything_stopped"], False)
+
+    def test_a_box_not_seen_empty_after_the_setup_call_is_listed_and_the_ending_is_its_own(self):
+        folder = self.a_systemctl_that_sees_scopes_active("shuttle-setup-")
+        ending, receipt = self.run_it(path_first=folder)
+        self.assertEqual(
+            self.anomalies(receipt)["value"], [{"kind": "box_not_seen_empty", "call": "setup"}]
+        )
+        self.assertEqual(ending, "execution_failed")
+        self.assertEqual(flat(receipt)["ending"]["reason"], "stop_not_confirmed")
+        self.assertEqual(receipt["execution"]["instruction_part"]["state"], "none")  # not sent
 
     def test_a_box_not_seen_empty_after_the_closing_call_is_listed(self):
         folder = self.a_systemctl_that_sees_scopes_active("shuttle-closing-")

@@ -8,7 +8,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import decisions, fixed, notice, parts, run_area
+from shuttle.core import decisions, fixed, notice, parts, run_area, setup
 from shuttle.core.drivers import codex, command, table
 from shuttle.core.shapes import LaunchContext
 from shuttle.shell import kinds
@@ -393,7 +393,9 @@ class TheDataAndTheDrivers(unittest.TestCase):
 
     def test_the_closing_text_says_no_more_work_is_wanted_and_asks_for_the_statement(self):
         schema = {"fields": [{"name": "claim", "kind": "text", "about": "x"}]}
-        text = notice.closing_text(schema)
+        with open(os.path.join(kinds.DATA_FOLDER, codex.WORDING), encoding="utf-8") as f:
+            wording = setup.parse_wording(f.read())["closing"]
+        text = notice.closing_text(wording, schema)
         self.assertIn("No more work is wanted", text)
         self.assertIn("from your memory", text)
         self.assertIn("one you ran in this session", text)
