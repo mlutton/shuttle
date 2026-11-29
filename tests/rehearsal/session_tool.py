@@ -80,6 +80,10 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
   first-rewrite-input    the first call rewrites its own standard input file, through /proc
   closing-rewrite-input  the resumed call does the same, and its standard error file too
   closing-silent         the resumed call ends with status 0 and no reply
+  late-up PATH         (with a phase prefix: `setup-late-up`, `first-late-up`, `closing-late-up`)
+                       the call writes a word to PATH after it has left what the other words ask
+                       for, and then, with `late-sleep SECONDS`, sleeps, so a test can stop the
+                       run with the call's files in place
   closing-write        the resumed call tries to append a line to `closing-check.txt` in the place
                        and says what happened in its statement's feedback
 """
@@ -214,6 +218,12 @@ if directives.get(f"{phase}-plant"):
 
 if directives.get(f"{phase}-statement"):
     plant(directives[f"{phase}-statement"])
+
+if directives.get(f"{phase}-late-up"):  # after the call's own plants: it says it is up
+    with open(directives[f"{phase}-late-up"], "w") as f:
+        f.write("up")
+if directives.get(f"{phase}-late-sleep"):
+    time.sleep(float(directives[f"{phase}-late-sleep"]))
 
 
 def item(kind, **fields):
