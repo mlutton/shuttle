@@ -6,13 +6,14 @@ that names one. Every function is pure. A driver never names an ending: it says 
 the decisions read that.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Protocol
 
 from shuttle.core.shapes import (
     DriverFacts,
     LaunchContext,
     LaunchSpec,
+    Line,
     Observed,
     OutputFiles,
     SavedOutput,
@@ -30,6 +31,10 @@ class Driver(Protocol):
     READS: tuple[str, ...]
     # The notice tells the tool which; only a "reply" tool's final message is copied to the statement path in the run area.
     STATEMENT: StatementArrival
+    # Whether the tool can be asked again in the session it started, by the id its own first
+    # call's output gave. A driver that says so offers `resume_launch` and `closing_output_files`;
+    # one that does not never has them called.
+    RESUMES: bool
 
     def settings_refusal(self, settings: Settings) -> tuple[str, str] | None:
         """(reason code, one line) when the settings are not this driver's, else None."""
@@ -59,6 +64,34 @@ class Driver(Protocol):
     def launch(self, settings: Settings, context: LaunchContext) -> LaunchSpec:
         """The one command to start. It exits when done; the instruction reaches it on standard
         input, never on the command line."""
+        ...
+
+    def is_session_id(self, text: str) -> bool:
+        """Whether `text` has the shape of this tool's session ids. Only such an id is ever put on
+        a command line to resume a session, so a value that would be read as an option, or as
+        anything else, is never given to the tool."""
+        ...
+
+    def resume_launch(
+        self, settings: Settings, context: LaunchContext, session_id: str
+    ) -> LaunchSpec:
+        """The command that asks the session again, for a driver that resumes. Every option comes
+        before the resume word and the id, and the prompt is read from standard input. Whether the
+        place may be changed is `context["changes_allowed"]`, as for `launch`; its output goes
+        where `closing_output_files` says. A driver that cannot resume raises RuntimeError."""
+        ...
+
+    def closing_output_files(self, folder: str) -> OutputFiles:
+        """Where the resumed call's standard output and standard error go: names in `folder`,
+        which is Shuttle's own and never in any box. A driver that cannot resume raises
+        RuntimeError."""
+        ...
+
+    def closing_reply(self, lines: Iterable[Line] | None) -> tuple[str, str | None]:
+        """(what was found, the reply) in the resumed call's own event stream, as a pure function
+        of its lines: "replied" with the reply's text, "none", or "unreadable" (a line cut for its
+        length or not whole where the reply would be: nothing is guessed). A driver that cannot
+        resume raises RuntimeError."""
         ...
 
     def output_files(self, run_area: str) -> OutputFiles:

@@ -377,6 +377,15 @@ LAUNCHED_RUN = {
         "standard_output_kept": "not built",
         "standard_error_kept": "not built",
         "final_message_kept": "not built",
+        "instruction_sent_kept": "not built",
+        "instruction_statement_file_kept": "not built",
+        "closing_sent_kept": "not built",
+        "closing_standard_output_kept": "not built",
+        "closing_standard_error_kept": "not built",
+        "closing_final_message_kept": "not built",
+        "statement_asked_by": "none",
+        "instruction_part": "none",
+        "closing_part": "none",
         "teardown_failure": "not built",
         "stop_reason": "not built",
         "stop_asker": "not built",
@@ -450,6 +459,15 @@ REFUSED_RUN = {
         "standard_output_kept": "none",
         "standard_error_kept": "none",
         "final_message_kept": "none",
+        "instruction_sent_kept": "none",
+        "instruction_statement_file_kept": "none",
+        "closing_sent_kept": "none",
+        "closing_standard_output_kept": "none",
+        "closing_standard_error_kept": "none",
+        "closing_final_message_kept": "none",
+        "statement_asked_by": "none",
+        "instruction_part": "none",
+        "closing_part": "none",
         "teardown_failure": "none",
         "stop_reason": "none",
         "stop_asker": "none",
@@ -517,6 +535,12 @@ class EveryFieldHasTheStateTheRunEarnedIt(unittest.TestCase):
             "standard_output_kept": "",
             "standard_error_kept": "",
             "final_message_kept": "",
+            "instruction_sent_kept": "",
+            "instruction_statement_file_kept": "",
+            "closing_sent_kept": "",
+            "closing_standard_output_kept": "",
+            "closing_standard_error_kept": "",
+            "closing_final_message_kept": "",
         }
         receipt = core.build_receipt(ENDED, ran_facts(stand_ins={**STAND_INS, "kept_files": kept}))
         states = self.states(receipt)
@@ -530,8 +554,9 @@ class EveryFieldHasTheStateTheRunEarnedIt(unittest.TestCase):
         expected = {group: {**rows} for group, rows in LAUNCHED_RUN.items()}
         expected["execution"]["files_list_kept_file"] = "not built"
         expected["execution"]["session_file_kept_at"] = "none"
-        for name in ("standard_output_kept", "standard_error_kept", "final_message_kept"):
-            expected["execution"][name] = "none"
+        for name in kept:
+            if name.endswith("_kept"):
+                expected["execution"][name] = "none"
         expected["executor"].update({n: "none" for n in in_executor})
         self.assertEqual(states, expected)
 

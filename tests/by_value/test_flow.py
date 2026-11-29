@@ -18,6 +18,7 @@ ORDER = [
     "observe",
     "take_closing_freeze",
     "deliver",
+    "ask_the_closing_call",
     "move_kept_files",
     "tear_down",
     "write_outcome_record",
@@ -37,7 +38,7 @@ def runs(facts):
 
 
 class StepsRun(unittest.TestCase):
-    def test_the_fifteen_steps_are_in_the_order_of_a_run(self):
+    def test_the_sixteen_steps_are_in_the_order_of_a_run(self):
         self.assertEqual(list(core.STEP_ORDER), ORDER)
         self.assertEqual([name for name, _ in run.STEPS], ORDER)
 

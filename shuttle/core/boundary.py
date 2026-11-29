@@ -49,6 +49,7 @@ GRACE_SECONDS = 3
 SCOPE_PREFIX = "shuttle-run-"
 GATE_SCOPE_PREFIX = "shuttle-gate-"
 FREEZE_SCOPE_PREFIX = "shuttle-freeze-"
+CLOSING_SCOPE_PREFIX = "shuttle-closing-"
 PROPERTIES = ("LoadState", "ActiveState", "Result")
 
 # The variables the shell needs to reach the user's systemd. The executor does not get them
@@ -631,6 +632,11 @@ def gate_scope_name(request_id: str, run_part: str, index: int) -> str:
 def freeze_scope_name(request_id: str, run_part: str) -> str:
     """The scope the closing freeze runs in: the request id and the run's own part."""
     return f"{FREEZE_SCOPE_PREFIX}{request_id}-{run_part}"
+
+
+def closing_scope_name(request_id: str, run_part: str) -> str:
+    """The scope the closing call's box runs in: the request id and the run's own part."""
+    return f"{CLOSING_SCOPE_PREFIX}{request_id}-{run_part}"
 
 
 def scoped_argv(name: str, limit_seconds: float, argv: Sequence[str]) -> list[str]:

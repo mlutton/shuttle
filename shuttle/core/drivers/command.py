@@ -7,7 +7,7 @@ the place not allowed needs no refusal here: the box makes the place read-only w
 runs.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from shuttle.core import pairs
 from shuttle.core.run_area import standard_error_path, standard_output_path
@@ -16,6 +16,7 @@ from shuttle.core.shapes import (
     ExecutorDriverGroup,
     LaunchContext,
     LaunchSpec,
+    Line,
     Observed,
     OutputFiles,
     SavedOutput,
@@ -28,6 +29,8 @@ NAME = "command"
 VERSION = "1"
 STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
+# The command has no session to ask again: a run on it is one call, whatever its kind.
+RESUMES = False
 
 _SETTINGS = ("command", "arguments")
 
@@ -87,6 +90,22 @@ def setup_requests(settings: Settings, environment: Mapping[str, str]) -> list[S
 def launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
     """The command and its arguments. The environment is built by the core."""
     return {"argv": [settings["command"]] + list(settings["arguments"])}
+
+
+def is_session_id(text: str) -> bool:
+    return False
+
+
+def resume_launch(settings: Settings, context: LaunchContext, session_id: str) -> LaunchSpec:
+    raise RuntimeError("the command driver cannot resume a session")
+
+
+def closing_output_files(folder: str) -> OutputFiles:
+    raise RuntimeError("the command driver cannot resume a session")
+
+
+def closing_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
+    raise RuntimeError("the command driver cannot resume a session")
 
 
 def output_files(run_area: str) -> OutputFiles:

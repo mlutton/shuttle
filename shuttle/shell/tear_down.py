@@ -1,4 +1,4 @@
-"""Step 14, tear down: the run area is removed whole, whatever the ending.
+"""Step 15, tear down: the run area is removed whole, whatever the ending.
 
 It runs whenever the set-up ran, even for a run that was refused after it or that ended any way at
 all. A tree removed leaves nothing behind and a link inside it is removed without being followed
@@ -21,6 +21,10 @@ def remove(state: RunState) -> StepResult:
     if area is None:
         return {"failure": ""}
     files = state["world"].files
+    work = state.pop("closing_work", None)
+    if work is not None:  # Shuttle's own folder in the records folder, made for the closing call
+        with contextlib.suppress(OSError):
+            files.remove_tree(work)
     try:
         files.remove_tree(area)
     except FileNotFoundError:

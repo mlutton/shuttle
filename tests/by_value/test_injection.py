@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
 
-AFTER_THE_CLAIM = [name for name, _ in run.STEPS][2:14]  # steps 3 to 14
+AFTER_THE_CLAIM = [name for name, _ in run.STEPS][2:15]  # steps 3 to 15
 CNS, EF = "could_not_start", "execution_failed"
 
 # Step that raises -> (ending, reason, failed step), from the table of cases.
@@ -43,6 +43,7 @@ IF_IT_RAISES = {
     "observe": ("ended_by_itself", "none", "none"),
     "take_closing_freeze": (EF, "closing_freeze_failed", "closing_freeze"),
     "deliver": (EF, "delivery_failed", "delivery"),
+    "ask_the_closing_call": ("ended_by_itself", "none", "none"),
     "move_kept_files": ("ended_by_itself", "none", "none"),
     "tear_down": ("ended_by_itself", "none", "none"),
 }

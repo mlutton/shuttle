@@ -41,7 +41,12 @@ STATEMENT_NAME = "shuttle-statement.json"
 # request may name either.
 STANDARD_OUTPUT_NAME = "shuttle-standard-output"
 STANDARD_ERROR_NAME = "shuttle-standard-error"
-_KEPT_NAMES = (INSTRUCTION_NAME, STATEMENT_NAME, STANDARD_OUTPUT_NAME, STANDARD_ERROR_NAME)
+_KEPT_NAMES = (
+    INSTRUCTION_NAME,
+    STATEMENT_NAME,
+    STANDARD_OUTPUT_NAME,
+    STANDARD_ERROR_NAME,
+)
 # The executor's home and its temporary folder, made in every area before any request is carried
 # out. They are made here, never by a request, so the box can bind them whatever a driver asks.
 HOME_NAME = "home"
@@ -97,12 +102,47 @@ def statement_path(area: str) -> str:
     return _inside(area, STATEMENT_NAME)
 
 
+def instruction_path(area: str) -> str:
+    """The path inside the run area where the instruction call's text is put."""
+    return _inside(area, INSTRUCTION_NAME)
+
+
 def standard_output_path(area: str) -> str:
     return _inside(area, STANDARD_OUTPUT_NAME)
 
 
 def standard_error_path(area: str) -> str:
     return _inside(area, STANDARD_ERROR_NAME)
+
+
+def folders_above(area: str, name: str) -> list[str] | None:
+    """The run area and each folder below it that a name inside the area is reached through, whole
+    paths, outermost first; None when `name` is not below the area (or has a `..`/`.` part).
+    Shuttle looks at each of these before it reads or copies what is at `name`: the executor
+    could replace any of them with a link while its box was running."""
+    if not name.startswith(area + "/"):
+        return None
+    below = name[len(area) + 1 :].split("/")
+    if any(part in ("", ".", "..") for part in below):
+        return None
+    found = [area]
+    for part in below[:-1]:
+        found.append(found[-1] + "/" + part)
+    return found
+
+
+def reached_plainly(looks: list[str], last: str) -> str:
+    """What a name inside the run area is, given what looking at each folder above it (`looks`,
+    from `folders_above`) found and what looking at the name itself found (`last`, as `look_at`
+    says): `last` when every folder above is a real folder (so nothing on the way is a link), "missing"
+    when one of them is not there, else "other" (a link, a file or an odd thing on the way: the
+    name is not reached, and is never followed)."""
+    for look in looks:
+        if look == "missing":
+            return "missing"
+        if look != "folder":
+            return "other"
+    return last
 
 
 def _refused(why: str) -> SetupPlan:

@@ -3,7 +3,9 @@
 One fixed, versioned text. Its statement part (where and how to write the statement) is there only
 for a kind that expects a statement; its references part (where each reference is found, and that
 a reference wins over a file of the same name in the place) only when the document has references;
-its line that the executor cannot commit in the place always. The words are fixed; only the facts
+its line that the executor cannot commit in the place always. A kind whose statement is asked for
+by a closing call is given the notice without its statement part, and the closing call is sent
+`closing_text`, which is not the notice. The words are fixed; only the facts
 (the statement's path, the references, the fields of the schema) are filled in. A tool that gives its
 statement as its final message is told that instead of being given a path. The path is one inside
 the run area, never the document's statement location. The place is not named: the
@@ -88,3 +90,29 @@ def with_notice(
     notice alone."""
     text = notice(statement_path if expects_statement else None, schema, references, arrives)
     return text if instruction is None else instruction + "\n\n" + text
+
+
+def closing_text(schema: Mapping[str, Any]) -> str:
+    """What the closing call is sent: the whole of it, nothing of the caller's. It says that no
+    more work is wanted (a message into a session that has done work is otherwise read as more
+    work), that the place is read-only now, that the answers come from memory, and which of the
+    session's commands an evidence item may name. The reply is the statement, in the shape the
+    schema gives; it is kept exactly as written."""
+    lines = [
+        "Shuttle closing call.",
+        "",
+        "No more work is wanted. Your work is finished and the place is read-only now: do not "
+        "redo it, continue it or change anything. This message only asks you to report on what "
+        "you did in this session.",
+        "Answer from your memory of this session. Run no command to find an answer.",
+        "Every command you give as evidence must be one you ran in this session and saw "
+        "succeed; if you did not run one, say so in the item instead of giving one.",
+        "",
+        "Give your statement as your final message: one JSON object with exactly these "
+        "fields, and no others, and nothing else in the message (no words before or after "
+        "it, no code fence):",
+        *_field_lines(schema["fields"], "  "),
+        "Execution keeps your final message exactly as you wrote it and never changes or "
+        "completes it.",
+    ]
+    return "\n".join(lines) + "\n"
