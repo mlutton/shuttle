@@ -669,6 +669,32 @@ class TheCountsAndTheSessionIdAreNeverInvented(unittest.TestCase):
             with self.subTest(label):
                 self.assertEqual(state_of(from_events(line)["session_id"]), expected)
 
+    def test_what_the_stream_said_about_its_session_id_is_given_for_the_anomalies_list(self):
+        one = "0123abcd-0123-4abc-8def-0123456789ab"
+        other = "ffffffff-0123-4abc-8def-0123456789ab"
+
+        def started(*ids):
+            return [json.dumps({"type": "thread.started", "thread_id": i}) for i in ids]
+
+        cases = {
+            "one id of the tool's shape": (started(one), (1, False, False)),
+            "the same id twice": (started(one, one), (2, False, False)),
+            "two different ids": (started(one, other), (2, True, False)),
+            "an id not shaped like one": (started("not-a-uuid"), (1, False, True)),
+            "a start naming none": (['{"type": "thread.started"}'], (1, False, True)),
+            "a good id and a bad one": (started(one, "--last"), (2, True, True)),
+            "no start": (['{"type": "turn.started"}'], (0, False, False)),
+        }
+        for label, (lines, (named, differ, unshaped)) in cases.items():
+            with self.subTest(label):
+                events = as_lines("\n".join(lines) + "\n")
+                got = codex.observe(SETTINGS, {**saved(), "events": events})["session_ids"]
+                self.assertEqual(got, {"named": named, "differ": differ, "unshaped": unshaped})
+
+    def test_a_stream_that_is_not_there_names_no_session(self):
+        got = codex.observe(SETTINGS, saved())["session_ids"]
+        self.assertEqual(got, {"named": 0, "differ": False, "unshaped": False})
+
 
 class AQuestionAsTheLastMessage(unittest.TestCase):
     def test_it_is_a_statement_of_the_wrong_shape_and_the_run_ended_by_itself(self):

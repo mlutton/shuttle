@@ -214,6 +214,7 @@ def step_observe(state: RunState) -> None:
     # The driver reads what the tool left; whether it made commits is Shuttle's to see in the place.
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)
     state["executor_driver_observations"] = observed["group"]
+    state["session_ids"] = observed["session_ids"]
     reply = driver.output_files(area or "").get("last_message")
     if reply and area:
         inner = run_area.statement_path(area)
@@ -443,8 +444,11 @@ def _clean_up(state: RunState) -> None:
                 stop_and_confirm_empty.stop_boundary(state["world"], name)
             )
             state["facts"]["stop"] = "confirmed" if empty else "not_confirmed"
+            if not empty:
+                state.setdefault("boxes_not_empty", []).append("instruction")
         except BaseException as error:  # the last look at the scope failed
             state["facts"]["stop"] = "not_confirmed"
+            state.setdefault("boxes_not_empty", []).append("instruction")
             state["problems"].setdefault(
                 "stop_not_confirmed",
                 f"the last check on the boundary failed ({type(error).__name__}); "

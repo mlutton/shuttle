@@ -38,6 +38,7 @@ from shuttle.core.shapes import (
     OutputFiles,
     Pair,
     SavedOutput,
+    SessionIdFacts,
     Settings,
     SetupRequest,
     StatementArrival,
@@ -352,6 +353,8 @@ class _Events:
         self.counts: dict[str, int | None] = {name: 0 for name in _COUNTS}
         self.started = False
         self.thread_id: str | None = None
+        self.named = 0  # how many `thread.started` lines named a session
+        self.unshaped = False  # one named something that is not an id of the tool's shape
         self.conflict = False  # the stream named more than one session
         self.lost = False  # a line not whole that may have held something the driver reads
         self.count_lost = False  # a line not whole that may have been an item, uncounted
@@ -388,10 +391,15 @@ class _Events:
 
     def _session_named(self, held: object) -> None:
         named = held if isinstance(held, str) and held else None
+        self.named += 1
+        self.unshaped = self.unshaped or named is None or not is_session_id(named)
         if self.started and named != self.thread_id:
             self.conflict = True  # a second, different session id: none is to be resumed by
         self.started = True
         self.thread_id = named
+
+    def session_ids(self) -> SessionIdFacts:
+        return {"named": self.named, "differ": self.conflict, "unshaped": self.unshaped}
 
     def tokens(self) -> dict[str, Pair]:
         """A count is a value only when every finished turn gave it; it is never made up as zero."""
@@ -567,4 +575,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "changed_self_loaded_file": unknown,
         "waiting_question": question,
     }
-    return {"group": group, "reply_given": given}
+    ids: SessionIdFacts = (
+        events.session_ids() if events else {"named": 0, "differ": False, "unshaped": False}
+    )
+    return {"group": group, "reply_given": given, "session_ids": ids}

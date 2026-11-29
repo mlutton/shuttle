@@ -8,7 +8,7 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 6
+RECORD_VERSION = 7
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
 NOTICE_VERSION = 1
@@ -33,6 +33,19 @@ CLOSING_NOT_ASKED = (
 )
 # How a call ended, as the part's record says it (`parts.how_a_call_ended`).
 CALL_ENDINGS = ("by_itself", "failed", "limit_passed", "stopped")
+
+# What the receipt's `anomalies` list may hold (`shuttle.core.anomalies`): each kind, in the order
+# entries are listed, with the one fact an entry of that kind carries, which is also its key. A
+# fact is never file contents.
+ANOMALY_KINDS = {
+    "link_on_a_read_path": "path",  # a path in the run area, relative to it
+    "statement_file_left_by_first_call": "path",  # likewise
+    "two_session_ids": "count",  # how many `thread.started` lines the stream holds
+    "session_id_not_shaped_like_one": "count",  # likewise
+    "box_not_seen_empty": "call",  # one of ANOMALY_CALLS
+}
+# The calls a box can be left not seen empty after.
+ANOMALY_CALLS = ("instruction", "closing")
 
 # The four states of a receipt field, in the one list. A field is a pair of a state and a value.
 VALUE = "value"  # looked, and found this
@@ -227,6 +240,7 @@ RECEIPT_GROUPS = {
         "statement_asked_by",
         "instruction_part",
         "closing_part",
+        "anomalies",
         "teardown_failure",
         "stop_reason",
         "stop_asker",

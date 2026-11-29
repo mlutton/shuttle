@@ -135,10 +135,21 @@ class SavedOutput(TypedDict):
     session_record: Iterable[Line] | None
 
 
+class SessionIdFacts(TypedDict):
+    """What an event stream said about its session id, for the receipt's anomalies list: how many
+    `thread.started` lines named one, whether two of them named different ids, and whether any
+    named something that is not shaped like the tool's ids (or named none)."""
+
+    named: int
+    differ: bool
+    unshaped: bool
+
+
 class Observed(TypedDict):
     group: "ExecutorDriverGroup"
     # The tool left a final message file with at least one line, blank ones included.
     reply_given: bool
+    session_ids: SessionIdFacts
 
 
 # How a driver's tool hands over its statement: it writes a file at the statement path in the run area, or its
@@ -215,6 +226,8 @@ class StepResult(TypedDict, total=False):
     asked_by: str
     instruction_part: dict[str, object]
     closing_part: dict[str, object]
+    # the anomalies step's result: the entries (shuttle.core.anomalies); a key left out is "cannot tell"
+    anomalies: list[dict[str, object]]
     instruction_sent_kept: dict[str, str] | str
     instruction_statement_file_kept: dict[str, str] | str
     closing_sent_kept: dict[str, str] | str
@@ -306,6 +319,7 @@ class ExecutionGroup(TypedDict):
     statement_asked_by: Pair
     instruction_part: Pair
     closing_part: Pair
+    anomalies: Pair
     teardown_failure: Pair
     stop_reason: Pair
     stop_asker: Pair
@@ -413,6 +427,10 @@ class RunState(TypedDict, total=False):
     # call starts (the call holds its text open as its standard input and could rewrite it)
     closing_sent_kept: dict[str, dict[str, str] | str]
     instruction_sent_kept: dict[str, dict[str, str] | str]
+    # what the observing step found in the first call's event stream about its session id, the
+    # calls after which the box was not seen empty, in the order they were made
+    session_ids: SessionIdFacts
+    boxes_not_empty: list[str]
     statement_flow: str  # how the statement is asked for (shuttle.core.parts), once decided
     # where the place's references led before the executor started; None when git could not say
     tips_before: list[str] | None

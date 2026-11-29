@@ -157,6 +157,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     ended = parts.how_a_call_ended(cause, code)
     if not empty:
         ended = "failed"
+        state.setdefault("boxes_not_empty", []).append("closing")
         facts["stop"] = "not_confirmed"
         state["problems"]["stop_not_confirmed"] = (
             "the closing call's boundary was stopped by name but not seen empty; "

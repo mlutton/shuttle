@@ -106,6 +106,21 @@ def _records_below(
     return files, odd
 
 
+def links_on_the_way(levels: Sequence[str], seen: Seen, depth: int = 0) -> list[tuple[str, ...]]:
+    """The names, from the run area down, of each link `seen` shows on the driver's way to the
+    session record (folders are followed only when they are real folders). A name that is not on
+    the way is not looked at, so it is never named."""
+    found: list[tuple[str, ...]] = []
+    for name, (look, below) in seen.items():
+        if not on_the_way(levels, depth, name):
+            continue
+        if look == "link":
+            found.append((name,))
+        elif look == "folder":
+            found += [(name, *rest) for rest in links_on_the_way(levels, below, depth + 1)]
+    return found
+
+
 def which_session_record(levels: Sequence[str], seen: Seen) -> tuple[Step, tuple[str, ...]]:
     """What the step does for the session record, and the names from the run area down to the file
     when it is "copy". The same decision says which file the driver reads and which file is kept.
