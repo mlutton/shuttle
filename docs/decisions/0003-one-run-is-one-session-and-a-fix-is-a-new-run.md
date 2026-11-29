@@ -1,6 +1,6 @@
 # One run is one session, and a fix is a new run
 
-Status: accepted, 2026-11-24; amended 2026-11-29 (see "Amendment: one run may take two calls"; the amendment is built by the change that adds it to `main`, and the commit is to be named here when it lands). Partly built as of `main` at `71aa930`: a run starts one executor and ends with it, and a request id is used once. Not built: anything that hands a fix run what it needs.
+Status: accepted, 2026-11-24; amended 2026-11-29 (see "Amendment: one run may take two calls"; built by the change that added it) and again by the change that adds the setup call (see "Amendment: a setup call opens the session"; the commit is to be named here when it lands). Partly built as of `main` at `71aa930`: a run starts one executor and ends with it, and a request id is used once. Not built: anything that hands a fix run what it needs.
 
 ## Context
 
@@ -8,7 +8,7 @@ The earlier way of working kept an agent open between rounds and fixed things in
 
 ## Decision
 
-One run starts one executor and ends with it (the tool is started once per call, at most twice in a run: the amendment below says when); nothing stays open between runs. A fix round after a run is a new run, handed what it needs, and no agent is kept open between rounds. A run with a used request id is refused, so a fix run takes a new id.
+One run starts one executor and ends with it (the tool is started once per call, at most three times in a run: the amendments below say when); nothing stays open between runs. A fix round after a run is a new run, handed what it needs, and no agent is kept open between rounds. A run with a used request id is refused, so a fix run takes a new id.
 
 Built as of `71aa930`:
 
@@ -34,6 +34,29 @@ What was decided, and why:
 - The second call has its own time limit, one fixed value, because the first call's limit is the caller's and the second is the framework's. No caller can set it.
 
 Not decided here: what the tokens of each part are (the tool reports a running total, and the receipt's token fields read the instruction call's own stream only), a call before the instruction, and whether a second driver resumes the same way.
+
+## Amendment: a setup call opens the session
+
+A run is one session that may take three calls (one, two or three, by kind and driver), and no session outlives its run. A kind that takes a setup call, on a driver that declares it can resume, opens the session with a setup call, sent before the instruction. The instruction call then resumes that session by the id the setup call's own output gave, and its sent text is the caller's instruction, byte for byte. The closing call is as the first amendment says, resuming the same session. What this does not change: a fix after a run is still a new run with a new request id and no earlier session; nothing resumes a session of an earlier run; the caller's own sessions are never copied in; and nothing is left running after the run's end (each call has its own scope, stopped by name and seen empty).
+
+Why a setup call at all. Before it, the framework's own rules (where the references are, that they win, that the executor cannot commit) travelled with the caller's instruction, so what the agent was sent was not what the caller wrote; and nothing showed, before the work was spent, that the agent could do what the kind needs. The setup call carries the rules, asks the agent to restate them, and asks it to carry out the readiness checks of the kind through its own tools; Shuttle decides each check itself and ends the run before the instruction when one does not hold.
+
+What was decided, and why:
+- Which kinds have a setup call, and which checks each has, is data (`shuttle/data/kinds_with_setup_call.txt`); the wording of the setup call and of the closing call is data owned by the driver (`shuttle/data/codex_wording.txt`); resuming remains a capability a driver declares. Reason: the same as for the closing call: a new kind, or a second driver, is a change of data.
+- The checks are decided by what Shuttle observed and carried in the run's state, never by what is at a path in the run area and never by the agent's say-so. The run area is writable by the executor, so nothing Shuttle makes there is read back: the command check reads the call's own event stream, the reference check compares the reply with the value Shuttle holds, and the write check looks at one name in the place through a handle on the place's top folder that Shuttle took before the call. The agent's own report of each check is kept beside Shuttle's result and relied on for nothing else. Reason: the statement had been taken from whatever was at a path in the run area, and the executor can write anywhere in it; the rule that followed is that Shuttle relies on a file from the run area only when it made the path fresh while no executor existed, only that call ran while it was written, and it reads it after that call's box is seen empty, and what it judges is its own copy outside the executor's reach. Here no file of the run area is read at all.
+- The one removal. The file the write check asks for has to be in the place, because writing in the run area would not show that the agent can write where the work happens. Shuttle removes exactly that one name, in the place's top folder, through the held handle (no path walked again, no link followed at any step), only after the box is seen empty and only if the name is an ordinary file; anything else there is left as it is and the check fails. The place is then compared with its opening fingerprint, so a miss, or anything else the setup call left, ends the run. Rejected: writing the file in the run area (no removal, but it proves less); asking the agent to remove its own file (Shuttle then observes nothing first-hand); not removing and accepting a changed place (every run would end). Reason for the care: a step that clears or removes a path an executor controls can follow a link the executor planted, and so delete outside the area; a removal is therefore never made at a path walked again, and there is exactly one.
+- A wrong-shaped setup reply is recorded (`setup_part.answer`) and the run goes on; a failed check, a place that differs, no session id from the setup call's own output and the run's limit passing during the call each end the run before the instruction. Reason for the first: a formatting slip is not being unable to do the work, and there are no real setup replies yet to show how often it happens; stopping on it is a small change once the receipts show the rate. The restatement in the reply is kept and never judged.
+- The tool's own output-shape enforcement is not used for any call. Reason: enforcement would hide the signal that an agent did not follow the shape it was told.
+- The setup and instruction calls fall under the one limit of the run (the instruction call's scope has what the setup call left), and the closing call keeps its own fixed limit.
+
+Choices made in the build that the decision did not settle:
+- The setup call and the instruction call of a run of three parts are captured into private folders in the records folder, as the closing call is, so that Shuttle writes nothing in the run area once an executor has run there. The instruction call of such a run is therefore not given a final-message file: its reply is the last agent message of its own event stream.
+- A check Shuttle could not look at reads as not held (`cannot tell` on the receipt), and ends the run, since readiness is then not known.
+- A reply that is wrong-shaped but gives the reference's value still holds the reading check; only that one field of it is read.
+- The reading check's file is made in the run area before any executor exists, not in a new read-only folder bound into the box.
+- The reasons added to the fixed lists are one for each check (`readiness_<check>_failed`), `place_changed_by_setup`, `place_not_compared_after_setup`, `no_session_id_from_setup`, `setup_limit_passed` and `setup_call_not_made`; the ending is `could_not_start` with the failed step `setup_call`, except that a box not seen empty is `execution_failed` with `stop_not_confirmed`, as for any call. The record version is 8.
+
+Not decided here: the token figures of each part, the question versions, new fields of the statement, a caller's override of any limit, and the `judge` kind in three parts. No real Codex run has made a setup call: the setup text, the checks and the shape of the reply are shown only against a stand-in tool.
 
 ## Alternatives considered
 
