@@ -81,6 +81,22 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
             ],
         )
 
+    def test_a_link_to_a_file_in_place_of_out_leaves_the_closing_call_a_decision_and_a_reason(self):
+        ending, receipt = self.run_it("first-link-out /etc/hostname")
+        execution = receipt["execution"]
+        self.assertEqual(ending, "ended_by_itself")
+        self.assertEqual(execution["statement_asked_by"]["value"], "closing_call")
+        part = execution["closing_part"]["value"]
+        self.assertEqual((part["asked"], part["reason"]), (False, "no_session_id"))
+        self.assertEqual(execution["instruction_part"]["value"]["answer"], "no_answer")
+        self.assertEqual(
+            self.anomalies(receipt)["value"],
+            [
+                {"kind": "link_on_a_read_path", "path": "out/events.jsonl"},
+                {"kind": "link_on_a_read_path", "path": "out/last-message.txt"},
+            ],
+        )
+
     def test_a_link_at_the_statements_path_is_listed_by_that_path(self):
         _, receipt = self.run_it("first-plant link")
         self.assertEqual(
