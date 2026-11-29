@@ -301,6 +301,8 @@ class _Events:
         return pairs.cannot_tell() if self.thread_id is None else pairs.value(self.thread_id)
 
     def activity(self) -> Pair:
+        """Every `item.completed` line, whatever the item: a rough count for telemetry. What the
+        tool never wrote to the stream is not in it (README, "What three driver fields hold")."""
         lost = self.lost or self.count_lost
         return pairs.cannot_tell() if lost else pairs.value(self.completed_items)
 
