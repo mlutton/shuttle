@@ -113,6 +113,14 @@ class EachPartHasItsFigures(real_run.RealRun):
         self.assertEqual(figures(receipt, "framework"), [value(1000), value(50), value(0)])
         self.assertEqual(receipt["execution"]["closing_questions_version"], NONE)
 
+    def test_with_no_closing_call_a_total_below_the_setups_is_not_the_sessions(self):
+        receipt = self.run_it("vendor-limit", "first-usage down")
+        self.assertEqual(figures(receipt, "instruction"), [CANNOT_TELL, CANNOT_TELL, value(0)])
+        group = receipt["executor_driver"]
+        self.assertEqual(
+            [group[f"tokens_{count}"] for count in COUNTS], [CANNOT_TELL, CANNOT_TELL, value(0)]
+        )
+
     def test_a_closing_stream_with_no_usable_total_cannot_be_told(self):
         # the stand-in's closing call finishes its turn without giving any total
         receipt = self.run_it("closing-usage none")

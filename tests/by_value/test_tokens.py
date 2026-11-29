@@ -184,6 +184,26 @@ SESSION_ROWS = {
         {"setup": None, "instruction": NONE, "closing": None},
         NONE,
     ),
+    "no closing call, the instruction's total below the setup's": (
+        {"setup": v(1000), "instruction": v(10), "closing": None},
+        CANNOT,
+    ),
+    "no closing call, the instruction gave none after a setup call": (
+        {"setup": v(10), "instruction": NONE, "closing": None},
+        CANNOT,
+    ),
+    "no closing call, the instruction's total not usable after a setup call": (
+        {"setup": v(10), "instruction": v(10**400), "closing": None},
+        CANNOT,
+    ),
+    "no closing call, the instruction's total equal to the setup's": (
+        {"setup": v(10), "instruction": v(10), "closing": None},
+        v(10),
+    ),
+    "a run of one call reads as the driver read it, whatever that was": (
+        {"setup": None, "instruction": v(10**400), "closing": None},
+        v(10**400),
+    ),
     "closing made and readable: its total": (
         {"setup": v(10), "instruction": v(25), "closing": v(40)},
         v(40),

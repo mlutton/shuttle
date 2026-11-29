@@ -90,20 +90,20 @@ def session_total(totals: Mapping[str, Pair | None]) -> Pair:
     """One count of the session's total, for the receipt's existing token fields. `totals` is as
     for `part_figures`.
 
-    No closing call made: the total of the last call that ran, as it was read. A closing call
-    made: its total when it is usable and not below any usable total before it; otherwise
-    `cannot tell`, never an earlier call's, since the true total is then unknown. A total before it
-    that is not usable does not stop the closing call's from being the session's. Where every part
-    is known the parts of `part_figures` add up to this."""
-    closing = totals.get("closing")
-    if closing is None:
-        for part in ("instruction", "setup"):
-            held = totals.get(part)
-            if held is not None:
-                return held
+    The last call that ran gives it: its total when it is usable and not below any usable total
+    before it; otherwise `cannot tell`, never an earlier call's, since the true total is then
+    unknown. A total before it that is not usable does not stop the last call's from being the
+    session's. A run of one call has nothing to be compared with and reads as the driver read it
+    (nothing is checked), and no call at all reads `none`. Where every part is known the parts of
+    `part_figures` add up to this."""
+    ran = [(part, totals[part]) for part in PARTS if totals.get(part) is not None]
+    if not ran:
         return pairs.none()
-    now = usable(closing)
-    earlier = [usable(totals.get(part)) for part in ("setup", "instruction")]
+    last = ran[-1][1]
+    if len(ran) == 1 and last is not None:
+        return last
+    now = usable(last)
+    earlier = [usable(held) for _, held in ran[:-1]]
     if now is None or any(held is not None and held > now for held in earlier):
         return pairs.cannot_tell()
     return pairs.value(now)

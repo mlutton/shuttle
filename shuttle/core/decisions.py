@@ -986,22 +986,24 @@ def _part_tokens(
 def _with_session_total(
     observed: ExecutorDriverGroup, steps: Mapping[str, StepResult]
 ) -> ExecutorDriverGroup:
-    """The driver group with its token fields the whole session's total: the closing call's, when
-    one was made (`tokens.session_total`). The driver read the instruction call's stream before the
-    closing call was made."""
-    closing = steps.get("closing_call")
-    if not _asked(closing, "closing_part"):
+    """The driver group with its token fields the whole session's total: the last call that ran
+    gives it (`tokens.session_total`). The driver read the instruction call's stream only. A run
+    that made neither a setup call nor a closing call is left as the driver read it."""
+    setup, closing = steps.get("setup_call"), steps.get("closing_call")
+    ran_setup, ran_closing = _asked(setup, "setup_part"), _asked(closing, "closing_part")
+    if not _asked(closing, "instruction_part") or not (ran_setup or ran_closing):
         return observed
-    held = closing.get("closing_total") if closing else None
-    setup = steps.get("setup_call")
-    before = setup.get("setup_total") if _asked(setup, "setup_part") and setup else None
+    before = setup.get("setup_total") if ran_setup and setup else None
+    held = closing.get("closing_total") if ran_closing and closing else None
     group = dict(observed)
     for count in tokens.COUNTS:
         group[count] = tokens.session_total(
             {
-                "setup": None if before is None else before[count],
+                "setup": None if not ran_setup else (before or {}).get(count, pairs.cannot_tell()),
                 "instruction": observed[count],  # type: ignore[literal-required]
-                "closing": held[count] if held is not None else pairs.cannot_tell(),
+                "closing": None
+                if not ran_closing
+                else (held or {}).get(count, pairs.cannot_tell()),
             }
         )
     return cast(ExecutorDriverGroup, group)
