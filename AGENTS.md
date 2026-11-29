@@ -6,7 +6,7 @@
 - After your first commit and before pushing, run `git log -1 --format=%ae`; when it does not end in `users.noreply.github.com`, stop and report, and leave the configuration alone.
 - A test run by hand, outside `./checks/all.sh`, starts under file-size and address-space limits set in the same shell: `ulimit -f 200000; ulimit -v 4000000`.
 - Merging and repository settings are the owner's.
-- A copy of a worktree made without its `.git` (a reviewer's scratch copy) has no `.venv` and cannot find the main working tree's, so the check there stops at `ruff is not installed`. Run it as `PYTHON=<main working tree>/.venv/bin/python COMMIT_CHECK_REPO=<the worktree it was copied from> ./checks/all.sh`. A copy made with `cp -a` keeps `.git` and needs neither.
+- A copy of a worktree made without its `.git` (a reviewer's scratch copy) has no `.venv` and cannot find the main working tree's, so the check there stops at `ruff is not installed`. Run it as `PYTHON=<main working tree>/.venv/bin/python COMMIT_CHECK_REPO=<the worktree it was copied from> ./checks/all.sh`. A copy made with `cp -a` keeps `.git` and needs neither, but it shares the original's branch and index: commit nothing in it.
 
 ## When you build
 - Push a branch and open its pull request.
