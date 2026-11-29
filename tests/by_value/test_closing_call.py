@@ -355,7 +355,7 @@ class TheClosingCall(unittest.TestCase):
             world.text_of("/records/inj-1.statement.kept"), saved("last-message-statement.json")
         )
 
-    def test_the_session_id_and_the_token_fields_are_those_of_the_instruction_calls_own_output(
+    def test_the_session_id_is_the_instruction_calls_and_the_token_fields_the_closing_calls_total(
         self,
     ):
         world = asked_thrice(
@@ -367,8 +367,11 @@ class TheClosingCall(unittest.TestCase):
         _, got = self.run_it(world)
         group = got["executor_driver"]
         self.assertEqual(group["session_id"], SESSION)
+        # the session's total is the closing call's; its cached count (9) is below the instruction
+        # call's (40), a total that went down, so that one cannot be told
         self.assertEqual(
-            (group["tokens_in"], group["tokens_out"], group["tokens_cached"]), (120, 9, 40)
+            (group["tokens_in"], group["tokens_out"], group["tokens_cached"]),
+            (999, 99, "cannot tell"),
         )
 
 
@@ -812,6 +815,18 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
         _, got = self.ended_at_setup(world, "setup_limit_passed")
         self.assertIs(got["execution"]["changed_nothing"], True)
         self.assertNotEqual(got["execution"]["fingerprint_after"], "none")
+
+    def test_a_launch_that_fails_after_a_good_setup_call_carries_the_setup_comparison(self):
+        world = asked_thrice()
+        world.will_raise("processes.start", OSError("injected"), nth=2)
+        receipt, got = self.run_it(world)
+        self.assertEqual(
+            (got["ending"]["ending"], got["ending"]["failed_step"]), ("could_not_start", "launch")
+        )
+        execution = got["execution"]
+        self.assertIs(execution["changed_nothing"], True)
+        self.assertEqual(execution["fingerprint_after"], execution["fingerprint_before"])
+        self.assertEqual(receipt["execution"]["instruction_part"]["state"], "none")
 
     def test_a_comparison_that_cannot_be_made_reads_cannot_tell_and_the_reason_stays_the_check(
         self,

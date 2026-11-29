@@ -160,6 +160,20 @@ def text(
     )
 
 
+def questions_version(wording: Mapping[str, str], checks: Sequence[str]) -> str:
+    """The version of the setup questions of a run that asks `checks`: the driver's wording for the
+    call and for each check, in order, and the lines that describe the reply's fields, exactly what
+    `text` is made from before any fact of the run is put in. A word of the wording that is not
+    used for these checks does not change it. Raises KeyError when the wording lacks a section."""
+    return notice.version_of(
+        [
+            wording["setup"],
+            *(wording[f"check {check}"] for check in checks),
+            *notice.field_lines(reply_schema(checks)["fields"], "  "),
+        ]
+    )
+
+
 # ---------------------------------------------------------------------------- the reply
 
 

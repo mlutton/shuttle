@@ -26,7 +26,7 @@ kept and never judged. A call stopped from outside is the stop before launch. No
 from collections.abc import Iterator
 from typing import Any, cast
 
-from shuttle.core import boundary, decisions, fixed, parts, setup
+from shuttle.core import boundary, decisions, fixed, pairs, parts, setup, tokens
 from shuttle.core.shapes import Line, RunState, StepResult
 from shuttle.shell import (
     closing_freeze,
@@ -89,7 +89,13 @@ def _prepare(state: RunState, checks: tuple[str, ...]) -> dict[str, Any]:
     state["setup_sent_kept"] = move_kept_files.keep_output_file(
         world, source, "setup_sent", own_copy
     )
-    return {"asked": asked, "place": place, "folder": folder, "sent": sent}
+    return {
+        "asked": asked,
+        "place": place,
+        "folder": folder,
+        "sent": sent,
+        "version": setup.questions_version(wording, checks),
+    }
 
 
 def _judge(
@@ -171,6 +177,7 @@ def _session(state: RunState, driver: Any, events: str | None) -> str | None:
         {"events": _lines(state, events), "last_message": None, "session_record": None},
     )
     state["setup_session_ids"] = state["session_ids"] = seen["session_ids"]
+    state["setup_total"] = {count: seen["group"][count] for count in tokens.COUNTS}
     held = seen["group"]["session_id"]
     value = held["value"] if held["state"] == fixed.VALUE else None
     return value if isinstance(value, str) and driver.is_session_id(value) else None
@@ -233,6 +240,10 @@ def step(state: RunState) -> None:
     spec = driver.setup_launch(raw["executor"]["settings"], context)
     files = driver.closing_output_files(prepared["folder"])
     facts["setup_call_made"] = True
+    result["setup_questions_version"] = prepared["version"]
+    # a total that was not read is not a total of nothing: the call's own stream is looked at only
+    # when it ended by itself and its box was seen empty
+    result["setup_total"] = {count: pairs.cannot_tell() for count in tokens.COUNTS}
     try:
         made = part_call.make_the_call(
             state,
@@ -257,6 +268,7 @@ def step(state: RunState) -> None:
             _end(state, "stop_not_confirmed", "")
             return
         states, answer, session, _, _ = _judge(state, checks, made, prepared)
+        result["setup_total"] = state.get("setup_total", result["setup_total"])
         record["answer"] = answer
         record["checks"] = setup.check_states(named, states, not_asked)
         # whatever became of the call, once its box is seen empty the place is compared with its

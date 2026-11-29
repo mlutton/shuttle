@@ -32,7 +32,7 @@ statement path): the call's box has the run area writable.
 from collections.abc import Mapping
 from typing import Any, cast
 
-from shuttle.core import boundary, decisions, fixed, notice, parts
+from shuttle.core import boundary, decisions, fixed, notice, pairs, parts, tokens
 from shuttle.core.shapes import Pair, RunState, StepResult
 from shuttle.shell import (
     inside_area,
@@ -122,7 +122,8 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     files = driver.closing_output_files(work)
     sent = parts.sent_path(work)
     wording = kinds.read_wording(world, driver.WORDING)
-    text = notice.closing_text(wording["closing"], statement_schema.read_schema(world))
+    schema = statement_schema.read_schema(world)
+    text = notice.closing_text(wording["closing"], schema)
     world.files.write_new(sent, text)
     # The kept record of what was sent is made now, from the run's own bytes, from a second copy
     # the call is never handed: the call holds `sent` open as its standard input.
@@ -131,6 +132,8 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     state["closing_sent_kept"] = move_kept_files.keep_output_file(
         world, source, "closing_sent", own_copy
     )
+    state["closing_questions_version"] = notice.closing_version(wording["closing"], schema)
+    state["closing_total"] = {count: pairs.cannot_tell() for count in tokens.COUNTS}
     context = {**the_driver.launch_context(world, raw, area), "changes_allowed": False}
     spec = driver.resume_launch(raw["executor"]["settings"], context, session_id)  # type: ignore[arg-type]
     name = boundary.closing_scope_name(source["request_id"], state["run_part"])
@@ -149,9 +152,28 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     reply = "none"
     if ended == "by_itself":  # the box is seen empty: nothing else is writing anything
         reply = _read_the_reply(state, work, files.get("events"))
+        state["closing_total"] = _total(state, driver, files.get("events"))
     record = parts.part_record(True, None, ended, "no_answer", seconds)
     record["reply"] = reply
     return record
+
+
+def _total(state: RunState, driver: Any, events: str | None) -> dict[str, Pair]:
+    """What the call's own event stream ended on, for each count; "cannot tell" for a stream that
+    cannot be opened."""
+    try:
+        lines = (
+            None
+            if events is None
+            else state["world"].files.read_lines(events, the_driver.LINE_LIMIT)
+        )
+        group = driver.observe(
+            state["raw"]["executor"]["settings"],
+            {"events": lines, "last_message": None, "session_record": None},
+        )["group"]
+    except OSError:
+        return {count: pairs.cannot_tell() for count in tokens.COUNTS}
+    return {count: group[count] for count in tokens.COUNTS}
 
 
 def _read_the_reply(state: RunState, work: str, events: str | None) -> str:
@@ -200,3 +222,6 @@ def step(state: RunState) -> None:
         result["closing_part"] = parts.part_record(
             False, "closing_folder_not_made", None, "no_answer", None
         )
+        return
+    result["closing_questions_version"] = state["closing_questions_version"]
+    result["closing_total"] = state["closing_total"]

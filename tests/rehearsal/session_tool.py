@@ -13,7 +13,7 @@ only the shape a run of two calls needs:
   fails, saying so on standard error, when no record has that id. Its reply is a statement made
   from what it remembers.
 - The prompt is read from standard input only. `turn.completed` carries a running total across the
-  calls of the session, as the tool's does.
+  calls of the session, as the tool's does: each call's is larger than the one before it.
 - The sandbox the call was given (`-s`) and the place it ran in (`-C`) go in the record.
 
 A run of three calls starts with a setup call: its prompt is the framework's setup text (it
@@ -84,6 +84,10 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
                        the call writes a word to PATH after it has left what the other words ask
                        for, and then, with `late-sleep SECONDS`, sleeps, so a test can stop the
                        run with the call's files in place
+  setup-usage WORD, first-usage WORD, closing-usage WORD
+                       the call's `turn.completed` gives a running total of the session that is
+                       lower than the call before it (WORD is down), or it prints none (none), or its input count
+                       is a whole number of 400 digits (huge)
   closing-write        the resumed call tries to append a line to `closing-check.txt` in the place
                        and says what happened in its statement's feedback
 """
@@ -266,9 +270,18 @@ def session_links(names):
 def finish(final, status=0):
     item("agent_message", text=final)
     append(rollout, {"type": "task_complete", "payload": {"last_agent_message": final}})
-    first = {"input_tokens": 1000, "cached_input_tokens": 0, "output_tokens": 50}
-    usage = first if calls == 1 else {"input_tokens": 2100, "cached_input_tokens": 1000, "output_tokens": 120}
-    emit({"type": "turn.completed", "usage": usage})
+    totals = [
+        {"input_tokens": 1000, "cached_input_tokens": 0, "output_tokens": 50},
+        {"input_tokens": 2100, "cached_input_tokens": 1000, "output_tokens": 120},
+        {"input_tokens": 3500, "cached_input_tokens": 2100, "output_tokens": 200},
+    ]
+    usage = totals[min(calls, len(totals)) - 1]
+    if directives.get(f"{phase}-usage") == "down":
+        usage = {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 1}
+    if directives.get(f"{phase}-usage") == "huge":
+        usage = {**usage, "input_tokens": 10**400}
+    if directives.get(f"{phase}-usage") != "none":
+        emit({"type": "turn.completed", "usage": usage})
     if last:
         with open(last, "w") as f:
             f.write(final)

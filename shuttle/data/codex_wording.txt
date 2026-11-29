@@ -2,7 +2,9 @@
 # text. A section starts at a line `== name ==` and ends at the next one; what comes before the
 # first is not part of any. `{name}` is where Shuttle puts a fact (shuttle.core.setup,
 # shuttle.core.notice); nothing else in a section is Shuttle's. Changing a word of a section
-# changes the version of the setup text (`SETUP_VERSION` in shuttle/core/fixed.py).
+# changes the version the receipt gives that call's questions (`setup_questions_version`,
+# `closing_questions_version`); `SETUP_VERSION` in shuttle/core/fixed.py is a number kept by hand
+# that is printed in the first line of the setup text.
 
 == setup ==
 Shuttle setup, version {version}

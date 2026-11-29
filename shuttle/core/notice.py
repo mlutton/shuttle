@@ -12,6 +12,7 @@ the run area, never the document's statement location. The place is not named: t
 notice says "the place" and nothing depends on where it is.
 """
 
+import hashlib
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -118,3 +119,19 @@ def fill(template: str, values: Mapping[str, str]) -> str:
     """The template with each `{name}` the values name replaced, in one pass: what was put in is
     never read again for a name of its own, and a `{name}` the values do not name stays as it is."""
     return re.sub(r"\{(\w+)\}", lambda found: values.get(found.group(1), found.group(0)), template)
+
+
+def version_of(texts: Sequence[str]) -> str:
+    """A short hash of the texts, each followed by a zero byte so that where one ends cannot be
+    moved into the next: twelve hex digits of their SHA-256. It is how a call's questions are
+    named on the receipt, from the bytes that decide what is sent."""
+    digest = hashlib.sha256()
+    for text in texts:
+        digest.update(text.encode("utf-8") + b"\0")
+    return digest.hexdigest()[:12]
+
+
+def closing_version(wording: str, schema: Mapping[str, Any]) -> str:
+    """The version of the closing questions: the driver's wording for the call and the lines that
+    describe the statement's fields, as `closing_text` puts them in, before anything of a run is."""
+    return version_of([wording, *field_lines(schema["fields"], "  ")])

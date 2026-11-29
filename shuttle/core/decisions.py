@@ -4,9 +4,9 @@ Nothing here touches a file, the clock, the environment or a process.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
-from shuttle.core import boundary, fixed, pairs, parts, refusals
+from shuttle.core import boundary, fixed, pairs, parts, refusals, tokens
 from shuttle.core.drivers import table
 from shuttle.core.shapes import (
     Conclusion,
@@ -927,7 +927,86 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "teardown_failure": value,
         "stop_reason": value,
         "stop_asker": value,
+        "setup_questions_version": value,
+        "closing_questions_version": value,
+        "setup_tokens_in": value,
+        "setup_tokens_out": value,
+        "setup_tokens_cached": value,
+        "instruction_tokens_in": value,
+        "instruction_tokens_out": value,
+        "instruction_tokens_cached": value,
+        "closing_tokens_in": value,
+        "closing_tokens_out": value,
+        "closing_tokens_cached": value,
+        "framework_tokens_in": value,
+        "framework_tokens_out": value,
+        "framework_tokens_cached": value,
     }
+
+
+def _version(result: StepResult | None, key: str) -> Pair:
+    """The version of a call's questions: none when the call was not made (the step left none)."""
+    if result is None or is_stand_in(result) or key not in result:
+        return pairs.none()
+    return pairs.observed(result[key])  # type: ignore[literal-required]
+
+
+def _asked(result: StepResult | None, key: str) -> bool:
+    """Whether the part record a step gave says the call was made."""
+    if result is None or is_stand_in(result):
+        return False
+    record = result.get(key)
+    return isinstance(record, dict) and record.get("asked") is True
+
+
+def _part_tokens(
+    steps: Mapping[str, StepResult], observed: Mapping[str, object] | None
+) -> dict[str, Pair]:
+    """What each part cost, from the totals each call's own stream ended on. A run that made no
+    setup call and no closing call has one call and its fields read none: its figure is the
+    existing token fields, the session's total. A total the run could not read is `cannot tell`."""
+    setup, closing = steps.get("setup_call"), steps.get("closing_call")
+    unknown = {count: pairs.cannot_tell() for count in tokens.COUNTS}
+    totals: dict[str, Mapping[str, Pair] | None] = {}
+    if _asked(setup, "setup_part"):
+        held = setup.get("setup_total") if setup else None
+        totals["setup"] = held if held is not None else unknown
+    if _asked(closing, "instruction_part"):
+        totals["instruction"] = (
+            {count: cast(Pair, observed[count]) for count in tokens.COUNTS} if observed else unknown
+        )
+    if _asked(closing, "closing_part"):
+        held = closing.get("closing_total") if closing else None
+        totals["closing"] = held if held is not None else unknown
+    if "setup" not in totals and "closing" not in totals:
+        totals = {}
+    return tokens.receipt_fields(totals)
+
+
+def _with_session_total(
+    observed: ExecutorDriverGroup, steps: Mapping[str, StepResult]
+) -> ExecutorDriverGroup:
+    """The driver group with its token fields the whole session's total: the last call that ran
+    gives it (`tokens.session_total`). The driver read the instruction call's stream only. A run
+    that made neither a setup call nor a closing call is left as the driver read it."""
+    setup, closing = steps.get("setup_call"), steps.get("closing_call")
+    ran_setup, ran_closing = _asked(setup, "setup_part"), _asked(closing, "closing_part")
+    if not _asked(closing, "instruction_part") or not (ran_setup or ran_closing):
+        return observed
+    before = setup.get("setup_total") if ran_setup and setup else None
+    held = closing.get("closing_total") if ran_closing and closing else None
+    group = dict(observed)
+    for count in tokens.COUNTS:
+        group[count] = tokens.session_total(
+            {
+                "setup": None if not ran_setup else (before or {}).get(count, pairs.cannot_tell()),
+                "instruction": observed[count],  # type: ignore[literal-required]
+                "closing": None
+                if not ran_closing
+                else (held or {}).get(count, pairs.cannot_tell()),
+            }
+        )
+    return cast(ExecutorDriverGroup, group)
 
 
 def _closing_part(steps: Mapping[str, StepResult]) -> Pair:
@@ -1007,7 +1086,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "receipt_id": pairs.observed(facts["receipt_id"]),
         "everything_stopped": _from_step(steps.get("stop_confirmation"), "everything_stopped"),
     }
-    saw: ExecutionGroup = {
+    saw: dict[str, Pair] = {
         "execution_version": pairs.observed(facts["execution_version"]),
         "host": pairs.observed(facts["host"]),
         "started_at": pairs.observed(facts["started_at"]),
@@ -1077,15 +1156,20 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "teardown_failure": _from_step(steps.get("teardown"), "failure"),
         "stop_reason": _from_step(steps.get("stop_confirmation"), "stop_reason"),
         "stop_asker": _from_step(steps.get("stop_confirmation"), "stop_asker"),
+        "setup_questions_version": _version(steps.get("setup_call"), "setup_questions_version"),
+        "closing_questions_version": _version(
+            steps.get("closing_call"), "closing_questions_version"
+        ),
+        **_part_tokens(steps, observed),
     }
     driver = (
-        observed
+        _with_session_total(observed, steps)
         if observed is not None
         else _driver_group_of(pairs.cannot_tell() if launched else unlooked)
     )
     return {
         "ending": ending,
-        "execution": saw,
+        "execution": cast(ExecutionGroup, saw),
         "executor_driver": driver,
         "executor": _executor_group_of(steps, launched),
     }

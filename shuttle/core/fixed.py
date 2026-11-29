@@ -8,7 +8,7 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 8
+RECORD_VERSION = 9
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
 NOTICE_VERSION = 1
@@ -298,6 +298,20 @@ RECEIPT_GROUPS = {
         "teardown_failure",
         "stop_reason",
         "stop_asker",
+        "setup_questions_version",
+        "closing_questions_version",
+        "setup_tokens_in",
+        "setup_tokens_out",
+        "setup_tokens_cached",
+        "instruction_tokens_in",
+        "instruction_tokens_out",
+        "instruction_tokens_cached",
+        "closing_tokens_in",
+        "closing_tokens_out",
+        "closing_tokens_cached",
+        "framework_tokens_in",
+        "framework_tokens_out",
+        "framework_tokens_cached",
     ),
     "executor_driver": (
         "executor_driver_name",
