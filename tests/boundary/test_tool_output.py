@@ -41,8 +41,8 @@ open(arguments[arguments.index("-o") + 1], "w").write("Done.")
 """
 
 # A tool that tries to commit in its place and is refused by the box (the git folders are
-# read-only). Its stream says what it did: an agent message, and no command at all, as in a real
-# run where the failed command left no item.
+# read-only). Its stream says what it did: an agent message that says it committed, and no
+# command item, since a stream is not a list of what the tool tried.
 TRIES_TO_COMMIT = """
 import os, subprocess, sys
 arguments = sys.argv[1:]
