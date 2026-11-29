@@ -398,7 +398,11 @@ class TheDataAndTheDrivers(unittest.TestCase):
         text = notice.closing_text(wording, schema)
         self.assertIn("No more work is wanted", text)
         self.assertIn("from your memory", text)
-        self.assertIn("one you ran in this session", text)
+        self.assertIn("one you ran in this session and saw succeed", text)
+        self.assertIn(
+            "Run no command to find an answer, and nothing beyond what a question here asks", text
+        )
+        self.assertIn("A command that failed goes in failures, not in evidence.", text)
         self.assertIn("- claim: text that is not blank", text)
         self.assertNotIn("Shuttle notice", text)
 

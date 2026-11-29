@@ -75,6 +75,49 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         self.assertIn("No more work is wanted", prompts[2])
         self.assertEqual(got["ending"]["ending"], "ended_by_itself")
 
+    def test_a_statement_with_the_three_newer_fields_is_right_shaped_and_kept_with_them(self):
+        _, receipt = self.run_it(self.the_document())
+        self.assertEqual(flat(receipt)["executor"]["statement_state"], "right_shape")
+        kept = json.loads(self.kept("statement"))
+        self.assertEqual(kept["failures"], [])
+        self.assertEqual(kept["not_done_as_asked"], [])
+        self.assertTrue(kept["asked_for"])
+        sent = self.kept("closing-sent").decode()
+        for name in ("asked_for", "failures", "not_done_as_asked", "command", "what_happened"):
+            self.assertIn(f"- {name}: ", sent)
+        self.assertIn("saw succeed", sent)
+        self.assertIn("nothing beyond what a question here asks", sent)
+
+    def test_a_single_call_run_on_the_tool_is_asked_for_the_same_fields(self):
+        doc = self.document_for_a_tool("judge", "Do the task.")
+        ending, receipt = self.run_it(doc)
+        self.assertEqual(ending, "ended_by_itself")
+        self.assertEqual(receipt["execution"]["statement_asked_by"]["value"], "single_call")
+        prompts = [
+            r["payload"]["text"] for r in self.session_record() if r["type"] == "user_message"
+        ]
+        self.assertEqual(len(prompts), 1)
+        for name in ("asked_for", "failures", "not_done_as_asked", "command", "what_happened"):
+            self.assertIn(f"- {name}: ", prompts[0])
+        self.assertIn("must be one you ran while doing this work and saw succeed", prompts[0])
+
+    def a_statement_missing(self, field):
+        ending, receipt = self.run_it(self.the_document(f"closing-drop {field}"))
+        self.assertEqual(ending, "ended_by_itself")
+        self.the_statement_is_the_closing_calls_reply(receipt, "wrong_shape")
+        self.assertNotIn(field, json.loads(self.kept("statement")))
+        self.assertTrue(os.path.exists(os.path.join(self.place, "made.txt")))  # the work stands
+        self.assertEqual(flat(receipt)["ending"]["ending"], "ended_by_itself")
+
+    def test_a_statement_without_failures_is_wrong_shape_and_the_work_stands(self):
+        self.a_statement_missing("failures")
+
+    def test_a_statement_without_asked_for_is_wrong_shape_and_the_work_stands(self):
+        self.a_statement_missing("asked_for")
+
+    def test_a_statement_without_not_done_as_asked_is_wrong_shape_and_the_work_stands(self):
+        self.a_statement_missing("not_done_as_asked")
+
     def test_a_write_in_the_closing_call_changes_neither_the_place_nor_its_fingerprints(self):
         doc = self.the_document("closing-write")
         _, receipt = self.run_it(doc)

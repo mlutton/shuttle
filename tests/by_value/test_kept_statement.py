@@ -29,6 +29,9 @@ STATEMENT = {
     "claim": "done",
     "summary": "Did it.",
     "evidence": [{"claim": "it works", "command": "make test"}],
+    "failures": [],
+    "asked_for": "Make it work.",
+    "not_done_as_asked": [],
     "not_tested": [],
     "feedback": "none",
 }

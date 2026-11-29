@@ -248,6 +248,14 @@ SESSION_ROWS = {
         {"setup": None, "instruction": v(10**400), "closing": v(40)},
         v(40),
     ),
+    "no closing call, the instruction's total not usable: the setup's does not stand in": (
+        {"setup": v(10), "instruction": CANNOT, "closing": None},
+        CANNOT,
+    ),
+    "the setup call alone, its total usable": (
+        {"setup": v(10), "instruction": None, "closing": None},
+        v(10),
+    ),
     "the instruction went down from the setup's, the closing is above both": (
         {"setup": v(1000), "instruction": v(10), "closing": v(3500)},
         v(3500),

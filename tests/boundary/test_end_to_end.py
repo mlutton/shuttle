@@ -35,7 +35,8 @@ real_place = importlib.import_module("rehearsal.real_place")
 # was tidied or completed would differ from it.
 STATEMENT_TEXT = (
     '{"claim": "partly_done", "summary": "Started; still running.", "evidence":'
-    ' [{"claim": "it ran", "command": "true"}], "not_tested": ["everything"],'
+    ' [{"claim": "it ran", "command": "true"}], "failures": [], "asked_for": "Run it.",'
+    ' "not_done_as_asked": [], "not_tested": ["everything"],'
     ' "feedback": "none"}'
 )
 

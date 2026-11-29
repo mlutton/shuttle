@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "about": "The statement an executor leaves: one JSON object. Every field is required and no other field is allowed. A field has a kind: word (text that is one of the listed words), text (text that is not blank), list (a list whose every item has the item kind; it may be empty), object (an object with exactly the listed fields). The same schema is the shape of a builder's hand-off.",
   "fields": [
     {
@@ -12,6 +12,11 @@
       "name": "summary",
       "kind": "text",
       "about": "What was done or found, in a few sentences."
+    },
+    {
+      "name": "asked_for",
+      "kind": "text",
+      "about": "What you were asked to do, restated in your own words."
     },
     {
       "name": "evidence",
@@ -32,6 +37,32 @@
         ]
       },
       "about": "What shows the claim is true, each as a claim and a command to run."
+    },
+    {
+      "name": "failures",
+      "kind": "list",
+      "items": {
+        "kind": "object",
+        "fields": [
+          {
+            "name": "command",
+            "kind": "text",
+            "about": "The command that failed."
+          },
+          {
+            "name": "what_happened",
+            "kind": "text",
+            "about": "What happened when it ran."
+          }
+        ]
+      },
+      "about": "What failed in this session, each as the command and what happened; empty when nothing failed."
+    },
+    {
+      "name": "not_done_as_asked",
+      "kind": "list",
+      "items": {"kind": "text"},
+      "about": "What you were asked for and did not do, or did differently, one thing per item; empty when there is none."
     },
     {
       "name": "not_tested",

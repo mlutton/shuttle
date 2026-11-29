@@ -88,6 +88,9 @@ STATEMENT = {
     "claim": "done",
     "summary": "Did it.",
     "evidence": [{"claim": "it ran", "command": "true"}],
+    "failures": [],
+    "asked_for": "Run the script.",
+    "not_done_as_asked": [],
     "not_tested": [],
     "feedback": "none",
 }
@@ -184,6 +187,39 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
         for what in ("argv", "environ", "cwd", "stdin"):
             self.assertNotIn(location, json.dumps(seen[what]), what)
         self.assertNotIn(os.path.basename(location), json.dumps(seen))
+
+    def the_notice_of(self, kind):
+        """What a script is sent on its standard input when the run is of `kind`, one call."""
+        record = os.path.join(self.place, "given")
+        script = self.script("records.py", RECORDS_EVERYTHING_IT_WAS_GIVEN)
+        doc = self.document(script, [record])
+        self.expecting_a_statement(doc, os.path.join(self.root, "statement"))
+        doc["kind"] = kind
+        if kind == "build":
+            doc["changes_to_place"] = "allowed"
+        code, lines, err = self.run_to_the_end(doc)
+        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        with open(record) as f:
+            return json.load(f)["stdin"]
+
+    def assert_asks_for_every_field_and_for_evidence_that_was_run(self, seen):
+        schema = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+            "shuttle",
+            "data",
+            "statement_schema.json",
+        )
+        with open(schema) as f:
+            names = [field["name"] for field in json.load(f)["fields"]]
+        for name in (*names, "what_happened"):
+            self.assertIn(f"- {name}: ", seen)
+        self.assertIn("must be one you ran while doing this work and saw succeed", seen)
+
+    def test_a_judge_run_is_asked_for_every_field_and_for_evidence_that_was_run(self):
+        self.assert_asks_for_every_field_and_for_evidence_that_was_run(self.the_notice_of("judge"))
+
+    def test_a_build_run_on_the_command_driver_is_asked_for_the_same_fields(self):
+        self.assert_asks_for_every_field_and_for_evidence_that_was_run(self.the_notice_of("build"))
 
     def test_a_location_taken_at_the_start_is_still_refused(self):
         location = os.path.join(self.root, "statement-r-1")

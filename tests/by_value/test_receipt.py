@@ -192,6 +192,45 @@ class BuildReceipt(unittest.TestCase):
         self.assertEqual(saw["fingerprint_before"], pair(fixed.NONE))
         self.assertEqual(receipt["executor_driver"]["tokens_in"], pair("none"))
 
+    def test_a_run_that_ended_at_the_setup_call_has_its_total_in_the_token_fields(self):
+        counts = ("tokens_in", "tokens_out", "tokens_cached")
+        rows = {
+            "a total": (
+                {"tokens_in": 1000, "tokens_out": 50, "tokens_cached": 0},
+                [pair(fixed.VALUE, n) for n in (1000, 50, 0)],
+            ),
+            "a total that cannot be read": (
+                {"tokens_in": None, "tokens_out": 50, "tokens_cached": 0},
+                [pair(fixed.CANNOT_TELL), pair(fixed.VALUE, 50), pair(fixed.VALUE, 0)],
+            ),
+        }
+        for label, (given, expected) in rows.items():
+            with self.subTest(label):
+                total = {
+                    k: pair(fixed.CANNOT_TELL) if v is None else pair(fixed.VALUE, v)
+                    for k, v in given.items()
+                }
+                setup = {"setup_part": {"asked": True, "ended": "by_itself"}, "setup_total": total}
+                facts = ran_facts(
+                    launched=False,
+                    executor_driver_observations=None,
+                    stand_ins={"setup_call": setup},
+                )
+                receipt = core.build_receipt(REFUSED, facts)
+                driver = receipt["executor_driver"]
+                self.assertEqual([driver[c] for c in counts], expected)
+                self.assertEqual(driver["activity"], pair(fixed.NONE))
+                self.assertEqual(driver["session_id"], pair(fixed.NONE))
+
+    def test_a_run_that_made_no_call_leaves_the_token_fields_none_even_with_a_setup_not_asked(self):
+        setup = {"setup_part": {"asked": False, "reason": "kind_without_setup_call"}}
+        facts = ran_facts(
+            launched=False, executor_driver_observations=None, stand_ins={"setup_call": setup}
+        )
+        driver = core.build_receipt(REFUSED, facts)["executor_driver"]
+        for count in ("tokens_in", "tokens_out", "tokens_cached"):
+            self.assertEqual(driver[count], pair(fixed.NONE))
+
     def test_a_driver_that_could_not_be_observed_is_cannot_tell_once_launched(self):
         receipt = core.build_receipt(ENDED, ran_facts(executor_driver_observations=None))
         driver = receipt["executor_driver"]
