@@ -25,6 +25,8 @@ SETUP_VERSION = 1
 # (`shuttle.core.setup`); which of them a kind has is data (`shuttle/data/kinds_with_setup_call.txt`).
 READINESS_CHECKS = ("run_command", "read_reference", "write_file")
 # Why the setup call is not made, from the first reason that applies (`parts.setup_decision`).
+# Why a check of the kind is not asked in a run (`shuttle.core.setup.asked_checks`).
+CHECK_NOT_ASKED = ("changes_to_place_not_allowed",)
 SETUP_NOT_ASKED = ("kind_without_setup_call", "driver_cannot_resume", "setup_call_not_made")
 
 # How the statement was asked for (`shuttle.core.parts`). A kind that expects none has no entry.

@@ -13,6 +13,7 @@ import hashlib
 import importlib
 import json
 import os
+import signal
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -188,6 +189,68 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         ):
             self.assertEqual(execution[field]["state"], "none", field)  # never sent
         self.assertEqual(execution["anomalies"]["state"], "none")
+
+    def test_a_stop_from_outside_during_the_setup_call_keeps_nothing_the_call_left_as_the_statement(
+        self,
+    ):
+        up = self.pipe("up")
+        doc = self.document_for_a_tool("build", INSTRUCTION)
+        doc["environment"] = ["STAND_IN_SETUP"]
+        words = f"setup-statement right;setup-plant file;setup-late-up {up};setup-late-sleep 600"
+        proc = self.start_a_stand_in_tool(
+            doc, session_tool.SCRIPT, {"HOME": self.home, "STAND_IN_SETUP": words}
+        )
+        with open(up) as f:
+            f.read()  # blocks until the setup call has left its files and is waiting
+        proc.send_signal(signal.SIGTERM)
+        stdout, stderr = proc.communicate(timeout=60)
+        self.assertEqual((proc.returncode, stderr), (0, ""))
+        self.assertEqual(stdout.splitlines()[-1], "could_not_start")
+        receipt = self.outcome()["receipt"]
+        self.assertEqual(flat(receipt)["ending"]["reason"], "stopped")
+        self.assertEqual(receipt["execution"]["setup_part"]["value"]["ended"], "stopped")
+        self.assertEqual(flat(receipt)["executor"]["statement_state"], "none")
+        self.assertFalse(os.path.exists(os.path.join(self.records, "r-1.statement.kept")))
+        for field in (
+            "standard_output_kept",
+            "standard_error_kept",
+            "final_message_kept",
+            "instruction_sent_kept",
+            "instruction_statement_file_kept",
+        ):
+            self.assertEqual(receipt["execution"][field]["state"], "none", field)
+        self.assertEqual(receipt["execution"]["anomalies"]["state"], "none")
+        self.assertEqual(self.units_left(), [])
+
+    # --------------------------------------------------------------- the place, and what is asked
+
+    def test_a_failed_check_does_not_hide_a_change_the_setup_call_made_in_the_place(self):
+        _, ending, receipt = self.run_it("skip-command;change-place")
+        got = self.ended_before_the_instruction(ending, receipt, "readiness_run_command_failed")
+        execution = got["execution"]
+        self.assertIs(execution["changed_nothing"], False)
+        self.assertEqual(execution["files_added"], 1)
+        self.assertNotEqual(execution["fingerprint_before"], execution["fingerprint_after"])
+        self.assertEqual(self.strays(), ["setup-leftover.txt"])
+
+    def test_a_run_whose_place_is_not_to_be_changed_is_not_asked_to_write_and_reaches_the_instruction(
+        self,
+    ):
+        _, ending, receipt = self.run_it(changes_to_place="not")
+        self.assertEqual(ending, "ended_by_itself")
+        prompts = self.prompts()
+        self.assertEqual(len(prompts), 3)
+        self.assertNotIn("Create a file", prompts[0])
+        self.assertNotIn("write_file", prompts[0])
+        self.assertIn("run_command, read_reference.", prompts[0])
+        part = receipt["execution"]["setup_part"]["value"]
+        self.assertEqual(
+            part["checks"],
+            {"run_command": "passed", "read_reference": "passed", "write_file": "not_asked"},
+        )
+        self.assertEqual(part["not_asked"], {"write_file": "changes_to_place_not_allowed"})
+        self.assertEqual(part["answer"], "right_shape")
+        self.assertEqual(self.strays(), [])
 
     # --------------------------------------------------------------- the reply's shape
 

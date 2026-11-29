@@ -297,7 +297,7 @@ def step(state: RunState) -> None:
     twice = state["stand_ins"].get("closing_call", {}).get("asked_by") == parts.CLOSING_CALL
     # the instruction was never sent when the setup call ended the run: nothing in the run area is
     # a statement or an output of it, whatever the setup call left there
-    never_sent = "launch" not in facts
+    never_sent = not state.get("instruction_sent")
     statement_result: StepResult = (
         {**NOTHING}
         if never_sent

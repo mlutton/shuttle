@@ -457,6 +457,10 @@ class RunState(TypedDict, total=False):
     # the session id the setup call's own event stream gave: the one every later call resumes
     setup_session_id: str
     setup_sent_kept: dict[str, dict[str, str] | str]
+    # Set only when Shuttle started the instruction call, once the start returned: the one value
+    # every reader uses to say the instruction was sent (nothing infers it from launch facts or
+    # from a path)
+    instruction_sent: bool
     setup_seconds: float  # how long the setup call took: the instruction call has what is left
     setup_session_ids: SessionIdFacts  # what the setup call's own stream said about its id
     setup_reply: str  # the file the setup call's reply was written to, in `setup_work`

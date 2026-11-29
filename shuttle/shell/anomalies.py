@@ -21,7 +21,7 @@ def _read_paths(state: RunState, area: str) -> list[str]:
     # the statement's path is looked at only once an instruction was sent
     names = (
         []
-        if state["raw"].get("statement_location") is None or "launch" not in state["facts"]
+        if state["raw"].get("statement_location") is None or not state.get("instruction_sent")
         else [run_area.statement_path(area)]
     )
     files, in_area = the_driver.instruction_files(state)

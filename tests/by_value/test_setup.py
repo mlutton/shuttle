@@ -98,6 +98,57 @@ class TheWordingFile(unittest.TestCase):
         self.assertEqual(notice.fill("{a} {b} {c}", {"a": "{b}", "b": "x"}), "{b} x {c}")
 
 
+class WhichChecksAreAskedInARun(unittest.TestCase):
+    def test_the_writing_check_is_asked_only_when_changes_to_the_place_are_allowed(self):
+        rows = [
+            (True, (CHECKS, {})),
+            (
+                False,
+                (("run_command", "read_reference"), {"write_file": "changes_to_place_not_allowed"}),
+            ),
+            (
+                None,
+                (("run_command", "read_reference"), {"write_file": "changes_to_place_not_allowed"}),
+            ),
+        ]
+        for allowed, expected in rows:
+            with self.subTest(allowed):
+                self.assertEqual(setup.asked_checks(CHECKS, allowed), expected)
+
+    def test_a_kind_with_no_writing_check_is_asked_the_same_whatever_the_document_says(self):
+        for allowed in (True, False, None):
+            self.assertEqual(setup.asked_checks(("run_command",), allowed), (("run_command",), {}))
+
+    def test_every_reason_a_check_is_not_asked_is_on_the_fixed_list(self):
+        for _, why in setup.asked_checks(CHECKS, False)[1].items():
+            self.assertIn(why, fixed.CHECK_NOT_ASKED)
+
+    def test_a_check_not_asked_is_not_in_the_text_the_reply_or_the_verdict(self):
+        asked, skipped = setup.asked_checks(CHECKS, False)
+        text = setup.text(WORDING, [], asked, ASKED)
+        self.assertNotIn("Create a file", text)
+        self.assertNotIn("shuttle-write-check", text)
+        self.assertIn("exactly the fields run_command, read_reference.", text)
+        states = {"run_command": (PASSED, ""), "read_reference": (PASSED, "")}
+        self.assertEqual(
+            setup.verdict(
+                {
+                    "empty": True,
+                    "ended": "by_itself",
+                    "checks": asked,
+                    "states": states,
+                    "place": "same",
+                    "session": True,
+                }
+            ),
+            (None, ""),
+        )
+        self.assertEqual(
+            setup.check_states(CHECKS, states, skipped),
+            {"run_command": PASSED, "read_reference": PASSED, "write_file": "not_asked"},
+        )
+
+
 class TheSetupText(unittest.TestCase):
     def text(self, references=()):
         return setup.text(WORDING, references, CHECKS, ASKED)
@@ -375,6 +426,11 @@ class WhatTheOutcomeMeansForTheRun(unittest.TestCase):
                 "place_changed_by_setup",
             ),
             ("no session id", dict(session=False), "no_session_id_from_setup"),
+            (
+                "a check beats a place not compared",
+                dict(states={**ALL_PASSED, "run_command": (FAILED, "x")}, place=None),
+                "readiness_run_command_failed",
+            ),
             ("no session id given as None", dict(session=None), "no_session_id_from_setup"),
         ]
         for label, changes, expected in rows:
@@ -390,6 +446,11 @@ class WhatTheOutcomeMeansForTheRun(unittest.TestCase):
         self.assertIn("read_reference", line)
         self.assertIn("no reply", line)
         self.assertIn("the instruction was not sent", line)
+
+    def test_the_line_for_no_session_id_is_true_of_none_and_of_several(self):
+        _, line = setup.verdict(self.facts(session=False))
+        for word in ("none", "several", "not shaped"):
+            self.assertIn(word, line)
 
     def test_every_reason_it_gives_is_on_the_fixed_list(self):
         for reason in fixed.SETUP_ENDINGS:

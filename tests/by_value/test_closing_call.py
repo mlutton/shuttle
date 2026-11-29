@@ -40,13 +40,16 @@ def saved(name):
 
 def document(kind="build", **extra):
     return scenes.document(
-        executor={"name": PROGRAM, "settings": {"model": "example-model"}},
-        network="off",
-        changes_to_place="allowed",
-        kind=kind,
-        instruction=INSTRUCTION,
-        statement_location=LOCATION,
-        **{"instruction_hash": hashlib.sha256(INSTRUCTION.encode()).hexdigest(), **extra},
+        **{
+            "executor": {"name": PROGRAM, "settings": {"model": "example-model"}},
+            "network": "off",
+            "changes_to_place": "allowed",
+            "kind": kind,
+            "instruction": INSTRUCTION,
+            "statement_location": LOCATION,
+            "instruction_hash": hashlib.sha256(INSTRUCTION.encode()).hexdigest(),
+            **extra,
+        }
     )
 
 
@@ -796,6 +799,58 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
             receipt["execution"]["setup_part"]["value"]["checks"]["write_file"], "passed"
         )
 
+    def test_a_failed_check_does_not_hide_a_change_the_call_made_in_the_place(self):
+        world = asked_thrice(setup={"skip_command": True, "change_place": True})
+        receipt, got = self.ended_at_setup(world, "readiness_run_command_failed")
+        execution = got["execution"]
+        self.assertIs(execution["changed_nothing"], False)
+        self.assertEqual(execution["files_added"], 1)
+        self.assertEqual(world.names_in(scenes.PLACE), ["README", "left-behind.txt"])
+
+    def test_the_limit_passing_still_compares_the_place_and_says_what_was_found(self):
+        world = asked_thrice(setup={"times_out": True})
+        _, got = self.ended_at_setup(world, "setup_limit_passed")
+        self.assertIs(got["execution"]["changed_nothing"], True)
+        self.assertNotEqual(got["execution"]["fingerprint_after"], "none")
+
+    def test_a_comparison_that_cannot_be_made_reads_cannot_tell_and_the_reason_stays_the_check(
+        self,
+    ):
+        world = asked_thrice(setup={"skip_command": True})
+        world.the_freeze = "fails"
+        _, got = self.ended_at_setup(world, "readiness_run_command_failed")
+        for field in ("changed_nothing", "fingerprint_after", "files_added"):
+            self.assertEqual(got["execution"][field], "cannot tell", field)
+
+    def test_a_box_not_seen_empty_is_not_compared_and_the_place_fields_read_cannot_tell(self):
+        world = asked_thrice()
+        world.on_call(
+            "processes.start",
+            lambda: world.will_raise("boundary.show", OSError("injected"), nth=None),
+            nth=1,
+        )
+        receipt, got = self.run_it(world)
+        self.assertEqual(world.calls("git.freeze"), [])
+        for field in ("changed_nothing", "fingerprint_after", "files_added"):
+            self.assertEqual(got["execution"][field], "cannot tell", field)
+
+    def test_a_run_whose_place_is_not_to_be_changed_is_not_asked_to_write_and_the_place_is_compared(
+        self,
+    ):
+        world = asked_thrice(setup={"write": "none"}, doc=document(changes_to_place="not"))
+        receipt, got = self.run_it(world)
+        self.assertEqual(self.starts(world), 3)
+        part = receipt["execution"]["setup_part"]["value"]
+        self.assertEqual(part["checks"]["write_file"], "not_asked")
+        self.assertEqual(part["not_asked"], {"write_file": "changes_to_place_not_allowed"})
+        self.assertNotIn("Create a file", world.text_of("/records/inj-1.setup-sent.kept"))
+        self.assertEqual(world.calls("files.hold_folder"), [])
+        self.assertEqual(world.calls("files.remove_in_held"), [])
+        self.assertEqual(
+            len(world.calls("git.freeze")), 2
+        )  # after the setup call, and the closing one
+        self.assertEqual(got["ending"]["ending"], "ended_by_itself")
+
     def test_a_place_that_cannot_be_compared_is_not_called_changed(self):
         world = asked_thrice()
         world.the_freeze = "fails"
@@ -822,6 +877,10 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
 
     def test_a_signal_during_the_setup_call_is_a_stop_before_the_instruction(self):
         world = asked_thrice(setup={"hangs": True})
+        # the call left a right-shaped file at the statement path before it was stopped
+        world.programs[PROGRAM]["writes"][f"{AREA}/shuttle-statement.json"] = saved(
+            "last-message-statement.json"
+        )
         world.on_call("processes.poll", lambda: world.deliver("SIGTERM"), nth=1)
         receipt, got = self.run_it(world)
         self.assertEqual(self.starts(world), 1)
@@ -830,6 +889,11 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
         )
         self.assertEqual(receipt["execution"]["setup_part"]["value"]["ended"], "stopped")
         self.assertTrue(world.every_child_has_ended())
+        self.assertEqual(got["executor"]["statement_state"], "none")
+        self.assertNotIn("inj-1.statement.kept", world.names_in("/records"))
+        for field in ("standard_output_kept", "standard_error_kept", "instruction_sent_kept"):
+            self.assertEqual(receipt["execution"][field]["state"], "none", field)
+        self.assertEqual(receipt["execution"]["anomalies"]["state"], "none")
 
     def test_a_setup_boundary_not_seen_empty_is_a_stop_that_is_not_confirmed(self):
         world = asked_thrice()

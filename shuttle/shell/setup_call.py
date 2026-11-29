@@ -68,10 +68,11 @@ def _prepare(state: RunState, checks: tuple[str, ...]) -> dict[str, Any]:
         world.files.make_private_folder(folder)
         state["setup_work"] = folder
         place = world.boundary.resolve(raw["place"])
-        world.files.hold_folder(place)
-        state["held_place"] = place
         asked = setup.plan([world.identity.new_id() for _ in range(3)], area)
         name = asked["write_file"]["name"]
+        if "write_file" in checks:  # only a check that is asked needs the place held
+            world.files.hold_folder(place)
+            state["held_place"] = place
         if "write_file" in checks and world.files.look_in_held(place, name)[0] != "missing":
             raise NotMade(f"the write check's name {name!r} was not seen free in the place")
         if "read_reference" in checks:
@@ -175,9 +176,11 @@ def _session(state: RunState, driver: Any, events: str | None) -> str | None:
     return value if isinstance(value, str) and driver.is_session_id(value) else None
 
 
-def _place(state: RunState) -> str:
-    """Whether the place is as it was at its opening fingerprint ("same"), differs ("changed") or
-    could not be compared ("cannot tell"), by a freeze of its own after the call's clean-up."""
+def _place(state: RunState) -> tuple[str, StepResult]:
+    """(whether the place is as it was at its opening fingerprint ("same"), differs ("changed") or
+    could not be compared ("cannot tell"), the freeze's result) by a freeze of its own after the
+    call's clean-up. A comparison that could not be made has the result `{"ok": False}`, which
+    the receipt's place fields read as "cannot tell"."""
     source = state["facts"]["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
@@ -186,10 +189,11 @@ def _place(state: RunState) -> str:
     try:
         result = closing_freeze.freeze(state, scope)
     except Exception:
-        return fixed.CANNOT_TELL
+        return fixed.CANNOT_TELL, {"ok": False}
     if not result.get("ok"):
-        return fixed.CANNOT_TELL
-    return "same" if result.get("fingerprint") == opening.get("fingerprint") else "changed"
+        return fixed.CANNOT_TELL, result
+    same = result.get("fingerprint") == opening.get("fingerprint")
+    return ("same" if same else "changed"), result
 
 
 def _end(state: RunState, reason: str, text: str) -> None:
@@ -202,12 +206,14 @@ def _end(state: RunState, reason: str, text: str) -> None:
 def step(state: RunState) -> None:
     world, raw, facts = state["world"], state["raw"], state["facts"]
     driver = the_driver.of(raw)
-    checks = kinds.read_setup_checks(world).get(raw["kind"])
-    made_at_all, why_not = parts.setup_decision(checks, driver.RESUMES)
+    named = kinds.read_setup_checks(world).get(raw["kind"])
+    made_at_all, why_not = parts.setup_decision(named, driver.RESUMES)
     result: StepResult = {"setup_part": parts.part_record(False, why_not, None, "no_answer", None)}
     state["stand_ins"]["setup_call"] = result
-    if not made_at_all or checks is None:
+    if not made_at_all or named is None:
         return
+    _, changes = decisions.standard_settings(raw)
+    checks, not_asked = setup.asked_checks(named, changes)
     try:
         prepared = _prepare(state, checks)
     except NotMade as error:
@@ -223,7 +229,6 @@ def step(state: RunState) -> None:
     source = facts["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
-    _, changes = decisions.standard_settings(raw)
     context = the_driver.launch_context(world, raw, state["run_area"])
     spec = driver.setup_launch(raw["executor"]["settings"], context)
     files = driver.closing_output_files(prepared["folder"])
@@ -241,18 +246,23 @@ def step(state: RunState) -> None:
         state["setup_seconds"] = made.seconds
         record = parts.part_record(True, None, made.ended, "no_answer", made.seconds)
         result["setup_part"] = record
-        if not made.empty:
+        if not_asked:
+            record["not_asked"] = not_asked
+        if not made.empty:  # nothing is looked at while a box may run: no comparison either
+            state["stand_ins"]["closing_freeze"] = {"ok": False}
+            record["checks"] = setup.check_states(named, {}, not_asked)
             _end(state, "stop_not_confirmed", "")
             return
-        states, answer, session, _, by_itself = _judge(state, checks, made, prepared)
+        states, answer, session, _, _ = _judge(state, checks, made, prepared)
         record["answer"] = answer
-        record["checks"] = setup.check_states(checks, states)
+        record["checks"] = setup.check_states(named, states, not_asked)
+        # whatever became of the call, once its box is seen empty the place is compared with its
+        # opening fingerprint, and a run that ends here shows what was found in its place fields
+        place, compared = _place(state)
         if made.ended == "stopped":
             facts["launch"] = "stopped_before"  # a stop from outside, before the instruction
+            state["stand_ins"]["closing_freeze"] = compared
             return
-        place = None
-        if by_itself and all(state_[0] == setup.PASSED for state_ in states.values()):
-            place = _place(state)
         reason, text = setup.verdict(
             {
                 "empty": made.empty,
@@ -264,6 +274,7 @@ def step(state: RunState) -> None:
             }
         )
         if reason is not None:
+            state["stand_ins"]["closing_freeze"] = compared
             _end(state, reason, text)
             return
         state["setup_session_id"] = str(session)

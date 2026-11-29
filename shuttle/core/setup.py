@@ -57,6 +57,22 @@ def parse_kind_checks(text: str) -> dict[str, tuple[str, ...]]:
     return found
 
 
+def asked_checks(
+    checks: Sequence[str], changes_allowed: bool | None
+) -> tuple[tuple[str, ...], dict[str, str]]:
+    """(the checks asked in this run, each check not asked and why). The kind's data names the
+    checks; one condition of the run is added to it: the writing check is asked only when the run
+    allows changes to the place, since a box with the place read-only could never hold it. A
+    check not asked is not mentioned in the setup text, looked at or removed, and not in the
+    reply's shape."""
+    skipped = {
+        check: "changes_to_place_not_allowed"
+        for check in checks
+        if check == "write_file" and changes_allowed is not True
+    }
+    return tuple(check for check in checks if check not in skipped), skipped
+
+
 def parse_wording(text: str) -> dict[str, str]:
     """A driver's wording file as its sections by name; each body without the blank lines at its
     ends. Raises ValueError for a section named twice."""
@@ -274,12 +290,22 @@ def verdict(facts: Mapping[str, Any]) -> tuple[str | None, str]:
     if not facts.get("session"):
         return (
             "no_session_id_from_setup",
-            "the setup call's own output gave no session id to resume; the instruction was not sent",
+            "the setup call's own output gave no single session id of the tool's shape to resume "
+            "(none, several, or one that is not shaped like the tool's ids); the instruction was "
+            "not sent",
         )
     return None, ""
 
 
-def check_states(checks: Sequence[str], states: Mapping[str, tuple[str, str]]) -> dict[str, str]:
+def check_states(
+    checks: Sequence[str],
+    states: Mapping[str, tuple[str, str]],
+    not_asked: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     """Each of the kind's checks and its state, for the receipt: "passed", "failed", "cannot
-    tell", or "not_run" for one nothing judged."""
-    return {check: states.get(check, (NOT_RUN, ""))[0] for check in checks}
+    tell", "not_run" for one nothing judged, or "not_asked" for one this run does not ask
+    (`asked_checks` says why)."""
+    return {
+        check: "not_asked" if check in (not_asked or {}) else states.get(check, (NOT_RUN, ""))[0]
+        for check in checks
+    }

@@ -172,6 +172,7 @@ def step(state: RunState) -> None:
         files.get("standard_output"),
         files.get("standard_error"),
     )
+    state["instruction_sent"] = True
     state["boundary_name"] = name
     # Peak memory and processor time are not read from the boundary yet.
     state["stand_ins"]["boundary"] = {fixed.STAND_IN_KEY: "boundary measurements"}
