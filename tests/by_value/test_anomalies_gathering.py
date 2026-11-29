@@ -47,6 +47,43 @@ class LookingAtOnePath(unittest.TestCase):
         self.assertEqual(anomalies._looks(world, AREA, f"{AREA}/x"), (["folder"], "unlooked", True))
 
 
+class TheStatementPathIsReadOnceTheInstructionWasSent(unittest.TestCase):
+    """The gate is the run's own value of whether the instruction call was started, never the
+    launch state: the two differ for a stop from outside during the setup call (launch reads
+    "stopped_before", no instruction was sent) and for a launch that failed (no call was
+    started), so a gate on the launch state reads or skips the path in one of these rows wrongly."""
+
+    def paths(self, launch, sent):
+        state = {
+            "raw": {"statement_location": "/elsewhere/statement.json"},
+            "facts": {"launch": launch},
+            "instruction_files": {},  # a run of three calls: its files are not in the area
+            "instruction_files_in_area": False,
+        }
+        if sent is not None:
+            state["instruction_sent"] = sent
+        return anomalies._read_paths(state, AREA)
+
+    def test_the_path_is_read_only_when_the_instruction_was_sent_whatever_the_launch_says(self):
+        statement = [f"{AREA}/shuttle-statement.json"]
+        rows = [
+            ("ok", True, statement),
+            ("program_not_started", True, statement),  # the box was started: the call was sent
+            ("stopped_before", None, []),  # a stop from outside during the setup call
+            ("stopped_before", False, []),
+            ("failed", None, []),  # the launch failed before the call was started
+        ]
+        for launch, sent, expected in rows:
+            with self.subTest(launch=launch, instruction_sent=sent):
+                self.assertEqual(self.paths(launch, sent), expected)
+
+    def test_a_stop_during_the_setup_call_does_not_read_the_path_even_when_launch_looks_like_one_that_went_on(
+        self,
+    ):
+        # what a gate on the launch state would take for a run that went on: nothing else says no
+        self.assertEqual(self.paths("ok", False), [])
+
+
 class TheGuardAroundGathering(unittest.TestCase):
     def looks_made_by_the_end_of_the_step_that_gathers(self):
         """How many looks at a name the run has made when the step that moves the kept files

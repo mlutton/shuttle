@@ -813,6 +813,18 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
         self.assertIs(got["execution"]["changed_nothing"], True)
         self.assertNotEqual(got["execution"]["fingerprint_after"], "none")
 
+    def test_a_launch_that_fails_after_a_good_setup_call_carries_the_setup_comparison(self):
+        world = asked_thrice()
+        world.will_raise("processes.start", OSError("injected"), nth=2)
+        receipt, got = self.run_it(world)
+        self.assertEqual(
+            (got["ending"]["ending"], got["ending"]["failed_step"]), ("could_not_start", "launch")
+        )
+        execution = got["execution"]
+        self.assertIs(execution["changed_nothing"], True)
+        self.assertEqual(execution["fingerprint_after"], execution["fingerprint_before"])
+        self.assertEqual(receipt["execution"]["instruction_part"]["state"], "none")
+
     def test_a_comparison_that_cannot_be_made_reads_cannot_tell_and_the_reason_stays_the_check(
         self,
     ):
