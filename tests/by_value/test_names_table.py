@@ -33,6 +33,7 @@ sys.path.insert(0, TESTS)
 names = importlib.import_module("names")
 guards = importlib.import_module("guards")
 fixmode = importlib.import_module("fixmode")
+commitmsgs = importlib.import_module("commitmsgs")
 report = importlib.import_module("report")
 table = importlib.import_module("hostile.names_table")
 registry = importlib.import_module("hostile.registry")
@@ -233,6 +234,20 @@ class GuardDecisionTest(RowsTest):
             return None
 
         self.each("guards.is_guard", HOLDABLE, check)
+
+    def test_is_mixed_is_true_only_for_a_name_inside_the_harness_folder_beside_one_outside_it(self):
+        def check(row):
+            inside = f"tests/rehearsal/{row['name']}"
+            outside = beneath("shuttle", row)
+            if commitmsgs.is_mixed([inside]) or commitmsgs.is_mixed([outside]):
+                return "one side on its own is mixed"
+            if not commitmsgs.is_mixed([inside, outside]):
+                return "both sides together are not mixed"
+            if commitmsgs.is_mixed([inside, f"tests/rehearsal/{row['name']}2"]):
+                return "two names inside the folder are mixed"
+            return None
+
+        self.each("commitmsgs.is_mixed", HOLDABLE, check)
 
     def test_is_guard_is_true_for_each_guard_file_and_false_for_a_name_joined_to_one(self):
         for guard in guards.GUARD_FILES:

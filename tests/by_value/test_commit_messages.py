@@ -140,5 +140,32 @@ class RefusalLinesTest(unittest.TestCase):
         self.assertEqual(commitmsgs.parse_log(b""), [])
 
 
+class MixedCommitTest(unittest.TestCase):
+    def test_only_a_commit_with_files_on_both_sides_is_mixed(self):
+        self.assertTrue(commitmsgs.is_mixed(["tests/rehearsal/a.py", "shuttle/b.py"]))
+        self.assertFalse(commitmsgs.is_mixed(["tests/rehearsal/a.py", "tests/rehearsal/sub/b.py"]))
+        self.assertFalse(commitmsgs.is_mixed(["shuttle/b.py", "tests/by_value/c.py"]))
+        self.assertFalse(commitmsgs.is_mixed([]))
+
+    def test_a_folder_that_only_starts_like_the_harness_folder_is_outside_it(self):
+        self.assertTrue(commitmsgs.is_mixed(["tests/rehearsal/a.py", "tests/rehearsal_x/b.py"]))
+        self.assertFalse(commitmsgs.is_mixed(["tests/rehearsal_x/b.py", "shuttle/c.py"]))
+
+    def test_a_mixed_commit_gets_its_own_line_that_says_how_to_fix_it(self):
+        commit = "abcdef0" + "1" * 33
+        changed = {commit: ["tests/rehearsal/a.py", "shuttle/b.py"]}
+        (line,) = commitmsgs.refusals([(commit, CLEAN)], changed)
+        self.assertTrue(line.startswith("commit abcdef0: changes tests/rehearsal/ and files"))
+        self.assertIn("split it", line)
+        self.assertNotIn("a.py", line)
+
+    def test_a_commit_with_both_kinds_of_fault_gets_two_lines(self):
+        commit = "abcdef0" + "1" * 33
+        changed = {commit: ["tests/rehearsal/a.py", "shuttle/b.py"]}
+        lines = commitmsgs.refusals([(commit, "Fix\n\nClaude-Session: abc\n")], changed)
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0], "commit abcdef0: Claude-Session line")
+
+
 if __name__ == "__main__":
     unittest.main()

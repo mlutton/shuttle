@@ -15,6 +15,7 @@ TABLE_TESTED = {
     "names.escape_name": f"{NAMES_TEST}::EscapeNameTest.test_escape_name_renders_every_name_as_one_line_with_no_control_or_direction_character",
     "names.fenced": f"{NAMES_TEST}::FencedTest.test_fenced_gives_exactly_two_fence_lines_for_any_subset_of_the_names",
     "guards.parse_name_status": f"{NAMES_TEST}::GitOutputTest.test_parse_name_status_returns_every_name_whole_in_order_for_any_name_git_can_carry",
+    "commitmsgs.is_mixed": f"{NAMES_TEST}::GuardDecisionTest.test_is_mixed_is_true_only_for_a_name_inside_the_harness_folder_beside_one_outside_it",
     "guards.is_guard": f"{NAMES_TEST}::GuardDecisionTest.test_is_guard_is_true_for_any_name_in_a_guard_folder_and_false_for_a_look_alike",
     "guards.guard_changes": f"{NAMES_TEST}::GuardDecisionTest.test_guard_changes_lists_each_guard_name_once_and_whole_and_no_look_alike",
     "guards.render_summary": f"{NAMES_TEST}::GuardDecisionTest.test_render_summary_lists_each_name_on_one_line_inside_one_block_of_two_fences",
@@ -40,6 +41,7 @@ TABLE_TESTED = {
 }
 
 EXEMPT = {
+    "commitmsgs.refusals": "decides nothing about a name itself: it hands each commit's paths to commitmsgs.is_mixed, which is table-tested, and prints the short hash",
     "report.git_commit": "shell: runs git in the project's own root folder, which the caller chose; it reads no name from the changed tree",
     "report._run": "shell: runs a tool with the project's root folder as its working folder; no name from the changed tree",
     "report.gather": "shell: runs the tools and calls the table-tested functions above with what they return; its own `root` is the project's folder",
