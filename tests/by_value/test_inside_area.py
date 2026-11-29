@@ -33,11 +33,11 @@ class LookingAtAName(unittest.TestCase):
             "a file in place of the folder": ({AREA: "folder", f"{AREA}/out": "file"}, "other"),
             "a folder that cannot be searched": (
                 {AREA: "folder", f"{AREA}/out": "folder", NAME: PermissionError()},
-                "other",
+                inside_area.UNLOOKED,
             ),
             "a folder that cannot be looked at": (
                 {AREA: "folder", f"{AREA}/out": PermissionError()},
-                "other",
+                inside_area.UNLOOKED,
             ),
             "a pipe": ({AREA: "folder", f"{AREA}/out": "folder", NAME: "other"}, "other"),
             "a device": ({AREA: "folder", f"{AREA}/out": "folder", NAME: "other"}, "other"),

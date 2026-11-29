@@ -190,3 +190,38 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
         )
         self.assertEqual(ending, "execution_failed")
         self.assertEqual(flat(receipt)["ending"]["reason"], "stop_not_confirmed")
+
+
+# A script that leaves a right-shaped statement where its notice says, then makes the run area
+# unsearchable: Shuttle can see nothing below it.
+LEAVES_A_STATEMENT_AND_SHUTS_THE_AREA = """
+import json, os, re, sys
+inner = re.search("exact path: (.+)", sys.stdin.read()).group(1)
+with open(inner, "w") as f:
+    json.dump({"claim": "done", "summary": "s", "evidence": [], "not_tested": [], "feedback": "f"}, f)
+os.chmod(os.path.dirname(inner), 0o600)
+"""
+
+
+class AFileShuttleCouldNotLookAtIsNotSaidToBeAnythingElse(real_run.RealRun):
+    def test_a_right_shaped_statement_in_an_unsearchable_run_area_is_cannot_tell(self):
+        script = self.script("shuts.py", LEAVES_A_STATEMENT_AND_SHUTS_THE_AREA)
+        doc = self.expecting_a_statement(
+            self.document(script), os.path.join(self.root, "statement.json")
+        )
+        code, lines, err = self.run_to_the_end(doc)
+        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        receipt = self.outcome()["receipt"]
+        for field in ("statement_state", "statement_hash", "statement_location", "claim"):
+            self.assertEqual(receipt["executor"][field]["state"], "cannot tell", field)
+        self.assertEqual(
+            receipt["execution"]["anomalies"]["value"],
+            [
+                {"kind": "path_could_not_be_looked_at", "path": path}
+                for path in (
+                    "shuttle-statement.json",
+                    "shuttle-standard-output",
+                    "shuttle-standard-error",
+                )
+            ],
+        )

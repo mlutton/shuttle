@@ -85,7 +85,8 @@ def keep_statement(
 ) -> StepResult:
     """The step's result for the statement at `inner` (`location` None: this run has none, and
     nothing is looked at). `area` is the run area when `inner` is in it, and then a name reached
-    through a link, or that is one, is never followed: it is not a statement. `copy_to` gives where
+    through a link, or that is one, is never followed: it is not a statement; a name that could not
+    be looked at leaves the four fields "cannot tell". `copy_to` gives where
     the document's location may be written, or None."""
     if location is None:
         return {**NOTHING}
@@ -93,6 +94,8 @@ def keep_statement(
         look = inside_area.look(world, area, inner)
         if look == "missing":
             return {**NOTHING}
+        if look == inside_area.UNLOOKED:
+            return {}  # could not look: the four fields cannot tell
         if look != "file":
             return {**NOTHING, "statement_state": statement.WRONG_SHAPE}
     elif not world.files.exists(inner):

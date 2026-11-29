@@ -18,6 +18,7 @@ class TheFixedListOfKinds(unittest.TestCase):
             fixed.ANOMALY_KINDS,
             {
                 "link_on_a_read_path": "path",
+                "path_could_not_be_looked_at": "path",
                 "statement_file_left_by_first_call": "path",
                 "two_session_ids": "count",
                 "session_id_not_shaped_like_one": "count",
@@ -30,6 +31,7 @@ class TheFixedListOfKinds(unittest.TestCase):
     def test_every_entry_made_has_a_kind_from_the_list_and_only_its_fact(self):
         every = entries(
             reads=[("out/events.jsonl", OK, "link")],
+            unlooked=["x"],
             statement_left=True,
             session_ids={"named": 2, "differ": True, "unshaped": True},
             boxes_not_empty=["instruction", "closing"],
@@ -215,3 +217,24 @@ class TheNamesTheRunKnows(unittest.TestCase):
         for names, known in rows:
             with self.subTest(names=names):
                 self.assertEqual(evidence.known_way(self.LEVELS, names), known)
+
+
+class APathThatCouldNotBeLookedAt(unittest.TestCase):
+    def test_is_an_entry_once_after_the_links_and_not_when_a_link_was_met_there(self):
+        got = entries(
+            reads=[("a", OK, "link"), ("b", OK, "unlooked")],
+            unlooked=["b", "b", "a"],
+        )
+        self.assertEqual(
+            got,
+            [
+                {"kind": "link_on_a_read_path", "path": "a"},
+                {"kind": "path_could_not_be_looked_at", "path": "b"},
+            ],
+        )
+
+    def test_is_cut_at_the_limit_like_any_kind(self):
+        got = entries(unlooked=[f"p{n}" for n in range(fixed.ANOMALY_LIMIT + 2)])
+        self.assertEqual(
+            got[-1], {"kind": "entries_left_out", "count": 10, "of": "path_could_not_be_looked_at"}
+        )

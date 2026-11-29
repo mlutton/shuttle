@@ -31,21 +31,20 @@ class LookingAtOnePath(unittest.TestCase):
         world = world_with({AREA: "folder", f"{AREA}/out": "link"})  # below it would raise
         self.assertEqual(
             anomalies._looks(world, AREA, f"{AREA}/out/events.jsonl"),
-            (["folder", "link"], anomalies.UNLOOKED),
+            (["folder", "link"], "other", False),
         )
 
     def test_a_look_that_fails_is_a_look_that_was_not_made_and_not_a_link(self):
         for error in (PermissionError(), NotADirectoryError()):
             with self.subTest(error=type(error).__name__):
                 world = world_with({AREA: "folder", f"{AREA}/out": error})
-                looks, last = anomalies._looks(world, AREA, f"{AREA}/out/events.jsonl")
+                looks, last, failed = anomalies._looks(world, AREA, f"{AREA}/out/events.jsonl")
                 self.assertNotIn("link", [*looks, last])
+                self.assertTrue(failed)
 
     def test_a_name_that_cannot_be_looked_at_after_real_folders_is_unlooked(self):
         world = world_with({AREA: "folder", f"{AREA}/x": PermissionError()})
-        self.assertEqual(
-            anomalies._looks(world, AREA, f"{AREA}/x"), (["folder"], anomalies.UNLOOKED)
-        )
+        self.assertEqual(anomalies._looks(world, AREA, f"{AREA}/x"), (["folder"], "unlooked", True))
 
 
 class TheGuardAroundGathering(unittest.TestCase):

@@ -35,10 +35,11 @@ CLOSING_NOT_ASKED = (
 CALL_ENDINGS = ("by_itself", "failed", "limit_passed", "stopped")
 
 # What the receipt's `anomalies` list may hold (`shuttle.core.anomalies`): each kind, in the order
-# entries are listed, with the one fact an entry of that kind carries, which is also its key. A
-# fact is never file contents.
+# entries are listed, with the fact an entry of that kind carries, which is also its key (an
+# `entries_left_out` entry carries a second, `of`). A fact is never file contents.
 ANOMALY_KINDS = {
     "link_on_a_read_path": "path",  # a path in the run area, relative to it
+    "path_could_not_be_looked_at": "path",  # a path Shuttle reads whose look could not be made
     "statement_file_left_by_first_call": "path",  # likewise
     "two_session_ids": "count",  # how many `thread.started` lines the stream holds
     "session_id_not_shaped_like_one": "count",  # likewise

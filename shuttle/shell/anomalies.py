@@ -12,9 +12,7 @@ from typing import cast
 
 from shuttle.core import anomalies, run_area
 from shuttle.core.shapes import Operations, RunState, StepResult
-from shuttle.shell import session_record, the_driver
-
-UNLOOKED = "unlooked"  # a look that could not be made: not a link, and nothing more is known
+from shuttle.shell import inside_area, session_record, the_driver
 
 
 def _read_paths(state: RunState, area: str) -> list[str]:
@@ -28,22 +26,23 @@ def _read_paths(state: RunState, area: str) -> list[str]:
     return [name for name in names if run_area.folders_above(area, name) is not None]
 
 
-def _looks(world: Operations, area: str, name: str) -> tuple[list[str], str]:
-    """What each folder from the run area down to `name`'s parent looked like, then the name. The
-    walk ends at the first thing that is not a folder (what is below it cannot be looked at, and a
-    link there is already the answer), or at a look that cannot be made."""
+def _looks(world: Operations, area: str, name: str) -> tuple[list[str], str, bool]:
+    """What each folder from the run area down to `name`'s parent looked like, then the name, and
+    whether a look could not be made. The walk ends at the first thing that is not a folder (what
+    is below it cannot be looked at, and a link there is already the answer), or at a look that
+    cannot be made."""
     looks: list[str] = []
     for folder in run_area.folders_above(area, name) or []:
         try:
             looks.append(world.files.look_at(folder)[0])
         except OSError:
-            return [*looks, UNLOOKED], UNLOOKED
+            return looks, inside_area.UNLOOKED, True
         if looks[-1] != "folder":
-            return looks, UNLOOKED
+            return looks, "other", False
     try:
-        return looks, world.files.look_at(name)[0]
+        return looks, world.files.look_at(name)[0], False
     except OSError:
-        return looks, UNLOOKED
+        return looks, inside_area.UNLOOKED, True
 
 
 def gather(state: RunState, statement_left: bool) -> StepResult:
@@ -52,10 +51,13 @@ def gather(state: RunState, statement_left: bool) -> StepResult:
     area = state.get("run_area")
     world = state["world"]
     reads: list[tuple[str, list[str], str]] = []
+    unlooked: list[str] = []
     if area:
         for name in _read_paths(state, area):
-            looks, last = _looks(world, area, name)
+            looks, last, failed = _looks(world, area, name)
             reads.append((name[len(area) + 1 :], looks, last))
+            if failed and "link" not in looks:
+                unlooked.append(name[len(area) + 1 :])
         try:
             links = session_record.links(world, the_driver.of(state["raw"]), area)
         except OSError:  # the way to the record cannot be looked at: it names nothing
@@ -63,6 +65,7 @@ def gather(state: RunState, statement_left: bool) -> StepResult:
         reads += [(path, [], "link") for path in links]
     facts = {
         "reads": reads,
+        "unlooked": unlooked,
         "statement_left": statement_left,
         "session_ids": state.get("session_ids"),
         "boxes_not_empty": state.get("boxes_not_empty", []),

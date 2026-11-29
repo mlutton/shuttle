@@ -2,7 +2,7 @@
 
 Which facts make which entry, and the fixed list of kinds (`fixed.ANOMALY_KINDS`), are here, as a
 table over plain facts; the shell gathers the facts. Recording only: nothing here is read by any
-decision about the ending, the statement or another field, and an entry holds the one fact that
+decision about the ending, the statement or another field, and an entry holds the fact that
 makes it checkable (a path relative to the run area, a count, which call), never what a file holds
 and never a name the executor chose: a path is one the run itself reads.
 """
@@ -42,6 +42,7 @@ def entries(facts: Mapping[str, Any]) -> list[Entry]:
     Facts:
       reads: (path relative to the run area, what each folder above it looked like, what the name
         looked like) for each path Shuttle reads in the area; a path is named once.
+      unlooked: the paths (relative, as above) whose look could not be made.
       statement_left: whether the first call left a file at the statement's path in a run where the
         closing call gives the statement.
       session_ids: `SessionIdFacts` of the first call's event stream, or missing.
@@ -55,6 +56,11 @@ def entries(facts: Mapping[str, Any]) -> list[Entry]:
             seen.add(path)
             links.append(_entry("link_on_a_read_path", path))
     found = _capped("link_on_a_read_path", links)
+    unlooked = [p for p in dict.fromkeys(facts.get("unlooked", ())) if p not in seen]
+    found += _capped(
+        "path_could_not_be_looked_at",
+        [_entry("path_could_not_be_looked_at", path) for path in unlooked],
+    )
     if facts.get("statement_left"):
         found.append(_entry("statement_file_left_by_first_call", run_area.STATEMENT_NAME))
     session = facts.get("session_ids") or {}
