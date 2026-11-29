@@ -274,7 +274,7 @@ def plant_one(where, form, target):
     if form == "link":
         os.symlink(target[0], where)
     elif form == "folder":
-        os.makedirs(where)
+        os.mkdir(where)
     elif form == "pipe":
         os.mkfifo(where)
     else:
