@@ -50,6 +50,12 @@ def parse_kinds(with_statement: str, without_statement: str) -> dict[str, bool]:
     return kinds
 
 
+def parse_names(text: str) -> frozenset[str]:
+    """The names in a data file: one per line; blank lines and lines that start with '#' are skipped."""
+    names = (line.strip() for line in text.splitlines())
+    return frozenset(name for name in names if name and not name.startswith("#"))
+
+
 def check_kind(kind: str, kinds: Mapping[str, bool]) -> Found | None:
     if kind in kinds:
         return None

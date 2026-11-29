@@ -8,10 +8,31 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 5
+RECORD_VERSION = 6
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
 NOTICE_VERSION = 1
+
+# How long the closing call may run: its own limit, one fixed value for every run. The call is
+# asked to answer from memory, so the figure is generous; the closing duration on each receipt is
+# what a later change refines it from.
+CLOSING_LIMIT_SECONDS = 60.0
+
+# How the statement was asked for (`shuttle.core.parts`). A kind that expects none has no entry.
+STATEMENT_ASKED_BY = ("closing_call", "single_call")
+# Why the closing call was not made, from the first reason that applies (`parts.closing_decision`).
+CLOSING_NOT_ASKED = (
+    "kind_without_closing_call",
+    "driver_cannot_resume",
+    "stopped",
+    "limit_passed",
+    "place_not_frozen",
+    "vendor_limit_reached",
+    "no_session_id",
+    "closing_folder_not_made",  # set by the step: the folder for the call's files could not be made
+)
+# How a call ended, as the part's record says it (`parts.how_a_call_ended`).
+CALL_ENDINGS = ("by_itself", "failed", "limit_passed", "stopped")
 
 # The four states of a receipt field, in the one list. A field is a pair of a state and a value.
 VALUE = "value"  # looked, and found this
@@ -197,6 +218,15 @@ RECEIPT_GROUPS = {
         "standard_output_kept",
         "standard_error_kept",
         "final_message_kept",
+        "instruction_sent_kept",
+        "instruction_statement_file_kept",
+        "closing_sent_kept",
+        "closing_standard_output_kept",
+        "closing_standard_error_kept",
+        "closing_final_message_kept",
+        "statement_asked_by",
+        "instruction_part",
+        "closing_part",
         "teardown_failure",
         "stop_reason",
         "stop_asker",

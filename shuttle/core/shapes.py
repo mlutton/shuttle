@@ -210,6 +210,17 @@ class StepResult(TypedDict, total=False):
     standard_output_kept: dict[str, str] | str
     standard_error_kept: dict[str, str] | str
     final_message_kept: dict[str, str] | str
+    # the closing call's step: how the statement was asked for ("" for none), and each part's
+    # record (shuttle.core.parts.part_record)
+    asked_by: str
+    instruction_part: dict[str, object]
+    closing_part: dict[str, object]
+    instruction_sent_kept: dict[str, str] | str
+    instruction_statement_file_kept: dict[str, str] | str
+    closing_sent_kept: dict[str, str] | str
+    closing_standard_output_kept: dict[str, str] | str
+    closing_standard_error_kept: dict[str, str] | str
+    closing_final_message_kept: dict[str, str] | str
     failure: str  # a tear-down that failed says how; "" reads "none"
 
 
@@ -231,6 +242,9 @@ class Facts(TypedDict, total=False):
     delivery: str
     exit_code: int | None
     child_signal: str | None
+    # How the closing call, when one was made, was ended by the wait: "stop_record" or "signal"
+    # are a stop from outside (the ending), anything else changes no ending.
+    closing_wait: str
 
 
 # ------------------------------------------------------------------ the receipt
@@ -283,6 +297,15 @@ class ExecutionGroup(TypedDict):
     standard_output_kept: Pair
     standard_error_kept: Pair
     final_message_kept: Pair
+    instruction_sent_kept: Pair
+    instruction_statement_file_kept: Pair
+    closing_sent_kept: Pair
+    closing_standard_output_kept: Pair
+    closing_standard_error_kept: Pair
+    closing_final_message_kept: Pair
+    statement_asked_by: Pair
+    instruction_part: Pair
+    closing_part: Pair
     teardown_failure: Pair
     stop_reason: Pair
     stop_asker: Pair
@@ -377,6 +400,20 @@ class RunState(TypedDict, total=False):
     statement_parent: str  # what the statement location's parent folder resolved to at the start
     setup_variables: dict[str, str]  # what the driver's setup passes to the executor
     executor_duration: float
+    # what the instruction call left, kept before the closing call starts (a run of two calls)
+    instruction_call_kept: StepResult
+    # the file the closing call's reply was written to, in `closing_work`, set only when the call
+    # was made, ended by itself with exit 0 inside its limit and its box was seen empty and its own
+    # event stream held a reply: the one thing a statement is read from
+    closing_reply: str
+    # the private folder the closing call's files are in, in the records folder; removed at the
+    # tear-down
+    closing_work: str
+    # the kept records of the text each call was sent, made from the run's own bytes before the
+    # call starts (the call holds its text open as its standard input and could rewrite it)
+    closing_sent_kept: dict[str, dict[str, str] | str]
+    instruction_sent_kept: dict[str, dict[str, str] | str]
+    statement_flow: str  # how the statement is asked for (shuttle.core.parts), once decided
     # where the place's references led before the executor started; None when git could not say
     tips_before: list[str] | None
     executor_driver_observations: ExecutorDriverGroup

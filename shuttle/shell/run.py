@@ -1,4 +1,4 @@
-"""The run form: the fifteen steps of a run, in order, as a thin shell.
+"""The run form: the sixteen steps of a run, in order, as a thin shell.
 
 Each step gathers facts from the world (files, the clock, a process) into one
 facts dictionary and hands every decision to shuttle.core.decisions. The world is
@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TextIO
 
 from shuttle import __version__
-from shuttle.core import boundary, decisions, refusals, run_area, statement
+from shuttle.core import boundary, decisions, parts, refusals, run_area, statement
 from shuttle.core.shapes import (
     Conclusion,
     Decision,
@@ -33,9 +33,11 @@ from shuttle.core.shapes import (
     RunState,
 )
 from shuttle.shell import (
+    closing_call,
     closing_freeze,
     gates,
     input_checks,
+    inside_area,
     launch_executor,
     move_kept_files,
     opening_fingerprint,
@@ -219,7 +221,8 @@ def step_observe(state: RunState) -> None:
             driver.STATEMENT,
             raw.get("statement_location") is not None,
             world.files.exists(inner),
-            observed["reply_given"],
+            observed["reply_given"] and inside_area.look(world, area, reply) == "file",
+            launch_executor.statement_flow(state) == parts.CLOSING_CALL,
         ):
             with contextlib.suppress(OSError):  # nothing left there is a statement not given
                 world.files.copy(reply, inner)
@@ -330,6 +333,7 @@ STEPS = (
     ("observe", step_observe),
     ("take_closing_freeze", closing_freeze.step),
     ("deliver", step_deliver),
+    ("ask_the_closing_call", closing_call.step),
     ("move_kept_files", move_kept_files.step),
     ("tear_down", tear_down.step),
     ("write_outcome_record", step_write_outcome_record),

@@ -82,6 +82,8 @@ class SimulatedWorld:
         self.special = set()  # names of named pipes, devices and sockets: not regular files
         self.files = {}  # name -> bytearray; a linked name shares the bytearray
         self.programs = {}  # command -> behaviour
+        self.next_starts = {}  # command -> behaviours for its later starts, in order
+        self.started_programs = []  # the program of each start, in order
         self.started = []  # (argv, environment) of every start
         self.children = []  # every child started
         self.counts = {}  # operation -> number of calls so far
@@ -181,11 +183,8 @@ class SimulatedWorld:
 
     def put_shipped_data(self):
         """The data files shipped with the package, which a run reads (the kinds)."""
-        for name in (
-            "kinds_with_statement.txt",
-            "kinds_without_statement.txt",
-            "statement_schema.json",
-        ):
+        folder = os.path.join(os.path.dirname(_shipped("statement_schema.json")[0]))
+        for name in sorted(os.listdir(folder)):
             path, data = _shipped(name)
             self.files[path] = bytearray(data)
 
@@ -322,6 +321,19 @@ class SimulatedWorld:
             "error": error,
             "writes": dict(writes or {}),
         }
+
+    def program_next(self, command, **behaviour):
+        """What a later start of `command` does, once: the arguments are those of `program`. The
+        first start does what `program` said; each start after it takes the next behaviour given
+        here, and one started when none is left does what `program` said. It is how a tool called
+        twice (a run's instruction call and its closing call) behaves differently the second
+        time."""
+        keep = self.programs.get(command)
+        self.program(command, **behaviour)
+        queued = self.programs[command]
+        if keep is not None:
+            self.programs[command] = keep
+        self.next_starts.setdefault(command, []).append(queued)
 
     # ------------------------------------------------------------ making things fail
 
@@ -678,7 +690,10 @@ class SimulatedWorld:
         executor, unit, gate = self._what_runs(argv)
         if not executor or executor[0] not in self.programs:
             raise FileNotFoundError(executor[0] if executor else "")
-        behaviour = self.programs[executor[0]]
+        queue = self.next_starts.get(executor[0])
+        again = any(a == executor[0] for a in self.started_programs)
+        behaviour = queue.pop(0) if queue and again else self.programs[executor[0]]
+        self.started_programs.append(executor[0])
         self._make_files(behaviour, output_to, error_to)
         self.started.append((list(argv), dict(environment)))
         child = _Child(executor, behaviour, unit)

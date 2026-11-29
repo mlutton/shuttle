@@ -6,7 +6,7 @@ Nothing here touches a file, the clock, the environment or a process.
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from shuttle.core import boundary, fixed, pairs, refusals
+from shuttle.core import boundary, fixed, pairs, parts, refusals
 from shuttle.core.drivers import table
 from shuttle.core.shapes import (
     Conclusion,
@@ -65,6 +65,11 @@ def decide_ending(facts: Facts) -> Decision:
         was, and the program was never reported running) or "stopped_before".
       wait: "exited", "time_limit", "memory_limit", "stop_record", "signal" or "error".
       stop: "confirmed" or "not_confirmed". closing_freeze, delivery: "ok" or "failed".
+      closing_wait: only in a run that made a closing call or was stopped before it could be
+        made: "stop_record" or "signal" is a stop from outside, and the ending is that, whatever
+        the instruction did; any other value changes nothing (a closing call that failed, passed
+        its own limit or answered in the wrong shape leaves the work standing, so the ending is
+        the instruction's).
 
     The executor's exit code and signal, and anything that happens after delivery
     (observing, kept files, teardown, the record write), are not read.
@@ -154,7 +159,10 @@ def _decide_after_launch(f: Mapping[str, object]) -> Decision:
             return _decision(_EF, failed_reason, step)
         if f.get(step) != "ok":
             return _after_launch_error()
-    ending, reason = _ENDING_OF_WAIT.get(str(wait), ("ended_by_itself", fixed.NONE))
+    cause = str(wait)
+    if wait == "exited" and f.get("closing_wait") in ("stop_record", "signal"):
+        cause = str(f.get("closing_wait"))  # stopped from outside while the session was asked
+    ending, reason = _ENDING_OF_WAIT.get(cause, ("ended_by_itself", fixed.NONE))
     return _decision(ending, reason)
 
 
@@ -224,6 +232,7 @@ STEP_ORDER = (
     "observe",
     "take_closing_freeze",
     "deliver",
+    "ask_the_closing_call",
     "move_kept_files",
     "tear_down",
     "write_outcome_record",
@@ -649,11 +658,23 @@ def standard_settings(raw: Mapping[str, Any]) -> tuple[bool | None, bool | None]
 
 
 def copy_reply_to_statement(
-    arrives: str, expects_statement: bool, statement_taken: bool, reply_given: bool
+    arrives: str,
+    expects_statement: bool,
+    statement_taken: bool,
+    reply_given: bool,
+    asked_by_closing_call: bool = False,
 ) -> bool:
     """Whether the tool's final message is to be copied to the statement path in the run area; a
-    file the executor left itself is never replaced."""
-    return arrives == "reply" and reply_given and expects_statement and not statement_taken
+    file the executor left itself is never replaced. The instruction call's reply is the caller's
+    answer, never the statement, when the statement is asked for by a closing call (that call's
+    reply is copied by its own step, under the same rule)."""
+    return (
+        arrives == "reply"
+        and reply_given
+        and expects_statement
+        and not statement_taken
+        and not asked_by_closing_call
+    )
 
 
 def executor_driver_check(
@@ -859,10 +880,36 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "standard_output_kept": value,
         "standard_error_kept": value,
         "final_message_kept": value,
+        "instruction_sent_kept": value,
+        "instruction_statement_file_kept": value,
+        "closing_sent_kept": value,
+        "closing_standard_output_kept": value,
+        "closing_standard_error_kept": value,
+        "closing_final_message_kept": value,
+        "statement_asked_by": value,
+        "instruction_part": value,
+        "closing_part": value,
         "teardown_failure": value,
         "stop_reason": value,
         "stop_asker": value,
     }
+
+
+def _closing_part(steps: Mapping[str, StepResult]) -> Pair:
+    """The closing part's record: the step's, with the answer state filled in from the shape the
+    kept statement was judged to have (that is decided after the closing call, when the statement
+    is kept), so the report and the statement's own fields never disagree."""
+    step = steps.get("closing_call")
+    held = _from_step(step, "closing_part")
+    if held["state"] != fixed.VALUE or step is None:
+        return held
+    record = dict(step["closing_part"])
+    if record.get("asked") and record.get("ended") == "by_itself":
+        kept = steps.get("kept_files")
+        state = None if kept is None or is_stand_in(kept) else kept.get("statement_state")
+        record["answer"] = parts.closing_answer(str(record.get("reply")), state or None)
+    record.pop("reply", None)
+    return pairs.observed(record)
 
 
 def _executor_group_of(steps: Mapping[str, StepResult], launched: bool) -> ExecutorGroup:
@@ -967,6 +1014,23 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "standard_output_kept": _from_step(steps.get("kept_files"), "standard_output_kept"),
         "standard_error_kept": _from_step(steps.get("kept_files"), "standard_error_kept"),
         "final_message_kept": _from_step(steps.get("kept_files"), "final_message_kept"),
+        "instruction_sent_kept": _from_step(steps.get("kept_files"), "instruction_sent_kept"),
+        "instruction_statement_file_kept": _from_step(
+            steps.get("kept_files"), "instruction_statement_file_kept"
+        ),
+        "closing_sent_kept": _from_step(steps.get("kept_files"), "closing_sent_kept"),
+        "closing_standard_output_kept": _from_step(
+            steps.get("kept_files"), "closing_standard_output_kept"
+        ),
+        "closing_standard_error_kept": _from_step(
+            steps.get("kept_files"), "closing_standard_error_kept"
+        ),
+        "closing_final_message_kept": _from_step(
+            steps.get("kept_files"), "closing_final_message_kept"
+        ),
+        "statement_asked_by": _from_step(steps.get("closing_call"), "asked_by"),
+        "instruction_part": _from_step(steps.get("closing_call"), "instruction_part"),
+        "closing_part": _closing_part(steps),
         "teardown_failure": _from_step(steps.get("teardown"), "failure"),
         "stop_reason": _from_step(steps.get("stop_confirmation"), "stop_reason"),
         "stop_asker": _from_step(steps.get("stop_confirmation"), "stop_asker"),

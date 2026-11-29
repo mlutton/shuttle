@@ -1,4 +1,4 @@
-"""The Codex driver: the executor driver for the Codex command-line tool, run once and exiting.
+"""The Codex driver: the executor driver for the Codex command-line tool, run in its exit-when-done mode: once, or at most twice in one session when the statement is asked for by a closing call (the second call resumes the first call's session).
 
 It offers the functions of `shuttle.core.drivers.interface`. Everything here is a decision over
 plain data: nothing starts the tool, opens its login or reads a file. The facts it was shaped
@@ -47,6 +47,9 @@ NAME = "codex"
 VERSION = "1"
 STATEMENT: StatementArrival = "reply"
 READS: tuple[str, ...] = ("CODEX_HOME", "HOME")
+# The tool's `exec resume <id>` asks the session again (read from the tool's documentation for
+# codex-cli 0.172.0; no test of this repository starts the real tool).
+RESUMES = True
 
 PROGRAM = "codex"
 _SETTINGS = ("model", "effort")
@@ -186,6 +189,24 @@ def session_record_path() -> tuple[str, ...]:
     return (*home, "sessions", "[0-9]{4}", "[0-9]{2}", "[0-9]{2}", r"rollout-[^/]+\.jsonl")
 
 
+def _exec_argv(settings: Settings, context: LaunchContext, last_message: str | None) -> list[str]:
+    """The command up to its output options, shared by the first call and the resumed one: `exec`
+    mode, the sandbox, the event stream on standard output and, for the first call, the final
+    message in a file. The resumed call is given no such file: its reply is read from its own
+    event stream."""
+    argv = [PROGRAM, "exec", "-C", context["place"], "-m", settings["model"]]
+    if "effort" in settings:
+        argv += ["-c", f'model_reasoning_effort="{settings["effort"]}"']
+    argv += ["-s", "workspace-write" if context["changes_allowed"] else "read-only"]
+    argv += ["-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
+    network = "true" if context["network"] else "false"
+    argv += ["-c", f"sandbox_workspace_write.network_access={network}"]
+    argv += ["--json"]
+    if last_message is not None:
+        argv += ["-o", last_message]
+    return argv
+
+
 def launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
     """`exec` mode with the event stream on standard output and the final message in a file.
 
@@ -196,15 +217,98 @@ def launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
     sandbox has no network setting is not yet confirmed by a real run.
     """
     files = output_files(context["run_area"])
-    argv = [PROGRAM, "exec", "-C", context["place"], "-m", settings["model"]]
-    if "effort" in settings:
-        argv += ["-c", f'model_reasoning_effort="{settings["effort"]}"']
-    argv += ["-s", "workspace-write" if context["changes_allowed"] else "read-only"]
-    argv += ["-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
-    network = "true" if context["network"] else "false"
-    argv += ["-c", f"sandbox_workspace_write.network_access={network}"]
-    argv += ["--json", "-o", files["last_message"], "-"]
-    return {"argv": argv}
+    return {"argv": [*_exec_argv(settings, context, files["last_message"]), "-"]}
+
+
+# The shape of the tool's session ids: a UUID, lower or upper case. Nothing else is resumed by.
+_SESSION_ID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+
+
+def is_session_id(text: str) -> bool:
+    return _SESSION_ID.fullmatch(text) is not None
+
+
+def resume_launch(settings: Settings, context: LaunchContext, session_id: str) -> LaunchSpec:
+    """The same command asking the session `session_id` again: every option before `resume` and
+    the id (the place and the sandbox are options of `exec`, so they are given again, and the
+    sandbox is the one `context` says), the prompt read from standard input, and no file to leave
+    the reply in: the reply is read from the call's event stream (`closing_reply`). The id is the
+    one the first call's output gave; no other way of naming a session is offered."""
+    argv = _exec_argv(settings, context, None)
+    return {"argv": [*argv, "resume", session_id, "-"]}
+
+
+def closing_output_files(folder: str) -> OutputFiles:
+    """Where the closing call's standard output (its event stream) and standard error go: files
+    in `folder`, which is Shuttle's own and is never in any box."""
+    events = f"{folder}/events.jsonl"
+    return {
+        "events": events,
+        "standard_output": events,
+        "standard_error": f"{folder}/standard-error.txt",
+    }
+
+
+# The reply of the resumed call is its last agent message, when its turn completed.
+_AGENT_MESSAGE = "agent_message"
+
+
+class _Reply:
+    """The closing call's event stream, folded a line at a time for its reply."""
+
+    def __init__(self) -> None:
+        self.message: str | None = None  # the last agent message so far
+        self.completed: str | None = None  # the last agent message when the turn completed
+        self.done = False  # a turn completed
+        self.failed = False  # the stream says the turn failed
+        self.unreadable = False  # something that could not be read, or was not understood
+
+    def add(self, line: bytes, cut: bool) -> None:
+        event = None if cut else _object(line)
+        if event is None:
+            self.unreadable = self.unreadable or cut or bool(line.strip())
+            return
+        kind = event.get("type")
+        if kind == "item.completed":
+            self._item(event.get("item"))
+        elif kind == "turn.completed":
+            self.done, self.completed = True, self.message
+        elif kind in ("turn.failed", "error"):
+            self.failed = True
+
+    def _item(self, item: object) -> None:
+        if not isinstance(item, dict) or item.get("type") != _AGENT_MESSAGE:
+            return
+        if self.done:
+            self.unreadable = True  # a message after the turn ended: not understood
+        text = item.get("text")
+        self.message = text if isinstance(text, str) else None
+
+    def result(self) -> tuple[str, str | None]:
+        if self.unreadable:
+            return "unreadable", None
+        if self.failed or not self.done or self.completed is None or not self.completed.strip():
+            return "none", None
+        return "replied", self.completed
+
+
+def closing_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
+    """(what was found, the reply) in the closing call's own event stream, read a line at a time:
+
+    "replied" with the text of the last agent message of the call's turn, when a turn completed
+    after it and the stream held nothing it could not read; "none" when the stream is whole and
+    holds no reply (no turn completed, or the turn failed, or no agent message, or an empty one);
+    "unreadable" when a line was cut for its length or was not a JSON object, or a message came
+    after the turn completed: the reply may have been in what could not be read, so none is taken
+    (a partial or a guessed reply is never given). The longest reply this can carry is one whose
+    JSON line (the text with its quotes and escapes, and the event around it) is within the line
+    limit (`LINE_LIMIT` in `shuttle/shell/the_driver.py`)."""
+    if lines is None:
+        return "unreadable", None
+    folded = _Reply()
+    for line, cut in lines:
+        folded.add(line, cut)
+    return folded.result()
 
 
 # ---------------------------------------------------------------------------- observing
@@ -248,6 +352,7 @@ class _Events:
         self.counts: dict[str, int | None] = {name: 0 for name in _COUNTS}
         self.started = False
         self.thread_id: str | None = None
+        self.conflict = False  # the stream named more than one session
         self.lost = False  # a line not whole that may have held something the driver reads
         self.count_lost = False  # a line not whole that may have been an item, uncounted
 
@@ -272,9 +377,7 @@ class _Events:
         if event is None:
             return
         if kind == "thread.started":
-            self.started = True
-            held = event.get("thread_id")
-            self.thread_id = held if isinstance(held, str) and held else None
+            self._session_named(event.get("thread_id"))
         elif kind == "turn.completed":
             self.turns += 1
             held_usage = event.get("usage")
@@ -282,6 +385,13 @@ class _Events:
             for name, key in _COUNTS.items():
                 added, had = _count(usage.get(key)), self.counts[name]
                 self.counts[name] = None if added is None or had is None else had + added
+
+    def _session_named(self, held: object) -> None:
+        named = held if isinstance(held, str) and held else None
+        if self.started and named != self.thread_id:
+            self.conflict = True  # a second, different session id: none is to be resumed by
+        self.started = True
+        self.thread_id = named
 
     def tokens(self) -> dict[str, Pair]:
         """A count is a value only when every finished turn gave it; it is never made up as zero."""
@@ -295,7 +405,8 @@ class _Events:
         }
 
     def session(self) -> Pair:
-        if self.lost:
+        """The session id the stream names; several different ones cannot be told."""
+        if self.lost or self.conflict:
             return pairs.cannot_tell()
         if not self.started:
             return pairs.none()

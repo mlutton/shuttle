@@ -14,6 +14,13 @@ from typing import Final, Literal
 # The three kept files, by what each is. A kind names the receipt field (`<kind>_kept`) and, with
 # its underscores made dashes, the kept file (`<request id>.<kind>.kept`).
 KINDS: Final = ("standard_output", "standard_error", "final_message")
+# What a run that asks the session a second time (shuttle.core.parts) keeps besides, named for its
+# part as the receipt's field and the kept file are (`closing_final_message_kept`,
+# `<id>.closing-final-message.kept`): the text each call was sent (`instruction_sent`,
+# `closing_sent`) and the closing call's own output, from the private folder it was made in.
+# What the instruction call left at the path a statement is written at, in a run that asks twice:
+# it is not the statement (the closing call's reply is), and it is kept so it is not lost.
+LEFT_STATEMENT: Final = "instruction_statement_file"
 
 # The key of a driver's `output_files` that says where the tool leaves each kind.
 SOURCE_KEYS: Final = {
@@ -52,7 +59,7 @@ def what_to_do(kind: str, named: bool, look: str) -> Step:
         return "none"
     if look == "file":
         return "copy"
-    if look == "missing" and kind == "final_message":
+    if look == "missing" and (kind.endswith("final_message") or kind == LEFT_STATEMENT):
         return "none"
     return "cannot_tell"
 

@@ -1,4 +1,4 @@
-"""Step 13, move kept files: the statement the executor left, and the executor's own output, each
+"""Step 14, move kept files: the statement the executor left, and the executor's own output, each
 kept exactly as written.
 
 The executor writes its statement at one fixed path inside the run area (never at the document's
@@ -37,7 +37,7 @@ import contextlib
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
-from shuttle.core import decisions, evidence, run_area, statement
+from shuttle.core import decisions, evidence, parts, run_area, statement
 from shuttle.core.shapes import (
     HeaderSource,
     NotARegularFile,
@@ -46,7 +46,7 @@ from shuttle.core.shapes import (
     RunState,
     StepResult,
 )
-from shuttle.shell import session_record, statement_schema, the_driver
+from shuttle.shell import inside_area, session_record, statement_schema, the_driver
 
 # Looked, and there is nothing.
 NOTHING: StepResult = {
@@ -78,11 +78,21 @@ def keep_statement(
     inner: str,
     location: str | None,
     copy_to: Callable[[str], str | None],
+    area: str | None = None,
 ) -> StepResult:
-    """The step's result for the statement at `inner`, in the run area (`location` None: this run
-    has none, and nothing is looked at). `copy_to` gives where the document's location may be
-    written, or None."""
-    if location is None or not world.files.exists(inner):
+    """The step's result for the statement at `inner` (`location` None: this run has none, and
+    nothing is looked at). `area` is the run area when `inner` is in it, and then a name reached
+    through a link, or that is one, is never followed: it is not a statement. `copy_to` gives where
+    the document's location may be written, or None."""
+    if location is None:
+        return {**NOTHING}
+    if area:
+        look = inside_area.look(world, area, inner)
+        if look == "missing":
+            return {**NOTHING}
+        if look != "file":
+            return {**NOTHING, "statement_state": statement.WRONG_SHAPE}
+    elif not world.files.exists(inner):
         return {**NOTHING}
     kept = decisions.join_path(
         source["records_location"], statement.kept_name(source["request_id"])
@@ -105,14 +115,25 @@ def keep_statement(
 
 
 def keep_output_file(
-    world: Operations, source: HeaderSource, kind: str, name: str | None
+    world: Operations,
+    source: HeaderSource,
+    kind: str,
+    name: str | None,
+    area: str | None = None,
 ) -> dict[str, dict[str, str] | str]:
     """The result for one kept file of the executor's output, as its field's key alone. `name` is
     where the tool left it, None when the driver has no such file. What the look at the name
-    means is `evidence.what_to_do`'s. A key left out reads "cannot tell", an empty text "none"."""
+    means is `evidence.what_to_do`'s; when `area` is given the name is in the run area and is looked
+    at through `inside_area.look`, so a link on the way is an odd thing, never followed. A key left
+    out reads "cannot tell", an empty text "none"."""
     field = evidence.field_name(kind)
     try:
-        look = world.files.look_at(name)[0] if name is not None else "missing"
+        if name is None:
+            look = "missing"
+        elif area:
+            look = inside_area.look(world, area, name)
+        else:
+            look = world.files.look_at(name)[0]
         todo = evidence.what_to_do(kind, name is not None, look)
         if todo != "copy" or name is None:
             return {field: ""} if todo == "none" else {}
@@ -125,17 +146,87 @@ def keep_output_file(
         return {}
 
 
-def keep_output(world: Operations, source: HeaderSource, files: OutputFiles) -> StepResult:
+def keep_output(
+    world: Operations, source: HeaderSource, files: OutputFiles, area: str | None = None
+) -> StepResult:
     """The results of keeping the standard output, the standard error and the final message."""
     named = cast("Mapping[str, str]", files)
     kept: dict[str, dict[str, str] | str] = {}
     for kind in evidence.KINDS:
-        kept.update(keep_output_file(world, source, kind, named.get(evidence.SOURCE_KEYS[kind])))
+        name = named.get(evidence.SOURCE_KEYS[kind])
+        kept.update(keep_output_file(world, source, kind, name, area))
+    return cast(StepResult, kept)
+
+
+def keep_instruction_files(
+    world: Operations,
+    source: HeaderSource,
+    files: OutputFiles,
+    sent: str | None,
+    left: str | None = None,
+    area: str | None = None,
+) -> StepResult:
+    """The instruction call's three output files, and the text it was sent when `sent` names it
+    (None: the run asked once and has no such file, so the field reads "none"), and what it left
+    at the statement's path when `left` names it (a run that asks twice: not the statement, and
+    kept so it is not lost)."""
+    kept: dict[str, dict[str, str] | str] = {}
+    kept.update(cast("Mapping[str, dict[str, str] | str]", keep_output(world, source, files, area)))
+    kept.update(keep_output_file(world, source, "instruction_sent", sent, area))
+    kept.update(keep_output_file(world, source, evidence.LEFT_STATEMENT, left, area))
+    return cast(StepResult, kept)
+
+
+def keep_instruction_call(state: RunState) -> StepResult:
+    """What the instruction call left, kept now. The closing call has the run area writable, so a
+    run that asks twice keeps these before it starts that call, and nothing the call does can
+    change what is kept: the step that moves the kept files uses this result and does not copy
+    them again. The session record is not here: the closing call appends to it by design."""
+    area = state.get("run_area")
+    source = state["facts"].get("header_source")
+    if source is None or not area:
+        raise RuntimeError("no header source or run area")
+    files = the_driver.of(state["raw"]).output_files(area)
+    kept = keep_instruction_files(
+        state["world"], source, files, None, run_area.statement_path(area), area
+    )
+    kept.update(cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""})))
+    return kept
+
+
+def keep_parts(world: Operations, source: HeaderSource, state: RunState) -> StepResult:
+    """The results for the closing call's own files: the text it was sent, its event stream, its
+    error output and its reply. They are in the private folder the closing step made in the
+    records folder (`state["closing_work"]`), which no executor could ever write, so they are
+    copied as they stand. A run that did not make the call has none and reads "none"; a call that
+    was made keeps its files whatever became of it, a failed one included, since its error output
+    is the account of why it failed."""
+    work = state.get("closing_work")
+    named: dict[str, str | None] = dict.fromkeys(
+        (
+            "closing_standard_output",
+            "closing_standard_error",
+            "closing_final_message",
+        )
+    )
+    if work is not None:
+        driver = the_driver.of(state["raw"])
+        files = cast("Mapping[str, str]", driver.closing_output_files(work))
+        named = {
+            "closing_standard_output": files.get("standard_output"),
+            "closing_standard_error": files.get("standard_error"),
+            "closing_final_message": parts.reply_path(work),
+        }
+    kept: dict[str, dict[str, str] | str] = {}
+    # the text sent was kept before the call started, from the run's own bytes
+    kept.update(state.get("closing_sent_kept", {"closing_sent_kept": ""}))
+    for kind, name in named.items():
+        kept.update(keep_output_file(world, source, kind, name))
     return cast(StepResult, kept)
 
 
 def keep_session_record(
-    world: Operations, source: HeaderSource, found: tuple[str, str]
+    world: Operations, source: HeaderSource, found: tuple[str, str], area: str | None = None
 ) -> StepResult:
     """The result for the session record, as its field's key alone: "none" for nothing looked for
     or found there, where it was kept and its hash for the one file, and no key (cannot tell) for
@@ -145,6 +236,8 @@ def keep_session_record(
     if todo != "copy":
         return {"session_file": ""} if todo == "none" else {}
     try:
+        if area and inside_area.look(world, area, name) != "file":
+            return {}  # something on the way is not a real folder now: cannot tell
         kept = decisions.join_path(
             source["records_location"],
             evidence.kept_name(source["request_id"], evidence.SESSION_FILE),
@@ -162,6 +255,10 @@ def step(state: RunState) -> None:
     area = state.get("run_area")
     location = state["raw"].get("statement_location")
     inner = run_area.statement_path(area) if area else ""
+    if area and state["stand_ins"].get("closing_call", {}).get("asked_by") == parts.CLOSING_CALL:
+        # only what the closing step observed is a statement, never whatever is at a path in the
+        # run area: its reply, read from the call's own event stream, in a private folder
+        inner = state.get("closing_reply", "")
     world, facts = state["world"], state["facts"]
 
     def copy_to(wanted: str) -> str | None:
@@ -170,11 +267,22 @@ def step(state: RunState) -> None:
         now = world.boundary.resolve(statement.location_parent(wanted)) if start else None
         return statement.location_copy_target(wanted, start, now, facts.get("stop") == "confirmed")
 
-    statement_result = keep_statement(world, source, inner, location if area else None, copy_to)
+    twice = state["stand_ins"].get("closing_call", {}).get("asked_by") == parts.CLOSING_CALL
+    statement_result = keep_statement(
+        world, source, inner, location if area else None, copy_to, None if twice else area
+    )
     files = the_driver.of(state["raw"]).output_files(area) if area else {}
-    session = keep_session_record(world, source, session_record.of(state))
+    session = keep_session_record(world, source, session_record.of(state), area)
+    early = state.get("instruction_call_kept")
+    if early is None:  # not kept before a closing call: keep it now
+        left = run_area.statement_path(area) if twice and area else None
+        early = keep_instruction_files(world, source, files, None, left, area)
+        early.update(
+            cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""}))
+        )
     state["stand_ins"]["kept_files"] = {
         **statement_result,
-        **keep_output(world, source, files),
+        **early,
+        **keep_parts(world, source, state),
         **session,
     }

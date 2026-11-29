@@ -12,7 +12,7 @@ from shuttle.core import boundary, decisions, run_area
 from shuttle.core.drivers import table
 from shuttle.core.drivers.interface import Driver
 from shuttle.core.shapes import DriverFacts, LaunchContext, Line, Operations, SavedOutput
-from shuttle.shell import the_reach
+from shuttle.shell import inside_area, the_reach
 
 
 def of(raw: Mapping[str, Any]) -> Driver:
@@ -92,8 +92,8 @@ def saved_output(
     files = driver.output_files(run_area)
 
     def lines(name: str | None) -> Iterator[Line] | None:
-        if name is None:
-            return None
+        if name is None or inside_area.look(world, run_area, name) != "file":
+            return None  # a name reached through a link, or that is one, is not read
         try:
             return world.files.read_lines(name, LINE_LIMIT)
         except OSError:

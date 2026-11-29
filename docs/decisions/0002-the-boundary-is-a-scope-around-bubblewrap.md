@@ -4,7 +4,7 @@ Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 tha
 
 ## Context
 
-A caller needs a run to start one executor and to know, from the run itself, that everything the executor started has ended. A stop by process group misses what is started detached (a new session, a user service, a timer) or through a daemon such as a terminal-multiplexer server, so the design relied on a control group, or something like it, that is stopped and then seen empty, to confirm that a run "stops everything it started". That reliance was not tested for mechanisms beyond those in the trial below. What the box lets the executor see and write is a separate decision: [0001](0001-the-reach-is-hidden-unless-declared.md).
+A caller needs a run to start one executor (once per call; a run takes one call, or two when its closing call is made) and to know, from the run itself, that everything the executor started has ended. A stop by process group misses what is started detached (a new session, a user service, a timer) or through a daemon such as a terminal-multiplexer server, so the design relied on a control group, or something like it, that is stopped and then seen empty, to confirm that a run "stops everything it started". That reliance was not tested for mechanisms beyond those in the trial below. What the box lets the executor see and write is a separate decision: [0001](0001-the-reach-is-hidden-unless-declared.md).
 
 ## Decision
 

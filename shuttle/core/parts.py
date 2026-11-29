@@ -1,0 +1,119 @@
+"""The parts of a run: how the statement is asked for, whether a closing call is made, and what
+each part's record says. Pure tables over plain facts; the shell gathers the facts.
+
+A run of a kind that takes a closing call, on a driver that can resume a session, makes two calls
+in one session: the instruction, then (after the place is frozen) a closing call whose reply is
+the statement. Any other run makes one call, as before. The closing call is skipped only when the
+session cannot be asked; an instruction that failed by itself does not skip it.
+"""
+
+from collections.abc import Mapping
+
+from shuttle.core import fixed
+
+CLOSING_CALL = "closing_call"
+SINGLE_CALL = "single_call"
+
+
+def how_the_statement_is_asked(
+    expects_statement: bool, takes_closing_call: bool, driver_resumes: bool
+) -> str:
+    """ "closing_call", "single_call", or "" (none) for a kind that expects no statement."""
+    if not expects_statement:
+        return ""
+    return CLOSING_CALL if takes_closing_call and driver_resumes else SINGLE_CALL
+
+
+# What the instruction's wait ended on, to why the closing call is not made.
+_NOT_ASKED_AFTER_WAIT = {
+    "stop_record": "stopped",
+    "signal": "stopped",
+    "time_limit": "limit_passed",
+    "memory_limit": "limit_passed",
+}
+
+
+def closing_decision(facts: Mapping[str, object]) -> tuple[bool, str | None]:
+    """(whether the closing call is made, why not). The first row that applies wins.
+
+    Facts: takes_closing_call and driver_resumes (booleans); wait, the instruction's wait
+    ("exited", "time_limit", "memory_limit", "stop_record", "signal", "error"); stop and
+    closing_freeze ("confirmed"/"ok" when seen so); stop_signal_seen; vendor_limit_reached (True,
+    False or None when the tool did not say); session_id (text or None, from the instruction
+    call's own output). A fact that is missing does not hold.
+    """
+    if not facts.get("takes_closing_call"):
+        return False, "kind_without_closing_call"
+    if not facts.get("driver_resumes"):
+        return False, "driver_cannot_resume"
+    wait = facts.get("wait")
+    if facts.get("stop_signal_seen") or wait in ("stop_record", "signal"):
+        return False, "stopped"
+    if isinstance(wait, str) and wait in _NOT_ASKED_AFTER_WAIT:
+        return False, _NOT_ASKED_AFTER_WAIT[wait]
+    if wait != "exited" or facts.get("stop") != "confirmed" or facts.get("closing_freeze") != "ok":
+        return False, "place_not_frozen"
+    if facts.get("vendor_limit_reached") is True:
+        return False, "vendor_limit_reached"
+    session = facts.get("session_id")
+    if not isinstance(session, str) or not session:
+        return False, "no_session_id"
+    return True, None
+
+
+def how_a_call_ended(cause: str | None, exit_code: int | None) -> str:
+    """How one call ended, from what the wait and the scope said and the tool's exit code. An exit
+    that is not 0 is a failure of the call, never of the run's ending."""
+    if cause in ("time_limit", "memory_limit"):
+        return "limit_passed"
+    if cause in ("stop_record", "signal"):
+        return "stopped"
+    if cause == "exited" and exit_code == 0:
+        return "by_itself"
+    return "failed"
+
+
+# What the closing call's own folder holds besides what the driver names (shuttle.shell.closing_call
+# makes it, in the records folder, and nothing else ever writes there): the text it is sent, and the
+# reply read from its event stream, kept as the bytes the statement is judged from.
+SENT_NAME = "sent.txt"
+# A second copy of that text, made from the run's own bytes and never handed to the call (it holds
+# the other file open as its standard input, and a process can reopen what it holds): it is the one
+# kept as the record of what was sent.
+SENT_RECORD_NAME = "sent-record.txt"
+REPLY_NAME = "reply.json"
+
+
+def sent_path(folder: str) -> str:
+    return f"{folder}/{SENT_NAME}"
+
+
+def reply_path(folder: str) -> str:
+    return f"{folder}/{REPLY_NAME}"
+
+
+def closing_answer(reply: str | None, statement_state: str | None) -> str:
+    """The closing part's answer state. `reply` is what the driver found in the call's event
+    stream: "replied", "none" or "unreadable" (a line cut for its length or not whole where the
+    reply would be, so nothing is guessed). A reply is judged by the statement's shape; one whose
+    shape could not be judged is "cannot tell"."""
+    if reply == "unreadable":
+        return "unreadable"
+    if reply != "replied":
+        return "no_answer"
+    if statement_state in ("right_shape", "wrong_shape"):
+        return statement_state
+    return fixed.CANNOT_TELL
+
+
+def part_record(
+    asked: bool, reason: str | None, ended: str | None, answer: str, seconds: float | None
+) -> dict[str, object]:
+    """One part's record on the receipt. `reason` is why it was not asked, null when it was."""
+    return {
+        "asked": asked,
+        "reason": reason,
+        "ended": ended,
+        "answer": answer,
+        "seconds": seconds,
+    }

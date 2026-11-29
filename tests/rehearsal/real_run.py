@@ -174,6 +174,14 @@ class RealRun(unittest.TestCase):
         inside this test's folder: anywhere else, or nowhere, fails the test and starts nothing.
         `path_first` puts a folder of the test's own ahead of the stand-in's, which only a test
         of the guard has use for. Returns what `run_to_the_end` does."""
+        proc = self.start_a_stand_in_tool(doc, script, variables, path_first)
+        stdout, stderr = proc.communicate(timeout=120)
+        return proc.returncode, stdout.splitlines(), stderr
+
+    def start_a_stand_in_tool(self, doc, script, variables=None, path_first=None):
+        """What `run_a_stand_in_tool` does up to starting the command: the same guard, then the
+        command started and not waited for (a test that must act while it runs waits for it with
+        `communicate`)."""
         executor = doc["executor"]
         program = table.DRIVERS[executor["name"]].program(executor["settings"])
         folder = os.path.join(self.support, "stand-in")
@@ -191,7 +199,33 @@ class RealRun(unittest.TestCase):
         # as visible; a document of the test's own is given the same reach.
         reach = doc.setdefault("reach", {})
         reach["visible"] = [*reach.get("visible", []), self.support, *INTERPRETER_FOLDERS]
-        return self.run_to_the_end(doc, variables={**(variables or {}), "PATH": path})
+        return self.start(doc, None, {**(variables or {}), "PATH": path})
+
+    def make_the_callers_tool_home(self, driver, home):
+        """A made-up login and settings file where `driver` says the caller's own are."""
+        login = table.DRIVERS[driver].login_path({"HOME": home})
+        folder = os.path.dirname(login)
+        os.makedirs(folder, exist_ok=True)
+        for name, text in ((login, "a made-up stand-in, not a login\n"), ("config.toml", "\n")):
+            with open(os.path.join(folder, os.path.basename(name)), "w") as f:
+                f.write(text)
+
+    def document_for_a_tool(self, kind="build", instruction="Do the task.", **extra):
+        """A document for the first driver whose tool is a program of its own, of a kind that
+        expects a statement (its location is in this test's own folder) unless `kind` is plain.
+        `extra` is added to the document."""
+        driver = tool_driver_names()[0]
+        doc = self.document(self.script("unused.py", ""))
+        doc["executor"] = {"name": driver, "settings": {"model": "example-model"}}
+        doc["network"], doc["changes_to_place"] = "off", "allowed"
+        if kind != "plain":
+            self.expecting_a_statement(doc, os.path.join(self.root, "statement.json"), instruction)
+            doc["kind"] = kind
+        else:
+            doc["instruction"] = instruction
+            doc["instruction_hash"] = hashlib.sha256(instruction.encode("utf-8")).hexdigest()
+        doc.update(extra)
+        return doc
 
     def run_to_the_end(self, doc, path_first=None, variables=None):
         """Run the command to its end: (exit code, standard output lines, standard error)."""

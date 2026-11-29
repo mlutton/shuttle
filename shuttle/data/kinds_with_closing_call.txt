@@ -1,0 +1,3 @@
+# Kinds whose statement is asked for by a closing call, in the session the instruction ran in,
+# when the driver can resume a session. Each is also on the list of kinds that expect a statement.
+build
