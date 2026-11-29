@@ -377,6 +377,8 @@ class RunState(TypedDict, total=False):
     statement_parent: str  # what the statement location's parent folder resolved to at the start
     setup_variables: dict[str, str]  # what the driver's setup passes to the executor
     executor_duration: float
+    # where the place's references led before the executor started; None when git could not say
+    tips_before: list[str] | None
     executor_driver_observations: ExecutorDriverGroup
     # what to do for the tool's session record and where it is (shuttle.shell.session_record)
     session_record: tuple[Literal["copy", "none", "cannot_tell"], str]

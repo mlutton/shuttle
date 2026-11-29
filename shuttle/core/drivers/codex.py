@@ -426,6 +426,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "quota_level": quota,
         "vendor_limit_reached": reached,
         "vendor_limit_reset": reset,
+        # No tool says this: the run looks at the place itself and fills it (shuttle.shell.own_commits).
         "tool_made_own_commits": unknown,
         "load_lists_differ": unknown,
         "load_lists_kept_file": unknown,

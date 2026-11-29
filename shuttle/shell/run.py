@@ -39,6 +39,7 @@ from shuttle.shell import (
     launch_executor,
     move_kept_files,
     opening_fingerprint,
+    own_commits,
     records,
     session_record,
     set_up_run_area,
@@ -208,6 +209,8 @@ def step_observe(state: RunState) -> None:
     if saved is None:
         saved = {"events": None, "last_message": None, "session_record": None}
     observed = driver.observe(raw["executor"]["settings"], saved)
+    # The driver reads what the tool left; whether it made commits is Shuttle's to see in the place.
+    observed["group"]["tool_made_own_commits"] = own_commits.after(state)
     state["executor_driver_observations"] = observed["group"]
     reply = driver.output_files(area or "").get("last_message")
     if reply and area:

@@ -8,7 +8,7 @@ start.
 
 from shuttle.core import place
 from shuttle.core.shapes import RunState
-from shuttle.shell import the_place
+from shuttle.shell import own_commits, the_place
 
 
 def step(state: RunState) -> None:
@@ -21,3 +21,5 @@ def step(state: RunState) -> None:
     state["facts"]["opening_freeze"] = "ok" if result["ok"] else "failed"
     if refusal:
         state["problems"]["opening_freeze"] = refusal["problem"]
+    else:
+        own_commits.before(state)

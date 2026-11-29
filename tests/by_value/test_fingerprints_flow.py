@@ -345,3 +345,103 @@ class TheClosingFreeze(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheToolsOwnCommits(unittest.TestCase):
+    """`tool_made_own_commits` is what Shuttle saw in the place: the commits it reached after the
+    executor's boundary was seen empty that it did not reach before."""
+
+    def answer(self, world):
+        return flat(scenes.outcome(world)["receipt"])["executor_driver"]["tool_made_own_commits"]
+
+    def during_the_run(self, world, do):
+        world.on_call("processes.wait", do, nth=1)
+
+    def test_a_run_that_makes_no_commit_says_false(self):
+        world = a_world()
+        scenes.run_in(world)
+        self.assertIs(self.answer(world), False)
+
+    def test_a_commit_on_the_checked_out_branch_says_true(self):
+        world = a_world()
+        self.during_the_run(world, lambda: world.commit_everything(PLACE))
+        scenes.run_in(world)
+        self.assertIs(self.answer(world), True)
+
+    def test_a_commit_on_a_branch_that_is_not_checked_out_says_true(self):
+        world = a_world()
+        self.during_the_run(world, lambda: world.commit_on_branch(PLACE, "side"))
+        scenes.run_in(world)
+        self.assertIs(self.answer(world), True)
+
+    def test_a_commit_on_a_branch_that_was_already_there_says_true(self):
+        world = a_world()
+        world.commit_on_branch(PLACE, "side")
+        self.during_the_run(world, lambda: world.commit_on_branch(PLACE, "side"))
+        scenes.run_in(world)
+        self.assertIs(self.answer(world), True)
+
+    def test_a_branch_deleted_or_moved_without_a_new_commit_says_false(self):
+        for label, change in (
+            ("deleted", lambda world: world.delete_branch(PLACE, "side")),
+            (
+                "moved onto the commit already there",
+                lambda world: world.point_branch_at(PLACE, "side", world.places[PLACE]["head"]),
+            ),
+        ):
+            with self.subTest(label):
+                world = a_world()
+                world.commit_on_branch(PLACE, "side")
+                self.during_the_run(world, lambda world=world, change=change: change(world))
+                scenes.run_in(world)
+                self.assertIs(self.answer(world), False)
+
+    def test_shuttles_own_closing_freeze_does_not_count(self):
+        world = a_world()
+        world.on_call("processes.wait", lambda: world.put_file(f"{PLACE}/new.txt", "new"), nth=1)
+        scenes.run_in(world)
+        self.assertEqual(list(world.refs), ["refs/shuttle/freeze/inj-1"])
+        self.assertIs(self.answer(world), False)
+
+    def test_references_that_cannot_be_read_before_say_cannot_tell(self):
+        world = a_world()
+        world.places[PLACE]["refs_unreadable"] = True
+        scenes.run_in(world)
+        self.assertEqual(self.answer(world), "cannot tell")
+
+    def test_a_count_that_cannot_be_read_after_says_cannot_tell(self):
+        world = a_world()
+        world.will_raise("git.commits_beyond", OSError("injected"))
+        scenes.run_in(world)
+        self.assertEqual(self.answer(world), "cannot tell")
+        self.assertEqual(ending_of(world)[0], "ended_by_itself")  # the run is as it was
+
+    def test_a_boundary_not_seen_empty_says_cannot_tell_and_nothing_is_counted(self):
+        world = scenes.scene(hangs=True, survives_stop=True)
+        world.make_place(PLACE, CAUGHT)
+        world.on_call("processes.poll", lambda: world.deliver("SIGINT"), nth=2)
+        scenes.run_in(world)
+        self.assertEqual(self.answer(world), "cannot tell")
+        self.assertEqual(world.counts.get("git.commits_beyond", 0), 0)
+
+    def test_the_references_are_read_before_the_executor_starts_and_the_count_after_it_ended(self):
+        world = a_world()
+        order = []
+        for operation in (
+            "git.ref_tips",
+            "processes.start",
+            "processes.wait",
+            "git.commits_beyond",
+        ):
+            world.on_call(operation, lambda operation=operation: order.append(operation), nth=None)
+        scenes.run_in(world)
+        self.assertEqual(
+            [name for name in order if name != "processes.wait"],
+            ["git.ref_tips", "processes.start", "git.commits_beyond"],
+        )
+
+    def test_a_run_that_never_started_the_executor_looked_at_nothing(self):
+        world = a_world()
+        world.put_file(f"{PLACE}/new.txt", "new")  # an unclean place is refused
+        scenes.run_in(world)
+        self.assertEqual(world.counts.get("git.ref_tips", 0), 0)

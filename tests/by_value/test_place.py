@@ -423,5 +423,30 @@ class WhatTheReceiptSaysOfTheTwoFingerprints(unittest.TestCase):
         self.assertEqual(saw["fingerprint_after"], {"state": "none", "value": None})
 
 
+class WhatTheToolMadeOfCommits(unittest.TestCase):
+    """The answer is a function of three facts about the place; nothing the tool printed."""
+
+    # (stop confirmed, tips before, commits beyond them now, state, value)
+    TABLE = [
+        (True, [COMMIT], 0, "value", False),
+        (True, [COMMIT], 1, "value", True),
+        (True, [COMMIT, OTHER], 3, "value", True),
+        (True, [], 0, "value", False),
+        (False, [COMMIT], 0, "cannot tell", None),
+        (False, [COMMIT], 2, "cannot tell", None),
+        (True, None, 0, "cannot tell", None),
+        (True, None, None, "cannot tell", None),
+        (True, [COMMIT], None, "cannot tell", None),
+        (False, None, None, "cannot tell", None),
+    ]
+
+    def test_each_row(self):
+        for confirmed, tips, beyond, state, value in self.TABLE:
+            with self.subTest(confirmed=confirmed, tips=tips, beyond=beyond):
+                self.assertEqual(
+                    place.own_commits(confirmed, tips, beyond), {"state": state, "value": value}
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

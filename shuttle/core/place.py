@@ -11,10 +11,11 @@ own repository configuration are overridden the same way (git reads configuratio
 """
 
 import re
+from collections.abc import Sequence
 
-from shuttle.core import boundary
+from shuttle.core import boundary, pairs
 from shuttle.core.refusals import Found
-from shuttle.core.shapes import FreezeAnswer, PlaceFacts, StepResult
+from shuttle.core.shapes import FreezeAnswer, Pair, PlaceFacts, StepResult
 
 _INPUT = "input_check"
 
@@ -142,6 +143,24 @@ def opening_result(refusal: Found | None, facts: PlaceFacts | None, seconds: flo
     if refusal or facts is None or facts["head"] is None:
         return {"ok": False, "duration_seconds": seconds}
     return {"ok": True, "fingerprint": facts["head"], "duration_seconds": seconds}
+
+
+def own_commits(
+    stop_confirmed: bool, tips_before: Sequence[str] | None, beyond: int | None
+) -> Pair:
+    """The receipt's `tool_made_own_commits`, from what Shuttle saw of the place itself and never
+    from the tool's output or the command it was given.
+
+    `tips_before` are the commits the place's references and checkout led to before the executor
+    started and `beyond` is how many commits the place reaches now that they did not, counted
+    after the executor's boundary was seen empty and before Shuttle's own closing freeze (which
+    is made to a reference of Shuttle's, left out of both). A commit made on any branch or
+    reference counts; a reference moved or deleted without a new commit does not. "Cannot tell"
+    only when any of the three is not known: the boundary was not seen empty, or git could not be
+    read at either end."""
+    if not stop_confirmed or tips_before is None or beyond is None:
+        return pairs.cannot_tell()
+    return pairs.value(beyond > 0)
 
 
 # The closing freeze. The place's files as they are, whatever the place's own history says, go

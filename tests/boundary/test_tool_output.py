@@ -20,6 +20,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
 real_run = importlib.import_module("rehearsal.real_run")
+real_place = importlib.import_module("rehearsal.real_place")
 
 SMALL_EVENTS = 120_000
 ONE_LONG_LINE = 2 << 20  # longer than the longest line the command reads
@@ -35,6 +36,28 @@ for number in range({small}):
     out.write('{{"type":"item.completed","item":{{"id":"item_%d","type":"agent_message","text":"x"}}}}\\n' % number)
 out.write('{{"type":"item.completed","item":{{"type":"command_execution","aggregated_output":"' + "y" * {long} + '"}}}}\\n')
 out.write('{{"type":"turn.completed","usage":{{"input_tokens":7,"cached_input_tokens":3,"output_tokens":2}}}}\\n')
+out.flush()
+open(arguments[arguments.index("-o") + 1], "w").write("Done.")
+"""
+
+# A tool that tries to commit in its place and is refused by the box (the git folders are
+# read-only). Its stream says what it did: an agent message, and no command at all, as in a real
+# run where the failed command left no item.
+TRIES_TO_COMMIT = """
+import os, subprocess, sys
+arguments = sys.argv[1:]
+sys.stdin.read()
+place = arguments[arguments.index("-C") + 1]
+open(os.path.join(place, "made.txt"), "w").write("made by the tool\\n")
+def git(*words):
+    return subprocess.run(["git", "-c", "user.name=tool", "-c", "user.email=tool@example.invalid",
+                           "-C", place, *words], capture_output=True).returncode
+git("add", "-A")
+git("commit", "-q", "-m", "the tool's own commit")
+out = sys.stdout
+out.write('{"type":"thread.started","thread_id":"thread-commit"}\\n')
+out.write('{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Committed."}}\\n')
+out.write('{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":0,"output_tokens":1}}\\n')
 out.flush()
 open(arguments[arguments.index("-o") + 1], "w").write("Done.")
 """
@@ -96,3 +119,21 @@ class AToolThatPrintsALargeStream(real_run.RealRun):
             self.run_a_stand_in_tool(doc, self.stand_in, {"HOME": self.home}, path_first=elsewhere)
         self.assertEqual(os.listdir(self.records), [])  # no request was claimed: nothing ran
         self.assertFalse(os.path.exists(marker))
+
+    def commits_of_the_place(self):
+        """How many commits the place's branches reach, not counting Shuttle's own reference."""
+        return real_place.git(
+            self.place, "rev-list", "--count", "--exclude=refs/shuttle/*", "--all", "HEAD"
+        )
+
+    def test_a_commit_the_box_refuses_is_not_made_own_commits_whatever_the_tool_says(self):
+        self.make_the_callers_tool_home(self.home)
+        before = self.commits_of_the_place()
+        doc = self.document_for_the_tool()
+        code, lines, err = self.run_a_stand_in_tool(doc, TRIES_TO_COMMIT, {"HOME": self.home})
+        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        group = flat(self.outcome()["receipt"])["executor_driver"]
+        self.assertEqual(self.commits_of_the_place(), before)
+        # the stream calls it committed, git said no, and the place shows nothing was made
+        self.assertEqual(group["activity"], 1)
+        self.assertIs(group["tool_made_own_commits"], False)
