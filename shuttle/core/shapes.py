@@ -637,6 +637,12 @@ class GitOperations(NamedTuple):
     freeze: Callable[
         [Sequence[str], Mapping[str, str]], FreezeAnswer
     ]  # (command, environment): run the freeze's command to its end; OSError when it cannot be started
+    ref_tips: Callable[
+        [str, Mapping[str, str]], list[str]
+    ]  # (place, environment): the commit each reference of the place leads to (a tag is followed to its commit; one that leads to no commit is left out) and the checked-out one, without duplicates; the references under `refs/shuttle/` are Shuttle's own and are left out. Looks only; OSError when git cannot answer
+    commits_beyond: Callable[
+        [str, Mapping[str, str], Sequence[str]], int
+    ]  # (place, environment, tips): how many commits are reachable from the checked-out commit or any reference of the place (not those under `refs/shuttle/`) and not from `tips`. Looks only; OSError when git cannot answer, as when a tip is no longer in the repository
 
 
 class Operations(NamedTuple):

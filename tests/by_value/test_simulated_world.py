@@ -65,6 +65,8 @@ CALLS = {
     "identity.runtime_folder": (),
     "git.look_at_place": ("/place", {}),
     "git.git_folders": ("/place", {}),
+    "git.ref_tips": ("/place", {}),
+    "git.commits_beyond": ("/place", {}, ["a" * 40]),
     "git.freeze": (
         [
             "systemd-run",
