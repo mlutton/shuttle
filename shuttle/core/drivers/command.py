@@ -149,4 +149,8 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "changed_self_loaded_file": nothing,
         "waiting_question": nothing,
     }
-    return {"group": group, "reply_given": False}
+    return {
+        "group": group,
+        "reply_given": False,
+        "session_ids": {"named": 0, "differ": False, "unshaped": False},
+    }

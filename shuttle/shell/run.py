@@ -214,6 +214,7 @@ def step_observe(state: RunState) -> None:
     # The driver reads what the tool left; whether it made commits is Shuttle's to see in the place.
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)
     state["executor_driver_observations"] = observed["group"]
+    state["session_ids"] = observed["session_ids"]
     reply = driver.output_files(area or "").get("last_message")
     if reply and area:
         inner = run_area.statement_path(area)
@@ -347,6 +348,8 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
         step(state)
     except BaseException as error:
         facts.update(decisions.facts_after_error(name))
+        if name == "stop_everything_and_confirm_empty":  # it could not see the box empty
+            state.setdefault("boxes_not_empty", []).append("instruction")
         failed = decisions.failed_step_after_error(name)
         if failed:
             state["problems"][failed] = "the step {} failed ({}); nothing more can be said".format(

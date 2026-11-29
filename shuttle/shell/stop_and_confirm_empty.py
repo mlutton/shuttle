@@ -77,6 +77,7 @@ def step(state: RunState) -> None:
     empty = boundary.scope_is_empty(properties)
     facts["stop"] = "confirmed" if empty else "not_confirmed"
     if not empty:
+        state.setdefault("boxes_not_empty", []).append("instruction")
         state["problems"]["stop_not_confirmed"] = (
             "the boundary was stopped by name but not seen empty; the place is not to be trusted"
         )

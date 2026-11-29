@@ -77,12 +77,15 @@ def _session_id(state: RunState, held: object) -> str | None:
 def _instruction_part(state: RunState) -> dict[str, object]:
     world, facts = state["world"], state["facts"]
     reply = the_driver.of(state["raw"]).output_files(state["run_area"]).get("last_message")
-    given = reply is not None and inside_area.look(world, state["run_area"], reply) == "file"
+    looked = None if reply is None else inside_area.look(world, state["run_area"], reply)
+    answer = "answered" if looked == "file" else "no_answer"
+    if looked == inside_area.UNLOOKED:
+        answer = fixed.CANNOT_TELL  # the file may be there: not "no answer"
     return parts.part_record(
         True,
         None,
         parts.how_a_call_ended(facts.get("wait"), facts.get("exit_code")),
-        "answered" if given else "no_answer",
+        answer,
         state.get("executor_duration"),
     )
 
@@ -157,6 +160,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     ended = parts.how_a_call_ended(cause, code)
     if not empty:
         ended = "failed"
+        state.setdefault("boxes_not_empty", []).append("closing")
         facts["stop"] = "not_confirmed"
         state["problems"]["stop_not_confirmed"] = (
             "the closing call's boundary was stopped by name but not seen empty; "

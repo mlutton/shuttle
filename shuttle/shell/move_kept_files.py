@@ -25,6 +25,9 @@ before the tear-down, which removes the files it copies from, and for every endi
 executor was started, and for `program_not_started`, where the box was started and could not run
 the program.
 
+The receipt's anomalies list is gathered last (`shuttle.shell.anomalies`), from the run area as it
+stands when the files are kept; whatever it finds, nothing above is changed by it.
+
 The tool's session record is kept the same way (`keep_session_record`), when the one decision of
 `shuttle.shell.session_record` names exactly one file; that decision also chose the file the driver
 read at the observing step. Several files or an odd thing on the way, or a failure to copy or hash,
@@ -46,7 +49,7 @@ from shuttle.core.shapes import (
     RunState,
     StepResult,
 )
-from shuttle.shell import inside_area, session_record, statement_schema, the_driver
+from shuttle.shell import anomalies, inside_area, session_record, statement_schema, the_driver
 
 # Looked, and there is nothing.
 NOTHING: StepResult = {
@@ -82,7 +85,8 @@ def keep_statement(
 ) -> StepResult:
     """The step's result for the statement at `inner` (`location` None: this run has none, and
     nothing is looked at). `area` is the run area when `inner` is in it, and then a name reached
-    through a link, or that is one, is never followed: it is not a statement. `copy_to` gives where
+    through a link, or that is one, is never followed: it is not a statement; a name that could not
+    be looked at leaves the four fields "cannot tell". `copy_to` gives where
     the document's location may be written, or None."""
     if location is None:
         return {**NOTHING}
@@ -90,6 +94,8 @@ def keep_statement(
         look = inside_area.look(world, area, inner)
         if look == "missing":
             return {**NOTHING}
+        if look == inside_area.UNLOOKED:
+            return {}  # could not look: the four fields cannot tell
         if look != "file":
             return {**NOTHING, "statement_state": statement.WRONG_SHAPE}
     elif not world.files.exists(inner):
@@ -286,3 +292,8 @@ def step(state: RunState) -> None:
         **keep_parts(world, source, state),
         **session,
     }
+    statement_left = twice and isinstance(early.get("instruction_statement_file_kept"), dict)
+    try:
+        state["stand_ins"]["anomalies"] = anomalies.gather(state, statement_left)
+    except Exception:  # a list that could not be made reads "cannot tell"; nothing else changes
+        state["stand_ins"]["anomalies"] = {}

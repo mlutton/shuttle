@@ -101,6 +101,29 @@ class BuildReceipt(unittest.TestCase):
                 if held["state"] != fixed.VALUE:
                     self.assertIsNone(held["value"])
 
+    def test_the_anomalies_list_is_a_value_when_it_has_entries_and_none_when_it_is_empty(self):
+        entry = {"kind": "box_not_seen_empty", "call": "instruction"}
+        for given, expected in (([entry], pair("value", [entry])), ([], pair("none"))):
+            with self.subTest(given=given):
+                steps = {**STAND_INS, "anomalies": {"anomalies": given}}
+                receipt = core.build_receipt(ENDED, ran_facts(stand_ins=steps))
+                self.assertEqual(receipt["execution"]["anomalies"], expected)
+                self.assertEqual(core.check_receipt(receipt), [])
+
+    def test_an_anomalies_step_that_could_not_look_reads_cannot_tell(self):
+        steps = {**STAND_INS, "anomalies": {}}
+        receipt = core.build_receipt(ENDED, ran_facts(stand_ins=steps))
+        self.assertEqual(receipt["execution"]["anomalies"], pair(fixed.CANNOT_TELL))
+
+    def test_anomalies_change_neither_the_ending_nor_any_other_field(self):
+        plain = core.build_receipt(ENDED, ran_facts())
+        steps = {**STAND_INS, "anomalies": {"anomalies": [{"kind": "x", "path": "p"}]}}
+        noted = core.build_receipt(ENDED, ran_facts(stand_ins=steps))
+        for group in plain:
+            for name in plain[group]:
+                if (group, name) != ("execution", "anomalies"):
+                    self.assertEqual(noted[group][name], plain[group][name], name)
+
     def test_a_value_that_is_the_word_none_is_not_mistaken_for_the_state(self):
         receipt = core.build_receipt(ENDED, ran_facts(host="none"))
         self.assertEqual(receipt["execution"]["host"], pair("value", "none"))
@@ -386,6 +409,7 @@ LAUNCHED_RUN = {
         "statement_asked_by": "none",
         "instruction_part": "none",
         "closing_part": "none",
+        "anomalies": "none",
         "teardown_failure": "not built",
         "stop_reason": "not built",
         "stop_asker": "not built",
@@ -468,6 +492,7 @@ REFUSED_RUN = {
         "statement_asked_by": "none",
         "instruction_part": "none",
         "closing_part": "none",
+        "anomalies": "none",
         "teardown_failure": "none",
         "stop_reason": "none",
         "stop_asker": "none",

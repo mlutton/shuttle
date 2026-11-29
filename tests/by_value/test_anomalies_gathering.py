@@ -1,0 +1,102 @@
+"""By value: gathering the anomalies list when a look fails, and the guard around it. A stub world
+that answers `look_at` from a table; the run on the simulated world for the guard."""
+
+import importlib
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+
+from shuttle.shell import anomalies, run
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+scenes = importlib.import_module("rehearsal.scene")
+flat = importlib.import_module("rehearsal.receipts").flat
+
+AREA = "/area"
+
+
+def world_with(looks):
+    def look_at(path):
+        found = looks[path]
+        if isinstance(found, Exception):
+            raise found
+        return (found, None)
+
+    return SimpleNamespace(files=SimpleNamespace(look_at=look_at))
+
+
+class LookingAtOnePath(unittest.TestCase):
+    def test_walking_stops_at_a_link_and_does_not_look_below_it(self):
+        world = world_with({AREA: "folder", f"{AREA}/out": "link"})  # below it would raise
+        self.assertEqual(
+            anomalies._looks(world, AREA, f"{AREA}/out/events.jsonl"),
+            (["folder", "link"], "other", False),
+        )
+
+    def test_a_look_that_fails_is_a_look_that_was_not_made_and_not_a_link(self):
+        for error in (PermissionError(), NotADirectoryError()):
+            with self.subTest(error=type(error).__name__):
+                world = world_with({AREA: "folder", f"{AREA}/out": error})
+                looks, last, failed = anomalies._looks(world, AREA, f"{AREA}/out/events.jsonl")
+                self.assertNotIn("link", [*looks, last])
+                self.assertTrue(failed)
+
+    def test_a_name_that_cannot_be_looked_at_after_real_folders_is_unlooked(self):
+        world = world_with({AREA: "folder", f"{AREA}/x": PermissionError()})
+        self.assertEqual(anomalies._looks(world, AREA, f"{AREA}/x"), (["folder"], "unlooked", True))
+
+
+class TheGuardAroundGathering(unittest.TestCase):
+    def looks_made_by_the_end_of_the_step_that_gathers(self):
+        """How many looks at a name the run has made when the step that moves the kept files
+        ends: the gathering is the last thing it does, so the last of them is the gathering's."""
+        world, made, ended = scenes.scene(), [], []
+        world.on_call("files.look_at", lambda: made.append(1), nth=None)
+
+        def counted(state):
+            run.move_kept_files.step(state)
+            ended.append(len(made))
+
+        steps = [(n, counted if n == "move_kept_files" else f) for n, f in run.STEPS]
+        scenes.run_in(world, steps)
+        return ended[0]
+
+    def test_a_gathering_that_raises_reads_cannot_tell_and_changes_nothing_else(self):
+        plain = scenes.scene()
+        scenes.run_in(plain)
+        world = scenes.scene()
+        world.will_raise(
+            "files.look_at",
+            RuntimeError("injected"),
+            nth=self.looks_made_by_the_end_of_the_step_that_gathers(),
+        )
+        code, _, err = scenes.run_in(world)
+        self.assertEqual(code, 0, err)
+        got = scenes.outcome(world)["receipt"]
+        self.assertEqual(got["execution"]["anomalies"], {"state": "cannot tell", "value": None})
+        base = scenes.outcome(plain)["receipt"]
+        self.assertEqual(flat(got)["ending"]["ending"], flat(base)["ending"]["ending"])
+        self.assertEqual(got["executor"], base["executor"])
+
+
+class AStopThatCouldNotSeeTheBoxEmpty(unittest.TestCase):
+    def test_is_listed_when_the_stop_step_itself_raised(self):
+        def boom(state):
+            raise RuntimeError("injected")
+
+        steps = [(n, boom if n == "stop_everything_and_confirm_empty" else f) for n, f in run.STEPS]
+        world = scenes.scene()
+        code, _, err = scenes.run_in(world, steps)
+        self.assertEqual(code, 0, err)
+        held = scenes.outcome(world)["receipt"]["execution"]["anomalies"]
+        self.assertEqual(held["value"], [{"kind": "box_not_seen_empty", "call": "instruction"}])
+
+
+class TheCommandDriver(unittest.TestCase):
+    def test_names_no_session(self):
+        from shuttle.core.drivers import command
+
+        saved = {"events": None, "last_message": None, "session_record": None}
+        got = command.observe({}, saved)["session_ids"]
+        self.assertEqual(got, {"named": 0, "differ": False, "unshaped": False})
