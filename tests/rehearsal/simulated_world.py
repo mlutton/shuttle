@@ -57,6 +57,8 @@ _GONE = {"LoadState": "not-found", "ActiveState": "inactive", "Result": "success
 _STILL_THERE = {"LoadState": "loaded", "ActiveState": "active", "Result": "success"}
 _TIMED_OUT = {"LoadState": "loaded", "ActiveState": "failed", "Result": "timeout"}
 _OOM_KILLED = {"LoadState": "loaded", "ActiveState": "failed", "Result": "oom-kill"}
+HELD_READ_LIMIT = 1 << 16  # the most a look at a held name reads
+HELD_OPERATIONS = ("hold_folder", "look_in_held", "remove_in_held", "release_held")
 WAITS_BEFORE_GIVING_UP = 1000  # a wait that would never end is a failure of the test
 
 
@@ -95,6 +97,7 @@ class SimulatedWorld:
         self._reports = 0
         self._handlers = []
         self._ids = 0
+        self.held = set()  # folders this process holds a handle on
         self.locks_held = set()  # lock files this process holds
         self.locked_elsewhere = set()  # lock files another process holds
         self.foreign = set()  # names another user owns
@@ -131,6 +134,13 @@ class SimulatedWorld:
                 release_lock=self._release_lock,
                 list_names=self._list_names,
                 look_at=self._look_at,
+                # held folders: wired as soon as the operations have them (the harness comes
+                # first in a change that adds them, and passes without them)
+                **{
+                    name: getattr(self, "_" + name)
+                    for name in HELD_OPERATIONS
+                    if name in FileOperations._fields
+                },
             ),
             processes=ProcessOperations(
                 find_program=self._find_program,
@@ -283,6 +293,7 @@ class SimulatedWorld:
         writes=None,
         cannot_exec=False,
         oom_kills=False,
+        responds=None,
     ):
         """Say what starting `command` in the boundary makes: a child that exits at once with
         `exit_code`; or, with `hangs`, one that runs until the boundary is stopped; or, with
@@ -303,7 +314,7 @@ class SimulatedWorld:
         a non-zero `exit_code` it saw the program killed first and ended as that number. `report` is the text a child writes
         to the report it was given.
         `output` is the text it writes to its standard output when that is a file it was given
-        (`output_to`), `error` the same for its standard error (`error_to`); `writes` maps names to the text of files it makes as it starts."""
+        (`output_to`), `error` the same for its standard error (`error_to`); `writes` maps names to the text of files it makes as it starts. `responds` is a function of what the child was given on its standard input (text) and its arguments, which answers with more of the same (`output`, `error`, `writes`), made as it starts: a tool whose answer depends on the text it was sent (a run's setup call, which names the values it will check)."""
         assert not cannot_exec or (
             exit_code == 0 and not (hangs or times_out or oom_kills or survives_stop)
         ), "cannot_exec says nothing else: the program never runs, so no exit code and no hang"
@@ -320,6 +331,7 @@ class SimulatedWorld:
             "output": output,
             "error": error,
             "writes": dict(writes or {}),
+            "responds": responds,
         }
 
     def program_next(self, command, **behaviour):
@@ -574,6 +586,52 @@ class SimulatedWorld:
             }
         )
 
+    def _hold_folder(self, path):
+        self._enter("files.hold_folder", path)
+        if path in self.held:
+            raise FileExistsError(path)
+        if path in self.links or path in self.dangling:
+            raise NotADirectoryError(path)  # a link is never followed
+        if path not in self.folders:
+            if self._taken(path):
+                raise NotADirectoryError(path)
+            raise FileNotFoundError(path)
+        self.held.add(path)
+
+    def _held_name(self, path, name):
+        if path not in self.held:
+            raise OSError(f"{path} is not held")
+        if not name or "/" in name or name in (".", "..") or "\0" in name:
+            raise ValueError("not one name in a folder")
+        return f"{path}/{name}"
+
+    def _look_in_held(self, path, name):
+        self._enter("files.look_in_held", path, name)
+        where = self._held_name(path, name)
+        try:
+            kind, _ = self._look(where, False)
+        except FileNotFoundError:
+            return "missing", None
+        if kind != "file":
+            return {"special": "other"}.get(kind, kind), None
+        return "file", bytes(self.files[where])[:HELD_READ_LIMIT]
+
+    def _remove_in_held(self, path, name):
+        self._enter("files.remove_in_held", path, name)
+        where = self._held_name(path, name)
+        try:
+            kind, _ = self._look(where, False)
+        except FileNotFoundError:
+            return False
+        if kind != "file":
+            return False
+        del self.files[where]
+        return True
+
+    def _release_held(self, path):
+        self._enter("files.release_held", path)
+        self.held.discard(path)
+
     def _look_at(self, path):
         self._enter("files.look_at", path)
         try:
@@ -679,6 +737,13 @@ class SimulatedWorld:
         if error_to is not None:
             self.files[error_to] = bytearray(behaviour["error"].encode("utf-8"))
 
+    @staticmethod
+    def _answered(behaviour, given, executor):
+        """The behaviour with what a `responds` function says of what the child was given."""
+        if behaviour.get("responds") is None:
+            return behaviour
+        return {**behaviour, **behaviour["responds"](given.decode("utf-8"), executor)}
+
     def _start(
         self, argv, environment, report=None, input_from=None, output_to=None, error_to=None
     ):
@@ -693,6 +758,7 @@ class SimulatedWorld:
         queue = self.next_starts.get(executor[0])
         again = any(a == executor[0] for a in self.started_programs)
         behaviour = queue.pop(0) if queue and again else self.programs[executor[0]]
+        behaviour = self._answered(behaviour, given, executor)
         self.started_programs.append(executor[0])
         self._make_files(behaviour, output_to, error_to)
         self.started.append((list(argv), dict(environment)))

@@ -31,6 +31,8 @@ STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
 # The command has no session to ask again: a run on it is one call, whatever its kind.
 RESUMES = False
+# The file of the words a resuming driver's tool is sent (setup and closing text); this one has none.
+WORDING = ""
 
 _SETTINGS = ("command", "arguments")
 
@@ -105,6 +107,18 @@ def closing_output_files(folder: str) -> OutputFiles:
 
 
 def closing_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
+    raise RuntimeError("the command driver cannot resume a session")
+
+
+def call_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
+    raise RuntimeError("the command driver cannot resume a session")
+
+
+def setup_launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
+    raise RuntimeError("the command driver cannot resume a session")
+
+
+def ran_command(lines: Iterable[Line] | None, command: str) -> tuple[str, str | None]:
     raise RuntimeError("the command driver cannot resume a session")
 
 

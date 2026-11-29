@@ -1,4 +1,4 @@
-"""The Codex driver: the executor driver for the Codex command-line tool, run in its exit-when-done mode: once, or at most twice in one session when the statement is asked for by a closing call (the second call resumes the first call's session).
+"""The Codex driver: the executor driver for the Codex command-line tool, run in its exit-when-done mode: once, or at most three times in one session (a setup call, the instruction and a closing call: the later calls resume the first call's session).
 
 It offers the functions of `shuttle.core.drivers.interface`. Everything here is a decision over
 plain data: nothing starts the tool, opens its login or reads a file. The facts it was shaped
@@ -51,6 +51,8 @@ READS: tuple[str, ...] = ("CODEX_HOME", "HOME")
 # The tool's `exec resume <id>` asks the session again (read from the tool's documentation for
 # codex-cli 0.172.0; no test of this repository starts the real tool).
 RESUMES = True
+# The file of the words the tool is sent, under `shuttle/data/`: the setup text and the closing text.
+WORDING = "codex_wording.txt"
 
 PROGRAM = "codex"
 _SETTINGS = ("model", "effort")
@@ -239,6 +241,13 @@ def resume_launch(settings: Settings, context: LaunchContext, session_id: str) -
     return {"argv": [*argv, "resume", session_id, "-"]}
 
 
+def setup_launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
+    """The first call of a run of three: the same command as the first call of a run of one, with
+    no file for the final message (its reply is read from its own event stream) and the prompt on
+    standard input."""
+    return {"argv": [*_exec_argv(settings, context, None), "-"]}
+
+
 def closing_output_files(folder: str) -> OutputFiles:
     """Where the closing call's standard output (its event stream) and standard error go: files
     in `folder`, which is Shuttle's own and is never in any box."""
@@ -307,6 +316,60 @@ def closing_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
     if lines is None:
         return "unreadable", None
     folded = _Reply()
+    for line, cut in lines:
+        folded.add(line, cut)
+    return folded.result()
+
+
+# The same reading serves the reply of any call that is captured into a folder of Shuttle's own.
+call_reply = closing_reply
+
+_COMMAND_ITEM = "command_execution"
+
+
+class _Commands:
+    """A call's event stream, folded a line at a time for one command that completed."""
+
+    def __init__(self, command: str) -> None:
+        self.command = command
+        self.unreadable = False
+        self.found: tuple[str, str | None] | None = None
+
+    def add(self, line: bytes, cut: bool) -> None:
+        event = None if cut else _object(line)
+        if event is None:
+            self.unreadable = self.unreadable or cut or bool(line.strip())
+            return
+        item = event.get("item")
+        if event.get("type") != "item.completed" or not isinstance(item, dict):
+            return
+        named = item.get("command")
+        if item.get("type") != _COMMAND_ITEM or not isinstance(named, str):
+            return
+        if self.command not in named or self.found is not None and self.found[0] == "ran":
+            return
+        output, code = item.get("aggregated_output"), item.get("exit_code")
+        if code == 0 and isinstance(output, str):
+            self.found = ("ran", output)
+        else:
+            self.found = ("failed", None)
+
+    def result(self) -> tuple[str, str | None]:
+        if self.unreadable:
+            return "unreadable", None
+        return self.found or ("not_seen", None)
+
+
+def ran_command(lines: Iterable[Line] | None, command: str) -> tuple[str, str | None]:
+    """(what was found, the output) for a command named in a call's own event stream: a completed
+    command item whose command holds `command` (the tool runs it through a shell, so the text is
+    inside a longer one) and whose exit code is 0 is "ran" with its output; one whose exit code
+    is anything else is "failed", unless another that ran is also there; none is "not_seen". A
+    line cut for its length or that is not a JSON object makes it "unreadable": the command may
+    have been in what could not be read, so nothing is taken."""
+    if lines is None:
+        return "unreadable", None
+    folded = _Commands(command)
     for line, cut in lines:
         folded.add(line, cut)
     return folded.result()

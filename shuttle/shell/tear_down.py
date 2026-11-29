@@ -21,10 +21,19 @@ def remove(state: RunState) -> StepResult:
     if area is None:
         return {"failure": ""}
     files = state["world"].files
-    work = state.pop("closing_work", None)
-    if work is not None:  # Shuttle's own folder in the records folder, made for the closing call
+    held = state.pop("held_place", None)
+    if held is not None:  # the handle on the place's top folder, taken for the setup call
         with contextlib.suppress(OSError):
-            files.remove_tree(work)
+            files.release_held(held)
+    # Shuttle's own folders in the records folder, made for the calls it captures itself
+    for work in (
+        state.pop("setup_work", None),
+        state.pop("instruction_work", None),
+        state.pop("closing_work", None),
+    ):
+        if work is not None:
+            with contextlib.suppress(OSError):
+                files.remove_tree(work)
     try:
         files.remove_tree(area)
     except FileNotFoundError:

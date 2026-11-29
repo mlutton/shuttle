@@ -11,7 +11,15 @@ from typing import Any
 from shuttle.core import boundary, decisions, run_area
 from shuttle.core.drivers import table
 from shuttle.core.drivers.interface import Driver
-from shuttle.core.shapes import DriverFacts, LaunchContext, Line, Operations, SavedOutput
+from shuttle.core.shapes import (
+    DriverFacts,
+    LaunchContext,
+    Line,
+    Operations,
+    OutputFiles,
+    RunState,
+    SavedOutput,
+)
 from shuttle.shell import inside_area, the_reach
 
 
@@ -83,16 +91,32 @@ def launch_context(world: Operations, raw: Mapping[str, Any], run_area: str) -> 
 LINE_LIMIT = 1 << 20
 
 
+def instruction_files(state: RunState) -> tuple[OutputFiles, bool]:
+    """Where the instruction call's own files are (its event stream, standard error and final
+    message) and whether they are in the run area: they are, in a run of one call, where the
+    driver says its tool leaves them; in a run of three calls they are in a private folder of
+    Shuttle's own, which no box shows."""
+    held = state.get("instruction_files")
+    if held is not None:
+        return held, state["instruction_files_in_area"]
+    return of(state["raw"]).output_files(state.get("run_area") or ""), True
+
+
 def saved_output(
-    world: Operations, driver: Driver, run_area: str, session_record: str | None
+    world: Operations,
+    driver: Driver,
+    run_area: str,
+    session_record: str | None,
+    files: OutputFiles | None = None,
+    in_area: bool = True,
 ) -> SavedOutput:
     """What the tool left, each file a single pass over its lines, or None when it is not there
     or cannot be opened. `session_record` is the name of the one session record the decision found
     (shuttle.shell.session_record), None when there is not one."""
-    files = driver.output_files(run_area)
+    files = driver.output_files(run_area) if files is None else files
 
-    def lines(name: str | None) -> Iterator[Line] | None:
-        if name is None or inside_area.look(world, run_area, name) != "file":
+    def lines(name: str | None, inside: bool = True) -> Iterator[Line] | None:
+        if name is None or (inside and inside_area.look(world, run_area, name) != "file"):
             return None  # a name reached through a link, or that is one, is not read
         try:
             return world.files.read_lines(name, LINE_LIMIT)
@@ -100,8 +124,8 @@ def saved_output(
             return None
 
     return {
-        "events": lines(files.get("events")),
-        "last_message": lines(files.get("last_message")),
+        "events": lines(files.get("events"), in_area),
+        "last_message": lines(files.get("last_message"), in_area),
         "session_record": lines(session_record),
     }
 

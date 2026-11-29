@@ -1,15 +1,18 @@
 """The parts of a run: how the statement is asked for, whether a closing call is made, and what
 each part's record says. Pure tables over plain facts; the shell gathers the facts.
 
-A run of a kind that takes a closing call, on a driver that can resume a session, makes two calls
-in one session: the instruction, then (after the place is frozen) a closing call whose reply is
-the statement. Any other run makes one call, as before. The closing call is skipped only when the
-session cannot be asked; an instruction that failed by itself does not skip it.
+A run of a kind that takes a setup call and a closing call, on a driver that can resume a session,
+makes three calls in one session: a setup call (the rules of the run and its readiness checks), the
+instruction (the caller's text alone), then (after the place is frozen) a closing call whose reply
+is the statement. A kind that takes only a closing call makes the last two, and any other run makes
+one call, as before. The closing call is skipped only when the session cannot be asked; an
+instruction that failed by itself does not skip it.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from shuttle.core import fixed
+from shuttle.core.shapes import SessionIdFacts
 
 CLOSING_CALL = "closing_call"
 SINGLE_CALL = "single_call"
@@ -59,6 +62,34 @@ def closing_decision(facts: Mapping[str, object]) -> tuple[bool, str | None]:
     if not isinstance(session, str) or not session:
         return False, "no_session_id"
     return True, None
+
+
+def setup_decision(checks: Sequence[str] | None, driver_resumes: bool) -> tuple[bool, str | None]:
+    """(whether the run opens with a setup call, why not). `checks` are the readiness checks the
+    kind's data names (None or none: the kind has no setup call). The setup call is the first call
+    of a session the instruction and the closing call resume, so a driver that cannot resume has
+    none."""
+    if not checks:
+        return False, "kind_without_setup_call"
+    if not driver_resumes:
+        return False, "driver_cannot_resume"
+    return True, None
+
+
+def merged_session_ids(
+    setup: SessionIdFacts, instruction: SessionIdFacts, setup_id: str, instruction_id: object
+) -> SessionIdFacts:
+    """What the two calls' event streams said about the session id, for the anomalies list: the
+    lines that named one, summed, and whether any two named different ids (the setup call's id
+    and the one the instruction call's stream names count too) or one was not shaped like the
+    tool's ids. The instruction call resumes the setup call's session, so its stream naming
+    another id is itself odd."""
+    other = isinstance(instruction_id, str) and instruction_id != setup_id
+    return {
+        "named": setup["named"] + instruction["named"],
+        "differ": setup["differ"] or instruction["differ"] or other,
+        "unshaped": setup["unshaped"] or instruction["unshaped"],
+    }
 
 
 def how_a_call_ended(cause: str | None, exit_code: int | None) -> str:

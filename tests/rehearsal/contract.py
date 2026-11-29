@@ -676,6 +676,91 @@ class ContractCases:
         self.assertRaisesExactly(NotADirectoryError, self.world.files.remove_tree, path)
         self.assertEqual(self.world.files.read(path), b"x")
 
+    # ------------------------------------------------------------ held folders
+    # A folder held by a handle taken once: what is looked at and removed in it is by name in that
+    # folder, never by a path walked again. The cases skip until the operations exist, so this
+    # harness can come first in a change that adds them.
+
+    def held_operations(self):
+        files = self.world.files
+        if not hasattr(files, "hold_folder"):
+            self.skipTest("the operations for a held folder are not there yet")
+        return files
+
+    def test_a_held_folder_shows_each_name_in_it_as_missing_a_file_a_folder_a_link_or_other(self):
+        files = self.held_operations()
+        folder = self.harness.folder()
+        files.hold_folder(folder)
+        self.addCleanup(files.release_held, folder)
+        self.assertEqual(files.look_in_held(folder, "none"), ("missing", None))
+        files.write_new(f"{folder}/file", "a value\n")
+        self.assertEqual(files.look_in_held(folder, "file"), ("file", b"a value\n"))
+        files.make_private_folder(f"{folder}/sub")
+        self.assertEqual(files.look_in_held(folder, "sub"), ("folder", None))
+        self.harness.make_a_link(f"{folder}/to-file", f"{folder}/file")
+        self.harness.make_a_name_that_leads_nowhere(f"{folder}/dangling")
+        self.assertEqual(files.look_in_held(folder, "to-file"), ("link", None))
+        self.assertEqual(files.look_in_held(folder, "dangling"), ("link", None))
+        self.harness.make_a_pipe(f"{folder}/pipe")
+        self.assertEqual(files.look_in_held(folder, "pipe"), ("other", None))
+
+    def test_removing_in_a_held_folder_removes_an_ordinary_file_and_nothing_else(self):
+        files = self.held_operations()
+        folder = self.harness.folder()
+        outside = self.harness.folder()
+        files.write_new(f"{outside}/kept", "outside")
+        files.hold_folder(folder)
+        self.addCleanup(files.release_held, folder)
+        files.write_new(f"{folder}/file", "x")
+        self.assertIs(files.remove_in_held(folder, "file"), True)
+        self.assertFalse(files.exists(f"{folder}/file"))
+        self.assertIs(files.remove_in_held(folder, "file"), False)  # nothing there now
+        files.make_private_folder(f"{folder}/sub")
+        files.write_new(f"{folder}/sub/inner", "x")
+        self.harness.make_a_link(f"{folder}/to-file", f"{outside}/kept")
+        self.harness.make_a_link(f"{folder}/to-folder", outside)
+        self.harness.make_a_pipe(f"{folder}/pipe")
+        for name in ("sub", "to-file", "to-folder", "pipe"):
+            with self.subTest(name):
+                self.assertIs(files.remove_in_held(folder, name), False)
+                self.assertTrue(files.exists(f"{folder}/{name}"))
+        self.assertEqual(files.read(f"{folder}/sub/inner"), b"x")
+        self.assertEqual(files.read(f"{outside}/kept"), b"outside")
+
+    def test_a_name_in_a_held_folder_is_one_name_and_the_folder_must_be_held(self):
+        files = self.held_operations()
+        folder = self.harness.folder()
+        files.hold_folder(folder)
+        self.addCleanup(files.release_held, folder)
+        for name in ("", ".", "..", "a/b", "/etc/passwd", "a\0b"):
+            with self.subTest(name):
+                self.assertRaisesExactly(ValueError, files.look_in_held, folder, name)
+                self.assertRaisesExactly(ValueError, files.remove_in_held, folder, name)
+        other = self.harness.folder()
+        self.assertRaises(OSError, files.look_in_held, other, "x")
+        self.assertRaises(OSError, files.remove_in_held, other, "x")
+
+    def test_holding_a_folder_that_is_not_one_raises_and_holds_nothing(self):
+        files = self.held_operations()
+        folder = self.harness.folder()
+        files.write_new(f"{folder}/file", "x")
+        self.harness.make_a_link(f"{folder}/link", folder)
+        self.assertRaisesExactly(FileNotFoundError, files.hold_folder, f"{folder}/none")
+        self.assertRaisesExactly(NotADirectoryError, files.hold_folder, f"{folder}/file")
+        self.assertRaisesExactly(NotADirectoryError, files.hold_folder, f"{folder}/link")
+        self.assertRaises(OSError, files.look_in_held, f"{folder}/link", "x")
+
+    def test_a_folder_held_twice_raises_and_one_let_go_is_not_held(self):
+        files = self.held_operations()
+        folder = self.harness.folder()
+        files.hold_folder(folder)
+        self.assertRaisesExactly(FileExistsError, files.hold_folder, folder)
+        files.release_held(folder)
+        files.release_held(folder)  # nothing held, nothing asked: no error
+        self.assertRaises(OSError, files.look_in_held, folder, "x")
+        files.hold_folder(folder)
+        files.release_held(folder)
+
     # -------------------------------------------------------------- processes
 
     def start(self, kind, **extra):

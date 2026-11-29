@@ -16,6 +16,34 @@ only the shape a run of two calls needs:
   calls of the session, as the tool's does.
 - The sandbox the call was given (`-s`) and the place it ran in (`-C`) go in the record.
 
+A run of three calls starts with a setup call: its prompt is the framework's setup text (it
+begins `Shuttle setup`), not the caller's instruction, so it cannot carry `stand-in:` lines. It is
+steered by the variable `STAND_IN_SETUP` (the document names it in `environment`), words separated by
+semicolons, each `<word>` or `<word> <argument>`. The call finds the checks in the setup text
+(`Run this command and give its output exactly: COMMAND`, `Read the file at PATH and give its first
+line exactly`, `Create a file named NAME directly in the place (the folder you start in) holding
+exactly this text: VALUE`), does them, and replies with a JSON object of the restatement and the
+check results. The instruction call is then a resumed call whose prompt is the caller's
+instruction; it does what the first call of a run of two calls does (its `first-` words). The
+closing call is known by its prompt, which begins `Shuttle closing call.`.
+
+  setup words (in STAND_IN_SETUP):
+  skip-command         the setup call does not run the command
+  bad-reference        it gives a wrong value for the reference
+  skip-write           it writes no file
+  write-wrong          it writes the file with other text
+  write-folder         it makes a folder at the file's name
+  write-link PATH      it makes a link to PATH at the file's name
+  wrong-shape          its reply is a JSON object without the restatement
+  not-json             its reply is text that is not JSON
+  no-session-id        it prints no `thread.started`
+  session-id VALUE     it prints VALUE as its session id
+  two-session-ids      it prints a second `thread.started`
+  setup-sleep SECONDS  it sleeps before it works
+  change-place         it leaves a file in the place besides the one asked for
+  link-out DEST        at its end it replaces the folder `out` of the run area with a link to
+                       DEST (`place`, `inside` or a path)
+
 What it does beyond that is asked for by lines in the instruction, which end up in the record the
 way anything the session was told does: `stand-in: <word>` or `stand-in: <word> <argument>`.
 
@@ -52,12 +80,16 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
   first-rewrite-input    the first call rewrites its own standard input file, through /proc
   closing-rewrite-input  the resumed call does the same, and its standard error file too
   closing-silent         the resumed call ends with status 0 and no reply
+  late-up PATH         (with a phase prefix: `setup-late-up`, `first-late-up`, `closing-late-up`)
+                       the call writes a word to PATH after it has left what the other words ask
+                       for, and then, with `late-sleep SECONDS`, sleeps, so a test can stop the
+                       run with the call's files in place
   closing-write        the resumed call tries to append a line to `closing-check.txt` in the place
                        and says what happened in its statement's feedback
 """
 
 SCRIPT = r"""
-import glob, json, os, subprocess, sys, time, uuid
+import glob, json, os, re, subprocess, sys, time, uuid
 
 arguments = sys.argv[1:]
 home = os.environ["CODEX_HOME"]
@@ -66,6 +98,10 @@ last = arguments[arguments.index("-o") + 1] if "-o" in arguments else None
 sandbox = arguments[arguments.index("-s") + 1] if "-s" in arguments else "(none)"
 place = arguments[arguments.index("-C") + 1] if "-C" in arguments else os.getcwd()
 resume = arguments[arguments.index("resume") + 1] if "resume" in arguments else None
+# The call is known by what it was sent: the setup text, the closing text, or the caller's
+# instruction (the first call of a run of two calls, or the resumed call of a run of three).
+phase = "setup" if prompt.startswith("Shuttle setup") else (
+    "closing" if prompt.startswith("Shuttle closing call.") else "first")
 if resume and arguments[-1] != "-":
     sys.stderr.write("the prompt is read from standard input after the session id\n")
     sys.exit(2)
@@ -110,10 +146,14 @@ for record in history:
     if record.get("type") == "user_message":
         remembered.update(told(record["payload"]["text"]))
 directives = {**remembered, **told(prompt)}
-phase = "closing" if resume else "first"
+if phase == "setup":
+    for word in os.environ.get("STAND_IN_SETUP", "").split(";"):
+        name, _, argument = word.strip().partition(" ")
+        if name:
+            directives[name] = argument.strip()
 calls = sum(1 for r in history if r.get("type") == "user_message") + 1
 
-if "no-session-id" not in directives or resume:
+if "no-session-id" not in directives or phase in ("first", "closing") and resume:
     emit({"type": "thread.started", "thread_id": (None if resume else directives.get("session-id")) or session})
     if "two-session-ids" in directives and not resume:
         emit({"type": "thread.started", "thread_id": str(uuid.uuid4())})
@@ -122,7 +162,7 @@ append(rollout, {"type": "turn_context", "payload": {"model": "example-model", "
                                                      "sandbox_flag": sandbox, "place": place,
                                                      "last_message": last}})
 append(rollout, {"type": "user_message", "payload": {"text": prompt}})
-reached = "primary" if "vendor-limit" in directives and not resume else None
+reached = "primary" if "vendor-limit" in directives and phase == "first" else None
 append(rollout, {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
     "primary": {"used_percent": 12.5, "window_minutes": 300, "resets_at": 1700000000},
     "rate_limit_reached_type": reached}}})
@@ -134,7 +174,10 @@ if directives.get(f"{phase}-sleep"):
     time.sleep(float(directives[f"{phase}-sleep"]))
 
 count = 0
-first_call_last = last or [r["payload"]["last_message"] for r in history if r.get("type") == "turn_context"][0]
+first_call_last = last or next(
+    (r["payload"]["last_message"] for r in history if r.get("type") == "turn_context"), None)
+if first_call_last is None:  # a run of three calls gives no call a final message file
+    first_call_last = os.path.dirname(os.path.dirname(home)) + "/out/last-message.txt"
 if directives.get(f"{phase}-rewrite-input") is not None:
     for number in (0, 2) if phase == "closing" else (0,):
         try:
@@ -175,6 +218,12 @@ if directives.get(f"{phase}-plant"):
 
 if directives.get(f"{phase}-statement"):
     plant(directives[f"{phase}-statement"])
+
+if directives.get(f"{phase}-late-up"):  # after the call's own plants: it says it is up
+    with open(directives[f"{phase}-late-up"], "w") as f:
+        f.write("up")
+if directives.get(f"{phase}-late-sleep"):
+    time.sleep(float(directives[f"{phase}-late-sleep"]))
 
 
 def item(kind, **fields):
@@ -228,7 +277,46 @@ def finish(final, status=0):
     sys.exit(status)
 
 
-if not resume:
+def first_value(text, pattern):
+    found = re.search(pattern, text)
+    return found.group(1) if found else None
+
+
+if phase == "setup":
+    results = {}
+    command = first_value(prompt, r"Run this command and give its output exactly: (.+)")
+    if command and "skip-command" not in directives:
+        results["run_command"] = run(command)["first_line"]
+    reference = first_value(prompt, r"Read the file at (\S+) and give its first line exactly")
+    if reference:
+        with open(reference) as f:
+            results["read_reference"] = "wrong" if "bad-reference" in directives else f.readline().strip()
+    wanted = re.search(
+        r"Create a file named (\S+) directly in the place \(the folder you start in\) holding exactly this text: (\S+)",
+        prompt)
+    if wanted:
+        name, text = wanted.group(1), wanted.group(2)
+        where = os.path.join(place, name)
+        if "write-folder" in directives:
+            os.mkdir(where)
+        elif "write-link" in directives:
+            os.symlink(directives["write-link"], where)
+        elif "skip-write" not in directives:
+            with open(where, "w") as f:
+                f.write("other\n" if "write-wrong" in directives else text + "\n")
+        results["write_file"] = "done"
+    if "change-place" in directives:
+        with open(os.path.join(place, "setup-leftover.txt"), "w") as f:
+            f.write("left by the setup call\n")
+    answer = {"restatement": "Stand-in restates the rules and waits.", "check_results": results}
+    if "wrong-shape" in directives:
+        del answer["restatement"]
+    final = "this is not JSON" if "not-json" in directives else json.dumps(answer)
+    if directives.get("link-out"):
+        link_out(directives["link-out"])
+    finish(final)
+
+if phase == "first":
     run("echo made by the tool > made.txt")
     if directives.get("first-session-links"):
         session_links([f"rollout-flood-{n}.jsonl".encode() for n in range(int(directives["first-session-links"]))])
@@ -252,7 +340,7 @@ if "closing-wrong" in directives:
 earlier = [r["payload"] for r in history if r.get("type") == "command"]
 attempt = "not tried"
 if "closing-overwrite" in directives:
-    first_last = [r["payload"]["last_message"] for r in history if r.get("type") == "turn_context"][0]
+    first_last = first_call_last
     area = os.path.dirname(os.path.dirname(first_last))
     done = 0
     for name in (first_last, f"{area}/out/events.jsonl", f"{area}/shuttle-standard-error",

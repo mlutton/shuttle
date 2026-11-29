@@ -33,8 +33,11 @@ A command that must answer yes before the executor starts.
 **Closing freeze**:
 A fixed snapshot of the place's files, taken once the executor has ended.
 
+**Setup call**:
+The first call of a run of three parts: the rules of the run, a request to restate them and the readiness checks of the kind, sent before the instruction. Shuttle decides each check from what it observed, and the run ends before the instruction if one failed, the place changed, the call gave no session id or the run's limit passed. Its reply (a restatement and the check results) is kept and its shape recorded; a wrong shape does not stop the run. A run of one call has no setup call.
+
 **Closing call**:
-The second call of a run of two calls: after the closing freeze, the same session is asked again, with the place read-only, and its reply is the statement. The first call is the instruction call; its reply is the caller's answer. A run that makes one call has no closing call.
+The last call of a run of three parts (or the second of a run of two calls, for a kind with no setup call): after the closing freeze, the same session is asked again, with the place read-only, and its reply is the statement. The instruction call before it is the caller's text alone; its reply is the caller's answer. A run that makes one call has no closing call.
 _Avoid_: closing questions or retro (the call asks for the statement and nothing else), and session, for what a run is (a run is one command; the session is the tool's, and it lasts for the run's calls only)
 
 **Driver**:

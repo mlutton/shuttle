@@ -12,6 +12,7 @@ ORDER = [
     "run_gates",
     "set_up_run_area",
     "take_opening_fingerprint",
+    "ask_the_setup_call",
     "launch_executor",
     "wait_for_the_end",
     "stop_everything_and_confirm_empty",
@@ -38,7 +39,7 @@ def runs(facts):
 
 
 class StepsRun(unittest.TestCase):
-    def test_the_sixteen_steps_are_in_the_order_of_a_run(self):
+    def test_the_seventeen_steps_are_in_the_order_of_a_run(self):
         self.assertEqual(list(core.STEP_ORDER), ORDER)
         self.assertEqual([name for name, _ in run.STEPS], ORDER)
 
@@ -120,6 +121,7 @@ class ErrorsAndInterrupts(unittest.TestCase):
             "run_gates": {"gates": "failed"},
             "set_up_run_area": {"setup": "failed"},
             "take_opening_fingerprint": {"opening_freeze": "failed"},
+            "ask_the_setup_call": {"setup_call": "failed"},
             "launch_executor": {"launch": "failed"},
             "wait_for_the_end": {"wait": "error"},
             "stop_everything_and_confirm_empty": {"stop": "not_confirmed"},

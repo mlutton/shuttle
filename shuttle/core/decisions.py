@@ -130,7 +130,20 @@ def _decide_before_launch(f: Mapping[str, object]) -> Decision | None:
         if isinstance(value, str) and value in bad:
             return _decision(_CNS, bad[value], step)
         return _before_launch_error(step)
-    return None
+    return _decide_setup_call(f.get("setup_call"))
+
+
+def _decide_setup_call(value: object) -> Decision | None:
+    """The decision when the setup call of a run of three calls ended the run before the
+    instruction (its value is the reason it names), else None. A box not seen empty is the ending
+    of that name, as it is for any call."""
+    if value is None or value == "ok":
+        return None
+    if value == "stop_not_confirmed":
+        return _decision(_EF, "stop_not_confirmed", "stop_not_confirmed")
+    if isinstance(value, str) and value in fixed.SETUP_ENDINGS:
+        return _decision(_CNS, value, "setup_call")
+    return _before_launch_error("setup_call")
 
 
 # What the wait ended on, when that is not the executor going away by itself: the ending and
@@ -226,6 +239,7 @@ STEP_ORDER = (
     "run_gates",
     "set_up_run_area",
     "take_opening_fingerprint",
+    "ask_the_setup_call",
     "launch_executor",
     "wait_for_the_end",
     "stop_everything_and_confirm_empty",
@@ -249,6 +263,7 @@ _STEP_FAILURES: dict[str, tuple[str | None, Facts]] = {
     "run_gates": ("gates", {"gates": "failed"}),
     "set_up_run_area": ("setup", {"setup": "failed"}),
     "take_opening_fingerprint": ("opening_freeze", {"opening_freeze": "failed"}),
+    "ask_the_setup_call": ("setup_call", {"setup_call": "failed"}),
     "launch_executor": ("launch", {"launch": "failed"}),
     "wait_for_the_end": ("stop_not_confirmed", {"wait": "error"}),
     "stop_everything_and_confirm_empty": ("stop_not_confirmed", {"stop": "not_confirmed"}),
@@ -295,6 +310,7 @@ def _failed_before_launch(f: Mapping[str, object]) -> bool:
         or f.get("gates") in ("no", "failed")
         or f.get("setup") == "failed"
         or f.get("opening_freeze") == "failed"
+        or f.get("setup_call") not in (None, "ok")
         or f.get("launch") in ("failed", "program_not_started", "stopped_before")
     )
 
@@ -324,8 +340,11 @@ def step_runs(step: str, facts: Mapping[str, object]) -> bool:
         return facts.get("header_source") is not None
     if step == "tear_down":  # the run area is removed whatever the ending, once set-up was tried
         return facts.get("header_source") is not None and "setup" in facts
-    if step == "move_kept_files" and facts.get("launch") == "program_not_started":
-        # The box was started, and what it printed in complaint is in the executor's files.
+    if step == "move_kept_files" and (
+        facts.get("launch") == "program_not_started" or facts.get("setup_call_made")
+    ):
+        # The box was started, and what it printed in complaint is in the executor's files; the
+        # setup call of a run of three calls was made, and its files are kept whatever became of it.
         return facts.get("header_source") is not None and facts.get("setup") == "ok"
     if facts.get("header_source") is None or _failed_before_launch(facts):
         return False
@@ -796,6 +815,16 @@ def _from_step(result: StepResult | None, key: str) -> Pair:
     return pairs.observed(values[key])
 
 
+def _closing_freeze_duration(steps: Mapping[str, StepResult]) -> Pair:
+    """The closing freeze's duration. A result that is the comparison after the setup call (in a
+    run that ended before the instruction) stands in for the place fields only: no closing freeze
+    was taken, so this reads as for a step never reached."""
+    result = steps.get("closing_freeze")
+    if result is not None and result.get("after_setup"):
+        return pairs.none()
+    return _from_step(result, "duration_seconds")
+
+
 def _files_list(result: StepResult | None) -> Pair:
     """The list of files kept. No step builds it yet, so a step that did not give one has not
     built it ("not built"); "cannot tell" is for a step that tried to build it and could not."""
@@ -882,11 +911,16 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "final_message_kept": value,
         "instruction_sent_kept": value,
         "instruction_statement_file_kept": value,
+        "setup_sent_kept": value,
+        "setup_standard_output_kept": value,
+        "setup_standard_error_kept": value,
+        "setup_final_message_kept": value,
         "closing_sent_kept": value,
         "closing_standard_output_kept": value,
         "closing_standard_error_kept": value,
         "closing_final_message_kept": value,
         "statement_asked_by": value,
+        "setup_part": value,
         "instruction_part": value,
         "closing_part": value,
         "anomalies": value,
@@ -985,9 +1019,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
             steps.get("opening_fingerprint"), "duration_seconds"
         ),
         "duration_executor_seconds": pairs.observed(facts["executor_duration"]),
-        "duration_closing_freeze_seconds": _from_step(
-            steps.get("closing_freeze"), "duration_seconds"
-        ),
+        "duration_closing_freeze_seconds": _closing_freeze_duration(steps),
         "duration_delivery_seconds": _from_step(steps.get("delivery"), "duration_seconds"),
         "input_hash": pairs.cannot_tell()
         if facts["input_hash"] is None
@@ -1019,6 +1051,14 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "instruction_statement_file_kept": _from_step(
             steps.get("kept_files"), "instruction_statement_file_kept"
         ),
+        "setup_sent_kept": _from_step(steps.get("kept_files"), "setup_sent_kept"),
+        "setup_standard_output_kept": _from_step(
+            steps.get("kept_files"), "setup_standard_output_kept"
+        ),
+        "setup_standard_error_kept": _from_step(
+            steps.get("kept_files"), "setup_standard_error_kept"
+        ),
+        "setup_final_message_kept": _from_step(steps.get("kept_files"), "setup_final_message_kept"),
         "closing_sent_kept": _from_step(steps.get("kept_files"), "closing_sent_kept"),
         "closing_standard_output_kept": _from_step(
             steps.get("kept_files"), "closing_standard_output_kept"
@@ -1030,6 +1070,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
             steps.get("kept_files"), "closing_final_message_kept"
         ),
         "statement_asked_by": _from_step(steps.get("closing_call"), "asked_by"),
+        "setup_part": _from_step(steps.get("setup_call"), "setup_part"),
         "instruction_part": _from_step(steps.get("closing_call"), "instruction_part"),
         "closing_part": _closing_part(steps),
         "anomalies": _from_step(steps.get("anomalies"), "anomalies"),

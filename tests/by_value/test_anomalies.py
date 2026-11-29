@@ -26,7 +26,7 @@ class TheFixedListOfKinds(unittest.TestCase):
                 "entries_left_out": "count",
             },
         )
-        self.assertEqual(fixed.ANOMALY_CALLS, ("instruction", "closing"))
+        self.assertEqual(fixed.ANOMALY_CALLS, ("setup", "instruction", "closing"))
 
     def test_every_entry_made_has_a_kind_from_the_list_and_only_its_fact(self):
         every = entries(
@@ -138,7 +138,7 @@ class ABoxNotSeenEmpty(unittest.TestCase):
                 )
 
     def test_a_call_that_is_not_on_the_list_makes_no_entry(self):
-        self.assertEqual(entries(boxes_not_empty=["setup"]), [])
+        self.assertEqual(entries(boxes_not_empty=["another"]), [])
 
 
 class TheLinksOnTheWayToTheSessionRecord(unittest.TestCase):
