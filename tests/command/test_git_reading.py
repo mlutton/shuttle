@@ -114,6 +114,22 @@ class ReadingTheReferences(unittest.TestCase):
         git(folder, "checkout", "-q", "behind")
         self.assertEqual(real_git.commits_beyond(folder, environment(), tips), 0)
 
+    def test_an_annotated_tag_on_a_commit_no_branch_reaches_is_a_tip_before_the_run(self):
+        folder = self.a_place()
+        unreached = git(folder, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "unreached")
+        git(folder, "tag", "-a", "-m", "tag", "holds-it", unreached)
+        tips = real_git.ref_tips(folder, environment())
+        self.assertIn(unreached, tips)
+        self.assertEqual(real_git.commits_beyond(folder, environment(), tips), 0)
+
+    def test_a_detached_head_on_a_commit_no_branch_reaches_is_a_tip_before_the_run(self):
+        folder = self.a_place()
+        git(folder, "checkout", "-q", "--detach")
+        unreached = real_place.commit_everything(folder, "unreached")
+        tips = real_git.ref_tips(folder, environment())
+        self.assertIn(unreached, tips)
+        self.assertEqual(real_git.commits_beyond(folder, environment(), tips), 0)
+
     def test_a_reset_that_drops_a_commit_adds_none(self):
         folder = self.a_place()
         commit_on_the_checked_out_branch(folder)
