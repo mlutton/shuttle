@@ -11,13 +11,18 @@ Commits already on the base are never looked at. Where the range comes from:
   COMMIT_CHECK_BASE  the base (default: origin/main, else main); the hosted job sets it to the
                      pull request's target
 A commit that changes a file under tests/rehearsal/ changes nothing outside it, so the harness
-change can be read, and reverted, on its own. A merge commit changes no file of its own (its side
-commits are listed on their own), so it never breaks this.
+change can be read, and reverted, on its own. For a merge commit the files it changes are the
+ones its own result differs by from every parent (`git diff-tree --cc`: a conflict resolved, a
+line edited in the merge), not the files its side commits changed; those commits are listed, and
+judged, on their own.
 Output: one line per offending commit, "commit <short hash>: <rule>[, <rule>]", never the text
-that broke the rule; a mixed commit gets a line of its own that says how to fix it. If the range cannot be worked out (no repository, a base that is not there,
-a shallow clone that does not reach the base) the one line says so and that is a failure, the way
-a missing tool is: a check that cannot look must not read as one that looked and found nothing.
-Exit codes: 0 nothing refused; 1 a commit refused, or the range could not be worked out.
+that broke the rule; a mixed commit gets a line of its own that says how to fix it.
+If the range cannot be worked out (no repository, a base that is not there, a shallow clone that
+does not reach the base) the one line says so and that is a failure, the way a missing tool is: a
+check that cannot look must not read as one that looked and found nothing. The same holds when
+git cannot list the files of a commit in the range, with a line that says so.
+Exit codes: 0 nothing refused; 1 a commit refused, or the range or a commit's files could not be
+worked out.
 """
 
 # These scripts read files and run tools; the ban on that is for the package, not for them.
@@ -56,7 +61,8 @@ SHORT_HASH = 7
 HARNESS_FOLDER = "tests/rehearsal/"
 MIXED_COMMIT = (
     f"changes {HARNESS_FOLDER} and files outside it; "
-    f"split it so the {HARNESS_FOLDER} change is a commit of its own, ahead of the code that needs it"
+    f"split it so the {HARNESS_FOLDER} change is a commit of its own, "
+    "ahead of the code that needs it"
 )
 
 
@@ -148,15 +154,20 @@ def added_commits(repo: str, base: str | None, head: str) -> list[tuple[str, str
     return parse_log(log.stdout)
 
 
+class ListingError(Exception):
+    """The files of a commit in the range could not be listed; the text is the reason, in a line."""
+
+
 def changed_paths(repo: str, commits: list[tuple[str, str]]) -> dict[str, list[str]]:
-    """The paths each commit changes against its parent. A merge commit lists none."""
+    """The paths each commit changes against its parent (a merge: against all its parents, so
+    what the merge itself changed). A root commit changes all its files; --root says so."""
     changed = {}
     for commit, _ in commits:
         result = _git(
-            repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", commit
+            repo, "diff-tree", "--cc", "--no-commit-id", "--name-only", "-r", "-z", "--root", commit
         )
         if result.returncode != 0:
-            raise RangeError("git could not list the files a commit changes")
+            raise ListingError("git could not list the files a commit in the range changes")
         names = result.stdout.decode("utf-8", errors="replace").split("\0")
         changed[commit] = [name for name in names if name]
     return changed
@@ -171,8 +182,12 @@ def main() -> int:
         changed = changed_paths(repo, commits)
     except RangeError as error:
         print(
-            f"commit messages: not checked, the commits this branch adds cannot be worked out: {error}"
+            "commit messages: not checked, the commits this branch adds cannot be worked out: "
+            f"{error}"
         )
+        return 1
+    except ListingError as error:
+        print(f"commit files: not checked, {error}")
         return 1
     lines = refusals(commits, changed)
     for line in lines:

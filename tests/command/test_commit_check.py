@@ -113,6 +113,49 @@ class CommitCheckTest(unittest.TestCase):
         result = self.check(COMMIT_CHECK_BASE="main")
         self.assertEqual(result.stdout, f"commit {mixed[:7]}: {MIXED}\n")
 
+    def test_a_merge_that_changes_both_sides_in_its_own_result_is_refused_by_its_own_hash(self):
+        self.write("tests/rehearsal/h.py")
+        self.write("shuttle/c.py")
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.commit("topic work")
+        self.git("switch", "-q", "-c", "side", "main", cwd=self.work)
+        self.write("shuttle/side.py")
+        self.commit("side work")
+        self.git("switch", "-q", "topic", cwd=self.work)
+        self.git("merge", "-q", "--no-commit", "--no-ff", "side", cwd=self.work)
+        self.write("tests/rehearsal/h.py", "edited in the merge\n")
+        self.write("shuttle/c.py", "edited in the merge\n")
+        self.git("commit", "-q", "-m", "Merge the side branch", cwd=self.work)
+        merge = self.git("rev-parse", "HEAD", cwd=self.work)
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, f"commit {merge[:7]}: {MIXED}\n")
+
+    def test_a_root_commit_in_the_range_that_mixes_the_two_is_refused(self):
+        self.commit("first")
+        self.git("switch", "-q", "--orphan", "other", cwd=self.work)
+        self.write("tests/rehearsal/h.py")
+        self.write("shuttle/c.py")
+        root = self.commit("A new root")
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.stdout, f"commit {root[:7]}: {MIXED}\n")
+
+    def test_files_git_cannot_list_for_a_commit_are_a_failure_saying_so_in_one_line(self):
+        self.commit("first")
+        self.git("switch", "-q", "-c", "topic", cwd=self.work)
+        self.write("shuttle/c.py")
+        broken = self.commit("Add the code")
+        tree = self.git("rev-parse", f"{broken}^{{tree}}", cwd=self.work)
+        loose = os.path.join(self.work, ".git", "objects", tree[:2], tree[2:])
+        os.remove(loose)
+        result = self.check(COMMIT_CHECK_BASE="main")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stdout,
+            "commit files: not checked, git could not list the files a commit in the range changes\n",
+        )
+
     def test_a_folder_that_only_starts_like_the_harness_folder_is_not_it(self):
         self.commit("first")
         self.git("switch", "-q", "-c", "topic", cwd=self.work)
