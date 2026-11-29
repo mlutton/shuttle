@@ -43,7 +43,12 @@ ANOMALY_KINDS = {
     "two_session_ids": "count",  # how many `thread.started` lines the stream holds
     "session_id_not_shaped_like_one": "count",  # likewise
     "box_not_seen_empty": "call",  # one of ANOMALY_CALLS
+    # Said once for a kind that has more entries than ANOMALY_LIMIT: `count` is how many of that
+    # kind were seen and `of` names the kind.
+    "entries_left_out": "count",
 }
+# The most entries of one kind the list holds, so the list has a fixed upper size.
+ANOMALY_LIMIT = 8
 # The calls a box can be left not seen empty after.
 ANOMALY_CALLS = ("instruction", "closing")
 

@@ -46,13 +46,15 @@ def find(world: Operations, driver: Driver, area: str | None) -> tuple[evidence.
 
 
 def links(world: Operations, driver: Driver, area: str) -> list[str]:
-    """The path, relative to the run area, of each link on the way to the session record, as
-    looking at the names the driver's path goes through finds them; none for a driver with no path."""
+    """Where a link was met on the way to the session record, as looking at the names the driver's
+    path goes through finds them, named only as far as the driver's own patterns spell the way out
+    (never by a name the tool chose); none for a driver with no path. The path is relative to the
+    run area."""
     levels = driver.session_record_path()
     if levels is None:
         return []
     found = evidence.links_on_the_way(levels, _seen(world, levels, area, 0))
-    return ["/".join(names) for names in found]
+    return ["/".join(known) for names in found if (known := evidence.known_way(levels, names))]
 
 
 def of(state: RunState) -> tuple[evidence.Step, str]:

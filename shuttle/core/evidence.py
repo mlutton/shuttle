@@ -121,6 +121,19 @@ def links_on_the_way(levels: Sequence[str], seen: Seen, depth: int = 0) -> list[
     return found
 
 
+def known_way(levels: Sequence[str], names: Sequence[str]) -> tuple[str, ...]:
+    """The part of `names` (the way to a link, from `links_on_the_way`) that the driver's own
+    patterns spell out whole: the names the run knows, never one the tool chose. A level that
+    only matches a name (a year, say) ends the part."""
+    known: list[str] = []
+    for level, name in zip(levels, names, strict=False):
+        spelled = re.sub(r"\\(.)", r"\1", level)
+        if re.escape(spelled) != level or spelled != name:
+            break
+        known.append(name)
+    return tuple(known)
+
+
 def which_session_record(levels: Sequence[str], seen: Seen) -> tuple[Step, tuple[str, ...]]:
     """What the step does for the session record, and the names from the run area down to the file
     when it is "copy". The same decision says which file the driver reads and which file is kept.

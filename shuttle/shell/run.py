@@ -348,6 +348,8 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
         step(state)
     except BaseException as error:
         facts.update(decisions.facts_after_error(name))
+        if name == "stop_everything_and_confirm_empty":  # it could not see the box empty
+            state.setdefault("boxes_not_empty", []).append("instruction")
         failed = decisions.failed_step_after_error(name)
         if failed:
             state["problems"][failed] = "the step {} failed ({}); nothing more can be said".format(
@@ -444,11 +446,8 @@ def _clean_up(state: RunState) -> None:
                 stop_and_confirm_empty.stop_boundary(state["world"], name)
             )
             state["facts"]["stop"] = "confirmed" if empty else "not_confirmed"
-            if not empty:
-                state.setdefault("boxes_not_empty", []).append("instruction")
         except BaseException as error:  # the last look at the scope failed
             state["facts"]["stop"] = "not_confirmed"
-            state.setdefault("boxes_not_empty", []).append("instruction")
             state["problems"].setdefault(
                 "stop_not_confirmed",
                 f"the last check on the boundary failed ({type(error).__name__}); "

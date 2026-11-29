@@ -1,7 +1,7 @@
 """The receipt's anomalies list, through the real command in the real boundary, one test for each
 kind of entry. The stand-in tool that keeps a session (tests/rehearsal/session_tool.py) does the
 odd thing each test asks for; the test asserts what a caller can see: the receipt, and that the
-fields an anomaly touches read as they did before the list existed. Which facts make which entry
+fields an anomaly touches still read `cannot tell` or as the run's own table says. Which facts make which entry
 is by value in tests/by_value/test_anomalies.py.
 """
 
@@ -64,11 +64,56 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
                 {"kind": "link_on_a_read_path", "path": "out/last-message.txt"},
             ],
         )
-        # what the link already did to the fields, it still does
+        # the link still makes these fields read cannot tell
         self.assertEqual(ending, "ended_by_itself")
         self.assertEqual(flat(receipt)["execution"]["standard_output_kept"], "cannot tell")
         self.assertEqual(flat(receipt)["execution"]["final_message_kept"], "cannot tell")
         self.assertEqual(flat(receipt)["executor_driver"]["session_id"], "cannot tell")
+
+    def test_a_link_to_a_file_where_a_folder_was_expected_costs_only_its_own_entries(self):
+        _, receipt = self.run_it("first-link-out /etc/hostname", "first-plant link")
+        self.assertEqual(
+            self.anomalies(receipt)["value"],
+            [
+                {"kind": "link_on_a_read_path", "path": "shuttle-statement.json"},
+                {"kind": "link_on_a_read_path", "path": "out/events.jsonl"},
+                {"kind": "link_on_a_read_path", "path": "out/last-message.txt"},
+            ],
+        )
+
+    def test_a_link_at_the_statements_path_is_listed_by_that_path(self):
+        _, receipt = self.run_it("first-plant link")
+        self.assertEqual(
+            self.anomalies(receipt)["value"],
+            [{"kind": "link_on_a_read_path", "path": "shuttle-statement.json"}],
+        )
+
+    def test_links_in_the_session_folder_are_named_by_the_way_the_run_knows(self):
+        _, receipt = self.run_it("first-session-links 3")
+        self.assertEqual(
+            self.anomalies(receipt)["value"],
+            [{"kind": "link_on_a_read_path", "path": "home/.codex/sessions"}],
+        )
+
+    def test_a_flood_of_links_gives_a_list_and_a_record_of_ordinary_size(self):
+        _, receipt = self.run_it("first-session-links 3000")
+        self.assertEqual(
+            self.anomalies(receipt)["value"],
+            [{"kind": "link_on_a_read_path", "path": "home/.codex/sessions"}],
+        )
+        self.assertLess(os.path.getsize(os.path.join(self.records, "r-1.outcome.json")), 50_000)
+
+    def test_names_the_tool_chose_never_reach_the_record(self):
+        _, receipt = self.run_it("first-odd-links")
+        self.assertEqual(
+            self.anomalies(receipt)["value"],
+            [{"kind": "link_on_a_read_path", "path": "home/.codex/sessions"}],
+        )
+        with open(os.path.join(self.records, "r-1.outcome.json"), "rb") as f:
+            raw = f.read()
+        raw.decode("utf-8")  # whole text, strictly
+        for odd in (b"rollout-a", b"\\x1b", b"\x1b", b"udcff", b"\\xff"):
+            self.assertNotIn(odd, raw)
 
     def test_a_statement_file_the_first_call_left_where_a_closing_call_gives_it_is_listed(self):
         ending, receipt = self.run_it("first-statement right")

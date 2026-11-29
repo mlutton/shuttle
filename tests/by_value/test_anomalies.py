@@ -22,6 +22,7 @@ class TheFixedListOfKinds(unittest.TestCase):
                 "two_session_ids": "count",
                 "session_id_not_shaped_like_one": "count",
                 "box_not_seen_empty": "call",
+                "entries_left_out": "count",
             },
         )
         self.assertEqual(fixed.ANOMALY_CALLS, ("instruction", "closing"))
@@ -33,7 +34,8 @@ class TheFixedListOfKinds(unittest.TestCase):
             session_ids={"named": 2, "differ": True, "unshaped": True},
             boxes_not_empty=["instruction", "closing"],
         )
-        self.assertEqual([e["kind"] for e in every], [*fixed.ANOMALY_KINDS, "box_not_seen_empty"])
+        kinds = [k for k in fixed.ANOMALY_KINDS if k != "entries_left_out"]
+        self.assertEqual([e["kind"] for e in every], [*kinds, "box_not_seen_empty"])
         for entry in every:
             self.assertEqual(set(entry), {"kind", fixed.ANOMALY_KINDS[entry["kind"]]})
 
@@ -175,3 +177,41 @@ class TheLinksOnTheWayToTheSessionRecord(unittest.TestCase):
     def test_a_real_folder_with_no_link_gives_none(self):
         seen = {"home": ("folder", {".codex": ("folder", {})})}
         self.assertEqual(evidence.links_on_the_way(self.LEVELS, seen), [])
+
+
+class AFloodOfLinks(unittest.TestCase):
+    def test_is_cut_at_the_limit_and_says_how_many_of_the_kind_were_seen(self):
+        reads = [(f"p{n}", OK, "link") for n in range(fixed.ANOMALY_LIMIT + 5)]
+        got = entries(reads=reads, statement_left=True)
+        links = [e for e in got if e["kind"] == "link_on_a_read_path"]
+        self.assertEqual(len(links), fixed.ANOMALY_LIMIT)
+        left_out = [e for e in got if e["kind"] == "entries_left_out"]
+        self.assertEqual(
+            left_out,
+            [{"kind": "entries_left_out", "count": len(reads), "of": "link_on_a_read_path"}],
+        )
+        # the other kinds are still reported
+        self.assertEqual(got[-1]["kind"], "statement_file_left_by_first_call")
+
+    def test_at_the_limit_nothing_is_left_out(self):
+        reads = [(f"p{n}", OK, "link") for n in range(fixed.ANOMALY_LIMIT)]
+        self.assertEqual(len(entries(reads=reads)), fixed.ANOMALY_LIMIT)
+
+
+class TheNamesTheRunKnows(unittest.TestCase):
+    LEVELS = ("home", r"\.codex", "sessions", "[0-9]{4}", r"rollout-[^/]+\.jsonl")
+
+    def test_a_way_is_named_as_far_as_the_patterns_spell_it_out(self):
+        rows = [
+            (
+                ("home", ".codex", "sessions", "2026", "x", "y.jsonl"),
+                ("home", ".codex", "sessions"),
+            ),
+            (("home", ".codex"), ("home", ".codex")),
+            (("home",), ("home",)),
+            (("home", ".codex", "sessions", "rollout-a\nb.jsonl"), ("home", ".codex", "sessions")),
+            (("other",), ()),
+        ]
+        for names, known in rows:
+            with self.subTest(names=names):
+                self.assertEqual(evidence.known_way(self.LEVELS, names), known)
