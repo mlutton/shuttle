@@ -4,7 +4,7 @@ Status: accepted, 2026-11-27. Mostly built as of `main` at `71aa930`: what the e
 
 ## Context
 
-Shuttle runs one executor inside a boundary: a systemd user scope around bubblewrap (see [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md)). The first real boundary (pull request 19) bound in the whole filesystem and made only the records folder read-only. The executor could therefore read and write the home folder, `~/.ssh` included, and could write the caller's `.git/config` and `.git/hooks`; a hook left there would run in the caller's next commit in that repository. The network is shared.
+Shuttle runs one executor inside a boundary (each call of it in its own): a systemd user scope around bubblewrap (see [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md)). The first real boundary (pull request 19) bound in the whole filesystem and made only the records folder read-only. The executor could therefore read and write the home folder, `~/.ssh` included, and could write the caller's `.git/config` and `.git/hooks`; a hook left there would run in the caller's next commit in that repository. The network is shared.
 
 The risk addressed is an agent that is lost or confused, not one that means to get out. The reach is not a security sandbox.
 
