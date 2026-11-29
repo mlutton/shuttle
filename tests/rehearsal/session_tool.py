@@ -93,10 +93,12 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
                        after the call's own plants and before it says it is late-up, it replaces
                        what is at named paths with something else. LIST is `NAME FORM [TARGET]`
                        entries joined with `+`. NAME is below the run area, or below the place
-                       when it starts with `@`. FORM is `file` (it holds a right-shaped
+                       when it starts with `@`; a `*` in it stands for what is there (the way a
+                       shell's does), and a plant into a folder that is not there is an error.
+                       FORM is `file` (it holds a right-shaped
                        statement), `link` (to TARGET), `folder` or `pipe` (a named pipe, with no
-                       one to read it or write to it). What a read-only place refuses is
-                       skipped, not an error.
+                       one to read it or write to it). Each entry puts one line on standard
+                       error: `PLANT ok NAME`, or `PLANT FAILED NAME: reason`.
   plant-end LIST       the same, once the call has replied and before it ends.
   at-end LINE          (with a phase prefix) a line the call's shell runs once it has replied and
                        before it ends, in the place, with the run area's path in `$AREA`.
@@ -245,27 +247,52 @@ if directives.get(f"{phase}-plant"):
             with open(where, "w") as f:
                 f.write(json.dumps(PLANTED))
 
-def plant_at(entries):
+
+def plant_targets(name):
+    # The paths a plant's NAME stands for: one, or each match when a folder or the last part has
+    # a `*`. A name that stands for nothing is an error, so a plant is never silently not made.
     area = os.path.dirname(os.path.dirname(first_call_last))
+    pattern = os.path.join(place, name[1:]) if name.startswith("@") else os.path.join(area, name)
+    if "*" not in pattern:
+        return [pattern]
+    parent, leaf = os.path.split(pattern)
+    found = [
+        match
+        for folder in glob.glob(parent)
+        for match in (glob.glob(os.path.join(folder, leaf)) if "*" in leaf else [os.path.join(folder, leaf)])
+    ]
+    if not found:
+        raise OSError(f"nothing matches {name}")
+    return found
+
+
+def plant_one(where, form, target):
+    if os.path.islink(where) or os.path.isfile(where):
+        os.remove(where)
+    elif os.path.isdir(where):
+        shutil.rmtree(where)
+    if form == "link":
+        os.symlink(target[0], where)
+    elif form == "folder":
+        os.makedirs(where)
+    elif form == "pipe":
+        os.mkfifo(where)
+    else:
+        with open(where, "w") as f:
+            f.write(json.dumps(PLANTED))
+
+
+def plant_at(entries):
+    # Each entry says on standard error, which Shuttle keeps, whether it was made: `PLANT ok NAME`
+    # or `PLANT FAILED NAME: reason`, so a test can tell a plant that took effect from one that did not.
     for entry in entries.split("+"):
         name, form, *target = entry.split()
-        where = os.path.join(place, name[1:]) if name.startswith("@") else os.path.join(area, name)
         try:
-            if os.path.islink(where) or os.path.isfile(where):
-                os.remove(where)
-            elif os.path.isdir(where):
-                shutil.rmtree(where)
-            if form == "link":
-                os.symlink(target[0], where)
-            elif form == "folder":
-                os.makedirs(where)
-            elif form == "pipe":
-                os.mkfifo(where)
-            else:
-                with open(where, "w") as f:
-                    f.write(json.dumps(PLANTED))
-        except OSError:
-            pass
+            for where in plant_targets(name):
+                plant_one(where, form, target)
+            sys.stderr.write(f"PLANT ok {name}\n")
+        except OSError as error:
+            sys.stderr.write(f"PLANT FAILED {name}: {error}\n")
 
 
 if directives.get(f"{phase}-plant-at"):
