@@ -230,6 +230,12 @@ class StepResult(TypedDict, total=False):
     after_setup: bool
     instruction_part: dict[str, object]
     closing_part: dict[str, object]
+    # a call's questions: the version of the words it was sent, set when the call was made; and
+    # the total of each count (shuttle.core.tokens.COUNTS) its call's event stream ended on
+    setup_questions_version: str
+    closing_questions_version: str
+    setup_total: dict[str, "Pair"]
+    closing_total: dict[str, "Pair"]
     # the anomalies step's result: the entries (shuttle.core.anomalies); a key left out is "cannot tell"
     anomalies: list[dict[str, object]]
     instruction_sent_kept: dict[str, str] | str
@@ -337,6 +343,20 @@ class ExecutionGroup(TypedDict):
     teardown_failure: Pair
     stop_reason: Pair
     stop_asker: Pair
+    setup_questions_version: Pair
+    closing_questions_version: Pair
+    setup_tokens_in: Pair
+    setup_tokens_out: Pair
+    setup_tokens_cached: Pair
+    instruction_tokens_in: Pair
+    instruction_tokens_out: Pair
+    instruction_tokens_cached: Pair
+    closing_tokens_in: Pair
+    closing_tokens_out: Pair
+    closing_tokens_cached: Pair
+    framework_tokens_in: Pair
+    framework_tokens_out: Pair
+    framework_tokens_cached: Pair
 
 
 class ExecutorDriverGroup(TypedDict):
@@ -460,6 +480,12 @@ class RunState(TypedDict, total=False):
     # the session id the setup call's own event stream gave: the one every later call resumes
     setup_session_id: str
     setup_sent_kept: dict[str, dict[str, str] | str]
+    # what the setup call's own stream and the closing call's ended on, the version of the
+    # words each was sent, set when the call was made (shuttle.core.tokens)
+    setup_total: dict[str, Pair]
+    closing_total: dict[str, Pair]
+    setup_questions_version: str
+    closing_questions_version: str
     # Set only when Shuttle started the instruction call, once the start returned: the one value
     # every reader uses to say the instruction was sent (nothing infers it from launch facts or
     # from a path)

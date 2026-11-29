@@ -123,7 +123,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         _, receipt = self.run_it(self.the_document())
         group = flat(receipt)["executor_driver"]
         # the figures that stream gives (a running total of the session: the stand-in's second
-        # call reports the session's total); per-part figures are not worked out
+        # call reports the session's total); each part's own figures are in test_tokens_by_part.py
         self.assertEqual(
             (group["tokens_in"], group["tokens_out"], group["tokens_cached"]), (2100, 120, 1000)
         )
