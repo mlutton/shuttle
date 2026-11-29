@@ -13,8 +13,10 @@ Commits already on the base are never looked at. Where the range comes from:
 A commit that changes a file under tests/rehearsal/ changes nothing outside it, so the harness
 change can be read, and reverted, on its own. For a merge commit the files it changes are the
 ones its own result differs by from every parent (`git diff-tree --cc`: a conflict resolved, a
-line edited in the merge), not the files its side commits changed; those commits are listed, and
-judged, on their own.
+line edited in the merge, and also a file both sides changed that git merged by itself), not the
+files only one side changed; the side commits are listed, and judged, on their own. So a merge
+with no conflict is refused when both sides changed the same file under tests/rehearsal/ and the
+same file outside it.
 Output: one line per offending commit, "commit <short hash>: <rule>[, <rule>]", never the text
 that broke the rule; a mixed commit gets a line of its own that says how to fix it.
 If the range cannot be worked out (no repository, a base that is not there, a shallow clone that
