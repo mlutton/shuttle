@@ -86,7 +86,8 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
                        run with the call's files in place
   setup-usage WORD, first-usage WORD, closing-usage WORD
                        the call's `turn.completed` gives a running total of the session that is
-                       lower than the call before it (WORD is down), or it prints none (none)
+                       lower than the call before it (WORD is down), or it prints none (none), or its input count
+                       is a whole number of 400 digits (huge)
   closing-write        the resumed call tries to append a line to `closing-check.txt` in the place
                        and says what happened in its statement's feedback
 """
@@ -277,6 +278,8 @@ def finish(final, status=0):
     usage = totals[min(calls, len(totals)) - 1]
     if directives.get(f"{phase}-usage") == "down":
         usage = {"input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 1}
+    if directives.get(f"{phase}-usage") == "huge":
+        usage = {**usage, "input_tokens": 10**400}
     if directives.get(f"{phase}-usage") != "none":
         emit({"type": "turn.completed", "usage": usage})
     if last:
