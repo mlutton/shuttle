@@ -32,7 +32,7 @@ statement path): the call's box has the run area writable.
 from collections.abc import Mapping
 from typing import Any, cast
 
-from shuttle.core import boundary, decisions, fixed, notice, pairs, parts, tokens
+from shuttle.core import decisions, fixed, notice, pairs, parts, scope_names, tokens
 from shuttle.core.shapes import Pair, RunState, StepResult
 from shuttle.shell import (
     inside_area,
@@ -136,7 +136,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     state["closing_total"] = {count: pairs.cannot_tell() for count in tokens.COUNTS}
     context = {**the_driver.launch_context(world, raw, area), "changes_allowed": False}
     spec = driver.resume_launch(raw["executor"]["settings"], context, session_id)  # type: ignore[arg-type]
-    name = boundary.closing_scope_name(source["request_id"], state["run_part"])
+    name = scope_names.scope_name("closing", source["request_id"], state["run_part"])
     made = part_call.make_the_call(
         state,
         "closing",

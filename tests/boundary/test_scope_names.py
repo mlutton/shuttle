@@ -13,7 +13,7 @@ import sys
 import tempfile
 import uuid
 
-from shuttle.core import boundary
+from shuttle.core import boundary, scope_names
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -232,7 +232,7 @@ class TheRunsPartIsWhereALaterCommandCanFindIt(real_run.RealRun):
         script = self.script("waits.py", SAYS_IT_IS_UP_AND_WAITS_TO_BE_LET_GO)
         proc = self.start(self.document(script, [up, go]))
         read_bytes(up, 1)
-        name = boundary.scope_name("r-1", self.run_part())
+        name = scope_names.scope_name("executor", "r-1", self.run_part())
         self.assertEqual(self.scope_state(), "active")
         done = subprocess.run(
             ["systemctl", "--user", "is-active", boundary.unit_of(name)],

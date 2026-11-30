@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from shuttle.core import boundary, fixed
+from shuttle.core import boundary, fixed, scope_names
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -415,7 +415,7 @@ class CommandSeam(unittest.TestCase):
                 "systemctl",
                 "--user",
                 "is-active",
-                boundary.unit_of(boundary.scope_name(request_id, part)),
+                boundary.unit_of(scope_names.scope_name("executor", request_id, part)),
             ],
             capture_output=True,
             text=True,

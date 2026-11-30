@@ -26,7 +26,7 @@ kept and never judged. A call stopped from outside is the stop before launch. No
 from collections.abc import Iterator
 from typing import Any, cast
 
-from shuttle.core import boundary, decisions, fixed, pairs, parts, setup, tokens
+from shuttle.core import boundary, decisions, fixed, pairs, parts, scope_names, setup, tokens
 from shuttle.core.shapes import Line, RunState, StepResult
 from shuttle.shell import (
     closing_freeze,
@@ -191,7 +191,7 @@ def _place(state: RunState) -> tuple[str, StepResult]:
     source = state["facts"]["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
-    scope = boundary.setup_freeze_scope_name(source["request_id"], state["run_part"])
+    scope = scope_names.scope_name("setup_freeze", source["request_id"], state["run_part"])
     opening = state["stand_ins"]["opening_fingerprint"]
     try:
         result = closing_freeze.freeze(state, scope)
@@ -248,7 +248,7 @@ def step(state: RunState) -> None:
         made = part_call.make_the_call(
             state,
             "setup",
-            boundary.setup_scope_name(source["request_id"], state["run_part"]),
+            scope_names.scope_name("setup", source["request_id"], state["run_part"]),
             float(raw["time_limit_seconds"]),
             spec["argv"],
             boundary.place_is_writable(changes),

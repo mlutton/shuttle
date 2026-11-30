@@ -152,9 +152,9 @@ class ARunsScopes(unittest.TestCase):
             sorted(names),
             sorted(
                 [
-                    boundary.gate_scope_name("inj-1", part, 0),
-                    boundary.scope_name("inj-1", part),
-                    boundary.freeze_scope_name("inj-1", part),
+                    scope_names.scope_name("gate", "inj-1", part, 0),
+                    scope_names.scope_name("executor", "inj-1", part),
+                    scope_names.scope_name("freeze", "inj-1", part),
                 ]
             ),
         )

@@ -13,7 +13,7 @@ import signal
 import subprocess
 import sys
 
-from shuttle.core import boundary
+from shuttle.core import boundary, scope_names
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -149,7 +149,9 @@ class TheCommandKilledHard(real_run.RealRun):
                 "-p",
                 "ControlGroup",
                 "--value",
-                boundary.unit_of(boundary.scope_name(request_id, self.run_part(request_id))),
+                boundary.unit_of(
+                    scope_names.scope_name("executor", request_id, self.run_part(request_id))
+                ),
             ],
             capture_output=True,
             text=True,

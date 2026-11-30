@@ -3,7 +3,9 @@
 A run area is left behind when its Shuttle is killed hard. The next run to start in the same
 temporary folder removes it, if it can show that nobody is using it: the lock beside the area is
 free (the kernel frees it when the process that held it dies) and no scope of that run is still
-active. Everything here is a decision over facts the shell gathered; nothing touches the world.
+active. A scope of the run is any the run makes, of every kind in `scope_names.KINDS` (the
+executor's, a gate's, the closing freeze's, the setup call's, the closing call's and the setup
+freeze's): `scope_names.unit_pattern` finds them all. Everything here is a decision over facts the shell gathered; nothing touches the world.
 
 What counts as Shuttle's: a name that is exactly an area's name or a lock's, a real folder owned by
 the user beside a regular file the user owns. Anything else is not looked at again: the sweep does
@@ -48,13 +50,6 @@ def run_parts(names: Sequence[str]) -> list[str]:
         if matched:
             found.add(matched.group(1))
     return sorted(found)
-
-
-def unit_pattern(run_part: str) -> str:
-    """What fits the unit of any scope of the run (the executor's, a gate's, the closing
-    freeze's): their names end in the run part, or the part and a number. The part is hex, so the
-    pattern holds no character that is special to the manager's glob but the stars."""
-    return f"shuttle-*-{run_part}*"
 
 
 def next_step(area: Look, lock: Look, taken: Taken | None, scopes: Scopes | None) -> Step:
