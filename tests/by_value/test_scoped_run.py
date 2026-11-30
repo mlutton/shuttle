@@ -16,7 +16,7 @@ import types
 import unittest
 
 from shuttle.core import boundary, scope_names
-from shuttle.shell import part_call, run, scoped_run
+from shuttle.shell import part_call, run, scoped_run, stop_and_confirm_empty
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
@@ -477,6 +477,21 @@ class TheCleanUpFinishesWithWhatTheStopStepRead(unittest.TestCase):
         executor = [a for a, _ in world.calls("boundary.show") if a[0].startswith("shuttle-run-")]
         stops = [a for a, _ in world.calls("boundary.stop") if a[0].startswith("shuttle-run-")]
         self.assertEqual((len(stops), len(executor)), (1, 1))
+
+
+class AStepThatMeetsTheRefusalFailsClosed(unittest.TestCase):
+    def test_the_stop_step_given_another_runs_identifier_sends_no_stop_and_records_it(self):
+        waiting = importlib.import_module("by_value.test_waiting")
+        world = simulated.SimulatedWorld()
+        state = waiting.a_state(world)
+        elsewhere = scoped_run.Scopes(world.operations, "other", "f" * 32)
+        state["boundary_scope"] = elsewhere.begin("executor")
+        stops_before = len(world.calls("boundary.stop"))
+        run.guarded("stop_everything_and_confirm_empty", stop_and_confirm_empty.step, state)
+        self.assertEqual(len(world.calls("boundary.stop")), stops_before)
+        self.assertEqual(state["facts"]["stop"], "not_confirmed")
+        self.assertEqual(state["boxes_not_empty"], ["instruction"])
+        self.assertIn("NotThisRunsScope", state["problems"]["stop_not_confirmed"])
 
 
 if __name__ == "__main__":
