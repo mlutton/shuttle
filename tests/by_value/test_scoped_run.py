@@ -12,10 +12,11 @@ import sys
 import unittest
 
 from shuttle.core import boundary
-from shuttle.shell import scoped_run
+from shuttle.shell import part_call, run, scoped_run
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
+scenes = importlib.import_module("rehearsal.scene")
 
 NAME = "shuttle-run-sr-0123456789abcdef0123456789abcdef"
 UNIT = boundary.unit_of(NAME)
@@ -113,15 +114,42 @@ class FinishTwice(AScopeInTheWorld):
         self.assertEqual(scope.finish(), first)
         self.assertEqual(self.shows(), 1)
 
-    def test_a_finish_that_failed_after_the_stop_read_keeps_what_the_read_found(self):
+    def test_a_read_that_fails_after_the_stop_is_handed_back_with_what_the_stop_read(self):
         scope = self.scope()
         process = self.begun(scope, times_out=True)
         self.ops.processes.wait(process, 0)
         self.world.will_raise("processes.read_report", RuntimeError("injected"), nth=1)
-        with self.assertRaises(RuntimeError):
-            scope.finish()
-        self.assertEqual(scope.finish().why, boundary.TIMED_OUT)
+        ended = scope.finish()
+        self.assertEqual((ended.why, ended.empty, ended.report), (boundary.TIMED_OUT, True, ""))
+        self.assertEqual(str(ended.late_read_error), "injected")
+        self.assertEqual(scope.finish(), ended)
         self.assertEqual(self.shows(), 1)
+
+    def test_a_wait_that_fails_after_the_stop_is_handed_back_and_reads_no_report(self):
+        scope = self.scope()
+        process = self.begun(scope, times_out=True)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.wait", RuntimeError("injected"), nth=2)
+        ended = scope.finish()
+        self.assertEqual(
+            (ended.why, ended.returncode, ended.report), (boundary.TIMED_OUT, None, "")
+        )
+        self.assertIsNotNone(ended.late_read_error)
+        self.assertEqual(self.world.calls("processes.read_report"), [])
+
+    def test_the_second_finish_is_the_first_answer_and_reads_nothing_again(self):
+        scope = self.scope()
+        process = self.begun(scope, exit_code=0)
+        self.ops.processes.wait(process, 0)
+        first = scope.finish()
+
+        def calls():
+            return [len(self.world.calls(op)) for op in ("processes.wait", "processes.read_report")]
+
+        before = calls()
+        self.world.will_raise("processes.wait", RuntimeError("injected"), nth=None)
+        self.assertIs(scope.finish(), first)
+        self.assertEqual(calls(), before)
 
     def test_a_scope_made_again_from_the_same_name_has_no_such_memory(self):
         """Why the first answer is held: a fresh look at a forgotten unit reads as ended."""
@@ -161,6 +189,19 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
         ended = scope.finish()
         self.assertEqual((ended.empty, ended.stop_sent), (True, True))
         self.assertEqual(len(self.world.calls("boundary.stop")), 1)
+
+    def test_a_stop_that_fails_in_begin_never_reads_as_empty_later(self):
+        for error in (OSError("injected"), RuntimeError("injected")):
+            with self.subTest(error=type(error).__name__):
+                self.setUp()
+                self.world.program("tool", hangs=True)
+                scope = self.scope()
+                self.world.will_raise("boundary.show", error, nth=1)
+                with self.assertRaises(KeyError):
+                    scope.begin(lambda: {}["no"])
+                ended = scope.finish()
+                self.assertEqual((ended.empty, ended.why), (False, boundary.CANNOT_TELL))
+                self.assertEqual(self.shows(), 1)  # the state is not read a second time
 
     def test_a_failing_stop_does_not_hide_the_exception_being_handled(self):
         self.world.will_raise("boundary.show", RuntimeError("the manager failed"), nth=None)
@@ -233,6 +274,67 @@ class TheTwoTemporarySwitches(AScopeInTheWorld):
         ):
             with self.subTest(capped=capped, switch=switch, exited=exited):
                 self.assertEqual(self.settled_reads(capped, switch, exited), 1)
+
+
+class EveryCallerPassesWhatItKnows(unittest.TestCase):
+    """The settle switch is the only thing that makes the setup call differ from the instruction
+    call: with it on, a capped call that exited by itself is read until it settles."""
+
+    def settle_reads_of_the_setup_call(self, switch):
+        world = scenes.scene(scenes.document(memory_limit_bytes=64 * 1024 * 1024))
+        world.put_file("/sent.txt", "the text")
+
+        def the_call(state):
+            source = state["facts"]["header_source"]
+            part_call.make_the_call(
+                state,
+                "setup",
+                boundary.setup_scope_name(source["request_id"], state["run_part"]),
+                30,
+                ["tool"],
+                False,
+                ("/sent.txt", None, None),
+                settle_a_capped_scope=switch,
+            )
+
+        steps = [*run.STEPS[: [n for n, _ in run.STEPS].index("ask_the_setup_call")]]
+        scenes.run_in(world, steps=[*steps, ("ask_the_setup_call", the_call)])
+        shows = world.calls("boundary.show")
+        return len([a for a, _ in shows if a[0].startswith("shuttle-setup-")])
+
+    def test_with_the_switch_on_a_capped_setup_call_that_exited_by_itself_is_settled(self):
+        self.assertGreater(self.settle_reads_of_the_setup_call(True), boundary.SETTLE_READS)
+
+    def test_unchanged_with_the_switch_off_the_setup_call_is_read_once_after_the_stop(self):
+        self.assertEqual(self.settle_reads_of_the_setup_call(False), 1)
+
+
+class TheInstructionCallKeepsWhatTheStopRead(unittest.TestCase):
+    """A read after the stop that raises fails the step, as before, and the receipt still says the
+    call ended by its limit, which the stop's read had shown."""
+
+    def ended_part(self, document, program, operation):
+        world = scenes.scene(document, **program)
+        # `operation` raises once the stop step has sent its stop: the tool has ended by then
+        world.on_call(
+            "boundary.stop",
+            lambda: world.will_raise(operation, RuntimeError("injected"), nth=None),
+            nth=1,
+        )
+        scenes.run_in(world)
+        part = scenes.outcome(world)["receipt"]["execution"]["instruction_part"]
+        return part["value"]["ended"]
+
+    def test_a_time_limit_and_a_cap_still_show_when_the_report_or_the_grace_wait_raises(self):
+        limit = scenes.document(time_limit_seconds=5)
+        capped = scenes.document(memory_limit_bytes=64 * 1024 * 1024)
+        for document, program, ended in (
+            (limit, {"times_out": True}, "limit_passed"),
+            (capped, {"oom_kills": True}, "limit_passed"),
+        ):
+            for operation in ("processes.read_report", "processes.wait"):
+                with self.subTest(program=program, operation=operation):
+                    self.assertEqual(self.ended_part(document, program, operation), ended)
 
 
 if __name__ == "__main__":

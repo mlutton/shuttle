@@ -1,11 +1,10 @@
 """Step 9, stop everything and confirm the scope is empty, and read why it ended.
 
-The scope is stopped by name whatever ended the wait, and seen empty, by `shuttle.shell.scoped_run`
-(where a capped run whose executor went away by itself has its scope read, up to a bound, before
-it is stopped, so a stop cannot reach the scope ahead of the manager's own verdict on the kill and
-replace it with a success). The scope's reason for ending refines the cause of the wait: the limit
-is a time limit only when the scope says it timed out, and the run is `memory_limit` only when the
-scope was given a cap and says the kernel ended a process in it (`boundary.why_ended`).
+The scope is stopped by name whatever ended the wait, and seen empty, through
+`shuttle.shell.scoped_run`; this step writes what that showed into the run's facts. The scope's
+reason for ending refines the cause of the wait: the limit is a time limit only when the scope
+says it timed out, and the run is `memory_limit` only when the scope was given a cap and says the
+kernel ended a process in it (`boundary.why_ended`).
 """
 
 from shuttle.core import boundary, decisions, fixed
@@ -60,6 +59,9 @@ def step(state: RunState) -> None:
             "the boundary was stopped by name but not seen empty; the place is not to be trusted"
         )
     facts["wait"] = boundary.cause_of_end(facts.get("wait"), ended.why)
+    if ended.late_read_error is not None:
+        # what the stop's read showed is written above; a failed read after it fails the step
+        raise ended.late_read_error
     report, returncode = ended.report, ended.returncode
     if boundary.launch_failed(facts["wait"], report):
         facts["launch"] = "failed"

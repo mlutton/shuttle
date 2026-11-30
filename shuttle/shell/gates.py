@@ -39,12 +39,14 @@ def ask_gate(world: Operations, gate: Document, environment: dict[str, str], nam
         process = scope.begin(start)
     except (OSError, ValueError):
         return refusals.gate_answer(False, None, False)
-    while world.processes.wait(process, POLL_SECONDS) is None:
+    while (returncode := world.processes.wait(process, POLL_SECONDS)) is None:
         pass  # the scope ends the gate when its limit runs out
     ended = scope.finish()
     if not ended.start_reported:
         return refusals.gate_answer(False, None, False)
-    return boundary.gate_answer(ended.report, ended.why, ended.returncode)
+    # the status the wait saw: the read after the stop is only a second look, and a gate's answer
+    # does not hang on it
+    return boundary.gate_answer(ended.report, ended.why, returncode)
 
 
 def run_gates(

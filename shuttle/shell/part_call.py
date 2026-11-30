@@ -32,26 +32,29 @@ def make_the_call(
     argv: list[str],
     place_writable: bool,
     files: tuple[str, str | None, str | None],
+    settle_a_capped_scope: bool = False,
 ) -> CallResult:
     """Start `argv` in the box named `scope` with `limit_seconds` as the scope's limit, the place
     writable or not, and `files` as (the file it reads as standard input, where its standard
     output goes, where its standard error goes). `label` names the call in the run's list of boxes
     that were not seen empty. A box not seen empty makes the run's stop not confirmed, as the
-    instruction call's does."""
+    instruction call's does. `settle_a_capped_scope` is the module's temporary switch (see
+    `scoped_run.Scope`); no caller sets it, because these calls do not settle today."""
     world, raw, facts = state["world"], state["raw"], state["facts"]
     sent, standard_output, standard_error = files
     names = raw.get("environment", [])
     reach = launch_executor.reach_of(state, place_writable)
     environment = launch_executor.tool_environment(state)
     capped = raw.get("memory_limit_bytes") is not None
-    scope_of_the_call = scoped_run.Scope(world, scope, capped=capped)
-
+    scope_of_the_call = scoped_run.Scope(
+        world, scope, capped=capped, settle_a_capped_scope=settle_a_capped_scope
+    )
     report = world.processes.open_report()  # from here only `start` can fail, and it closes it
+    full = boundary.launch_argv(
+        scope, limit_seconds, argv, names, reach, report, raw.get("memory_limit_bytes")
+    )
 
     def start() -> Any:
-        full = boundary.launch_argv(
-            scope, limit_seconds, argv, names, reach, report, raw.get("memory_limit_bytes")
-        )
         return world.processes.start(
             full, environment, report, sent, standard_output, standard_error
         )
@@ -63,7 +66,9 @@ def make_the_call(
     except Exception:  # the call could not be made or watched: it failed
         cause = "error"
     finally:  # whatever happened, nothing of this call is left running
-        seen = scope_of_the_call.finish()
+        seen = scope_of_the_call.finish(exited_by_itself=cause == "exited")
+    if seen.late_read_error is not None:
+        raise seen.late_read_error  # as a failed read after the stop always was: not a failed call
     cause = boundary.cause_of_end(cause, seen.why)
     seconds = seen.seconds
     empty = seen.empty

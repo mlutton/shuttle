@@ -2,8 +2,8 @@
 read from the scope.
 
 This is the one place that stops a scope and reads its state. A caller builds the command
-with the argv builders of `shuttle.core.boundary` (and the box's reach, as data, where it has a
-box), starts it through `begin`, waits in its own way and asks `finish` what the scope showed.
+with the argv builders of `shuttle.core` (and the box's reach, as data, where it has a box),
+starts it through `begin`, waits in its own way and asks `finish` what the scope showed.
 The module returns facts and decides nothing: what an unconfirmed stop means, what a limit means
 for a gate, a call or a freeze, and the wording of every result are the caller's. It names no
 place and reads none.
@@ -35,6 +35,10 @@ class Ended:
     returncode: int | None  # the process's exit status when one was read, else None
     seconds: float  # from `begin` to the end of `finish`; 0.0 when `begin` was never called
     report: str  # what the process wrote to its report, read once; "" when there was none
+    # The read of the exit status or of the report after the stop raised. What the stop's read
+    # showed is in the other fields all the same; what is not read is None or "". What the
+    # failure means for its step is the caller's to decide (raise it, as a step does, or not).
+    late_read_error: Exception | None
 
 
 class Scope:
@@ -48,17 +52,18 @@ class Scope:
         capped: bool = False,
         start_reported: Callable[[str], bool] | None = None,
         # TEMPORARY SWITCH, to be removed: it preserves what a gate does today. A gate's scope is
-        # stopped only when its report says it started, because a start that was not reported
-        # may not have made a scope of this run (the name could be another's); the commit that
-        # added it (b072a8f) gives that as its reason. Every other site stops always. The
-        # switch also holds back the stop `begin` makes after a failed start, since a start that
-        # failed reported nothing. Removing it makes the stop unconditional.
+        # stopped only when its report says it started. The comment that commit b072a8f added to
+        # the gate gave the reason: a start that was not reported may not have made a scope of
+        # this run (the name may be another's). Every other site stops always. The switch also
+        # holds back the stop `begin` makes after a failed start, since a start that failed
+        # reported nothing. Removing it makes the stop unconditional.
         stop_only_if_the_start_was_reported: bool = False,
         # TEMPORARY SWITCH, to be removed: it preserves what the instruction call does today.
         # Only the instruction call reads a capped scope until it settles before stopping it
         # (so a stop cannot replace the manager's verdict on a kill with a success); the setup
-        # and closing calls are capped too and do not, and no reason is recorded for that.
-        # Removing it makes every capped scope settle.
+        # and closing calls are capped too and do not, and no reason is recorded for that. Every
+        # caller that waits passes `exited_by_itself` to `finish`, so removing the switch makes
+        # every capped scope whose process went away by itself settle, and nothing else differs.
         settle_a_capped_scope: bool = False,
         process: Any = None,
     ) -> None:
@@ -88,15 +93,20 @@ class Scope:
         is done, and its answer is the caller's.
 
         Whatever goes wrong inside `launch`, a signal turned into an exception included, the
-        scope is stopped by name and the exception goes on."""
+        scope is stopped by name (unless the gate switch holds the stop back) and the exception
+        goes on. If that stop or its read fails too, the scope reads as not seen empty from then
+        on; the exception that goes on is the first."""
         self._began_at = self._world.clock.now()
         try:
             launched = launch()
         except BaseException:
             if not self._only_if_reported:
-                # a failure of the stop itself must not hide the one being handled
-                with contextlib.suppress(Exception):
+                try:
                     self._stop_and_read()
+                except Exception:
+                    # a failure of the stop itself must not hide the one being handled, and a
+                    # scope that could not be read is never later read as empty
+                    self._properties, self._looked = None, True
             raise
         if a_process:
             self.process = launched
@@ -105,7 +115,8 @@ class Scope:
     def finish(self, *, exited_by_itself: bool = False) -> Ended:
         """Stop the scope by name, read it, and say what was seen. A second call returns the
         first answer. `exited_by_itself`: the caller's wait saw the process exit (rather than a
-        signal), which is when a capped scope is settled first."""
+        signal), which is when a capped scope is settled first. It does not raise for a failed read
+        of the exit status or the report after the stop (see `Ended.late_read_error`)."""
         if self._ended is not None:
             return self._ended
         world, process = self._world, self.process
@@ -116,11 +127,14 @@ class Scope:
             if self._settle and self._capped and exited_by_itself:
                 self._let_it_settle()
             self._stop_and_read()
-        code = None
+        code, late = None, None
         if process is not None:
-            code = world.processes.wait(process, boundary.GRACE_SECONDS)
-            if report is None:
-                report = world.processes.read_report(process)  # once; it closes the report
+            try:
+                code = world.processes.wait(process, boundary.GRACE_SECONDS)
+                if report is None:
+                    report = world.processes.read_report(process)  # once; it closes the report
+            except Exception as error:
+                late = error
         report = report or ""
         properties = self._properties
         self._ended = Ended(
@@ -131,6 +145,7 @@ class Scope:
             code,
             0.0 if self._began_at is None else world.clock.now() - self._began_at,
             report,
+            late,
         )
         return self._ended
 

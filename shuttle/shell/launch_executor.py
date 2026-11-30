@@ -160,23 +160,18 @@ def step(state: RunState) -> None:
     reach = reach_of(state, boundary.place_is_writable(changes))
     report = world.processes.open_report()
     state["memory_limit_bytes"] = raw.get("memory_limit_bytes")
-    scope = scoped_run.Scope(
-        world,
+    scope = scoped_run.Scope(world, name)
+    argv = boundary.launch_argv(
         name,
-        capped=state["memory_limit_bytes"] is not None,
-        settle_a_capped_scope=True,
+        float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
+        spec["argv"],
+        names,
+        reach,
+        report,
+        state["memory_limit_bytes"],
     )
 
     def start() -> Any:
-        argv = boundary.launch_argv(
-            name,
-            float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
-            spec["argv"],
-            names,
-            reach,
-            report,
-            state["memory_limit_bytes"],
-        )
         state["started_at"] = world.clock.timestamp()
         state["clock_start"] = world.clock.now()
         files, _ = the_driver.instruction_files(state)
