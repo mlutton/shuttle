@@ -11,7 +11,7 @@ first that is not a yes refuses the run, naming the gate and its answer.
 
 from typing import Any
 
-from shuttle.core import boundary, decisions, refusals, scope_names
+from shuttle.core import boundary, decisions, refusals
 from shuttle.core.refusals import Found
 from shuttle.core.shapes import Document, Operations, StepResult
 from shuttle.shell import scoped_run
@@ -19,16 +19,22 @@ from shuttle.shell import scoped_run
 POLL_SECONDS = 0.05  # how often the wait for a gate's exit looks again; it is not a deadline
 
 
-def ask_gate(world: Operations, gate: Document, environment: dict[str, str], name: str) -> str:
+def ask_gate(
+    world: Operations,
+    scopes: scoped_run.Scopes,
+    gate: Document,
+    environment: dict[str, str],
+    position: int,
+) -> str:
     """Run one gate in its scope, wait for it to end, and return its answer: yes, no or failed."""
-    scope = scoped_run.Scope(
-        world,
-        name,
+    scope = scopes.begin(
+        "gate",
+        position=position,
         start_reported=boundary.gate_started,
         stop_only_if_the_start_was_reported=True,
     )
 
-    def start() -> Any:
+    def start(name: str) -> Any:
         report = world.processes.open_report()
         argv = boundary.gate_argv(
             name, float(gate["limit_seconds"]), [gate["command"], *gate["arguments"]], report
@@ -36,12 +42,12 @@ def ask_gate(world: Operations, gate: Document, environment: dict[str, str], nam
         return world.processes.start(argv, environment, report)
 
     try:
-        process = scope.begin(start)
+        process = scopes.start(scope, start)
     except (OSError, ValueError):
         return refusals.gate_answer(False, None, False)
     while (returncode := world.processes.wait(process, POLL_SECONDS)) is None:
         pass  # the scope ends the gate when its limit runs out
-    ended = scope.finish()
+    ended = scopes.finish(scope)
     late = ended.late_read_error
     if late is not None and not isinstance(late, Exception):
         raise late  # an interrupt or an exit is never dropped; a failed second look is
@@ -53,13 +59,13 @@ def ask_gate(world: Operations, gate: Document, environment: dict[str, str], nam
 
 
 def run_gates(
-    world: Operations, request_id: str, run_part: str, gates: list[Document]
+    world: Operations, scopes: scoped_run.Scopes, gates: list[Document]
 ) -> tuple[Found | None, StepResult]:
     """Ask every gate in order, stopping at the first that does not say yes.
 
-    Every scope is named from the request id and `run_part`, the run's own part (a run that
-    writes a request record gives the record's id; the check form, which writes none, a fresh
-    one), so a gate's scope is never one that another run, or a check of the same document, makes.
+    Every scope is made by `scopes`, the run's own (a run that writes a request record has the
+    record's id as its part; the check form, which writes none, a fresh one), so a gate's scope is
+    never one that another run, or a check of the same document, makes.
 
     Returns the refusal (or None) and the step's result: the time the gates took.
     """
@@ -73,8 +79,7 @@ def run_gates(
     started = world.clock.now()
     answers: list[tuple[str, str]] = []
     for index, gate in enumerate(gates):
-        name = scope_names.scope_name("gate", request_id, run_part, index)
-        answers.append((gate["name"], ask_gate(world, gate, environment, name)))
+        answers.append((gate["name"], ask_gate(world, scopes, gate, environment, index)))
         if answers[-1][1] != "yes":
             break
     return refusals.check_gates(answers), {"duration_seconds": world.clock.now() - started}

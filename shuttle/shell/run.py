@@ -44,6 +44,7 @@ from shuttle.shell import (
     opening_fingerprint,
     own_commits,
     records,
+    scoped_run,
     session_record,
     set_up_run_area,
     setup_call,
@@ -129,6 +130,9 @@ def step_claim_request_id(state: RunState) -> None:
     # The request record's id is the run's own part of every scope name it makes: the record
     # holds it, so a later command that reads the record can name the run's scopes.
     state["run_part"] = world.identity.new_id()
+    # The run's scopes are made from the same identity and kept in its state: every scope the run
+    # begins is in this one record, and only these are finished.
+    state["scopes"] = scoped_run.Scopes(world, source["request_id"], state["run_part"])
     header = decisions.build_header("request", source, state["run_part"], world.clock.timestamp())
     try:
         records.claim_request_record(
@@ -191,9 +195,8 @@ def driver_check(
 
 
 def step_run_gates(state: RunState) -> None:
-    request_id = header_source_of(state)["request_id"]
     refusal, result = gates.run_gates(
-        state["world"], request_id, state["run_part"], state["raw"].get("gates", [])
+        state["world"], state["scopes"], state["raw"].get("gates", [])
     )
     state["stand_ins"]["gates"] = result
     state["facts"]["gates"] = "ok"
@@ -476,10 +479,11 @@ def _the_run(steps: Sequence[tuple[str, Callable[[RunState], None]]], state: Run
 
 def _clean_up(state: RunState) -> None:
     """Whatever went wrong, nothing is left running, and there is a conclusion."""
-    name = state.get("boundary_name")
-    if name and "stop" not in state["facts"]:  # the stop step did not run, or did not finish
+    scope = state.get("boundary_scope")
+    if scope is not None and "stop" not in state["facts"]:  # the stop step did not run or finish
         try:
-            ended = stop_and_confirm_empty.scope_of_the_run(state).finish()
+            # through the run's record: a stop step that failed part-way has kept what it read
+            ended = state["scopes"].finish(scope)
             late = ended.late_read_error
             if late is not None and not isinstance(late, Exception):
                 raise late  # an interrupt or an exit is never dropped; the stop's read stands

@@ -13,7 +13,7 @@ import sys
 import unittest
 
 from shuttle.core import boundary, decisions, fixed, scope_names
-from shuttle.shell import run, stop_and_confirm_empty, wait_for_the_end
+from shuttle.shell import run, scoped_run, stop_and_confirm_empty, wait_for_the_end
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
@@ -337,18 +337,26 @@ class TheLimitTheTimerCanTake(unittest.TestCase):
 
 def a_state(world, capped=False, **program):
     world.program("tool", **program)
-    processes = world.operations.processes
-    process = processes.start(
-        ["systemd-run", "--unit=shuttle-run-w", "bwrap", "--", "tool"], {}, processes.open_report()
-    )
+    ops = world.operations
+    scopes = scoped_run.Scopes(ops, "w-req", "w-part")
+    scope = scopes.begin("executor", capped=capped, settle_a_capped_scope=True)
+
+    def start(name):
+        report = ops.processes.open_report()
+        return ops.processes.start(
+            ["systemd-run", f"--unit={name}", "bwrap", "--", "tool"], {}, report
+        )
+
+    process = scopes.start(scope, start)
     return {
-        "world": world.operations,
+        "world": ops,
         "facts": {},
         "problems": {},
         "stand_ins": {},
         "signal": None,
         "clock_start": 0.0,
-        "boundary_name": "shuttle-run-w",
+        "scopes": scopes,
+        "boundary_scope": scope,
         "boundary_process": process,
         "memory_limit_bytes": 64 * 1024 * 1024 if capped else None,
     }
@@ -401,7 +409,7 @@ class TheWaitAndStopStepsGiveTheseFacts(unittest.TestCase):
         stop_and_confirm_empty.step(state)
         self.assertEqual((state["facts"]["wait"], state["facts"]["stop"]), ("exited", "confirmed"))
         self.assertEqual(state["facts"]["exit_code"], 0)
-        self.assertEqual(world.calls("boundary.stop")[0][0], ("shuttle-run-w.scope",))
+        self.assertEqual(world.calls("boundary.stop")[0][0], ("shuttle-run-w-req-w-part.scope",))
 
     def test_a_scope_that_timed_out_gives_time_limit(self):
         world = simulated.SimulatedWorld()
@@ -440,7 +448,7 @@ class TheWaitAndStopStepsGiveTheseFacts(unittest.TestCase):
         # read finds the scope failed with the kill as its result, and no stop came first.
         world = simulated.SimulatedWorld()
         state = a_state(world, capped=True, exit_code=137)
-        unit = "shuttle-run-w.scope"
+        unit = "shuttle-run-w-req-w-part.scope"
         killed = {"LoadState": "loaded", "ActiveState": "failed", "Result": "oom-kill"}
         world.on_call("boundary.show", lambda: world.units.update({unit: killed}), nth=3)
         wait_for_the_end.step(state)
