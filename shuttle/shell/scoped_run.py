@@ -80,31 +80,26 @@ class Scope:
         self._stop_sent = False
         self._ended: Ended | None = None
 
-    def begin(self, launch: Callable[[int], T]) -> T:
-        """Start a process that reports on a descriptor `launch` is given, and return what
-        `launch` returns: the process, which `process` then holds.
+    def begin(self, launch: Callable[[], T], *, a_process: bool = True) -> T:
+        """Run `launch`, which starts the thing, and return what it returns. With `a_process`
+        that is the process, which `process` then holds and `finish` waits for and reads the
+        report of (the caller opens the report: a failure to open it is the caller's, before
+        anything started). Without it `launch` is one operation that returns only when the thing
+        is done, and its answer is the caller's.
 
-        Whatever goes wrong between the start and the hand-back, a signal turned into an
-        exception included, the scope is stopped by name and the exception goes on."""
-        report = self._world.processes.open_report()
-        launched = self._begun(lambda: launch(report))
-        self.process = launched
-        return launched
-
-    def begin_blocking(self, launch: Callable[[], T]) -> T:
-        """Run one operation that returns only when the thing in the scope is done (it has no
-        process to wait on and no report) and return its answer; stopped as `begin` stops."""
-        return self._begun(launch)
-
-    def _begun(self, launch: Callable[[], T]) -> T:
+        Whatever goes wrong inside `launch`, a signal turned into an exception included, the
+        scope is stopped by name and the exception goes on."""
         try:
-            return launch()
+            launched = launch()
         except BaseException:
             if not self._only_if_reported:
                 # a failure of the stop itself must not hide the one being handled
                 with contextlib.suppress(Exception):
                     self._stop_and_read()
             raise
+        if a_process:
+            self.process = launched
+        return launched
 
     def finish(self, *, exited_by_itself: bool = False) -> Ended:
         """Stop the scope by name, read it, and say what was seen. A second call returns the

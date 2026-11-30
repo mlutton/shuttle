@@ -28,7 +28,8 @@ def ask_gate(world: Operations, gate: Document, environment: dict[str, str], nam
         stop_only_if_the_start_was_reported=True,
     )
 
-    def start(report: int) -> Any:
+    def start() -> Any:
+        report = world.processes.open_report()
         argv = boundary.gate_argv(
             name, float(gate["limit_seconds"]), [gate["command"], *gate["arguments"]], report
         )

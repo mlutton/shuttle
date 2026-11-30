@@ -36,7 +36,7 @@ def freeze(state: RunState, scope_name: str) -> StepResult:
             opening["fingerprint"],
             source["request_id"],
         )
-        answer = scope.begin_blocking(lambda: world.git.freeze(command, environment))
+        answer = scope.begin(lambda: world.git.freeze(command, environment), a_process=False)
     except (OSError, ValueError):
         answer = None
     finally:  # whatever happened, nothing of the freeze's is left running
