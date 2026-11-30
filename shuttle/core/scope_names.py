@@ -1,9 +1,14 @@
 """The names of the scopes a run makes, and the pattern that finds them again.
 
-A run makes scopes of a closed set of kinds. This is the one place that knows every kind, builds a
-name from the kind, and defines the glob the sweep (`shuttle.core.sweep`) uses to find the scopes
-of a run that is gone. Both are made of the same pieces, so every name the builder makes is found
-by the pattern for its run's part, and carries that part, whatever kind is added to the set.
+A run makes scopes of a closed set of kinds, each tied to the run's part. This is the one place
+that knows every kind, builds a name from the kind, and defines the glob the sweep
+(`shuttle.core.sweep`) uses to find the scopes of a run that is gone. Both are made of the same
+pieces, so every name the builder makes is found by the pattern for its run's part, and carries
+that part, whatever kind is added to the set.
+
+The memory-cap trial's scope is not one of them: its name is made in the world adapter
+(`try_memory_cap` in `shuttle/world/boundary.py`), carries no run part and is not found by the
+pattern.
 
 The names are an interface: a person lists units by them, and the sweep of an older run's areas
 finds scopes by them. A change to a name is a change to that interface.
@@ -38,8 +43,10 @@ def scope_name(kind: ScopeKind, request_id: str, run_part: str, position: int | 
     its request), then the run's own part (so no other run asks the manager for the same name),
     and for a gate its place in the list. The part is the id of the run's request record (read
     back with `boundary.run_part_of`); the name, with `.scope`, must fit the 255 characters the
-    manager allows a unit name. A kind not in the set, a gate without its place, or another kind
-    with one, is a ValueError."""
+    manager allows a unit name. A string that is not a kind, a gate without its place, or another
+    kind with one, is a ValueError. Nothing else is checked: a kind that is not a string or a
+    place that is not a whole number is for the types to keep out, and a negative place or a
+    boolean is not refused."""
     if kind not in _WORD:
         raise ValueError(f"not a kind of scope: {kind!r}")
     if (position is None) == (kind == "gate"):

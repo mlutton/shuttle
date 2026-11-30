@@ -104,6 +104,13 @@ class TheNamesAreMadeOfTheRequestAndTheRunsPart(unittest.TestCase):
                 self.assertIn(A_PART, name_of(kind, "x-id", A_PART))
                 self.assertIn("x-id", name_of(kind, "x-id", A_PART))
 
+    def test_unchanged_the_names_of_one_run_are_all_different(self):
+        """Every kind, and two places for a gate, make another name: two scopes of one run never
+        ask the manager for the same one."""
+        names = [name_of(kind, "r-1", A_PART) for kind in scope_names.KINDS]
+        names.append(scope_names.scope_name("gate", "r-1", A_PART, 0))
+        self.assertEqual(len(set(names)), len(names))
+
     def test_every_request_id_the_code_accepts_makes_a_valid_unit_name_within_the_length(self):
         longest = fixed.ID_CHARACTERS * 2
         for request_id in (*fixed.ID_CHARACTERS, longest[:64]):

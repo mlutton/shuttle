@@ -3,9 +3,9 @@
 A run area is left behind when its Shuttle is killed hard. The next run to start in the same
 temporary folder removes it, if it can show that nobody is using it: the lock beside the area is
 free (the kernel frees it when the process that held it dies) and no scope of that run is still
-active. A scope of the run is any the run makes, of every kind in `scope_names.KINDS` (the
-executor's, a gate's, the closing freeze's, the setup call's, the closing call's and the setup
-freeze's): `scope_names.unit_pattern` finds them all. Everything here is a decision over facts the shell gathered; nothing touches the world.
+active. A scope of the run is one of the kinds in `scope_names.KINDS`, which
+`scope_names.unit_pattern` finds; the memory-cap trial's scope is not one (it has no run part).
+Everything here is a decision over facts the shell gathered; nothing touches the world.
 
 What counts as Shuttle's: a name that is exactly an area's name or a lock's, a real folder owned by
 the user beside a regular file the user owns. Anything else is not looked at again: the sweep does

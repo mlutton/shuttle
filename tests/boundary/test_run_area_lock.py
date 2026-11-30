@@ -161,8 +161,8 @@ class ARunThatStartsAfterAShuttleWasKilled(RealRunInItsOwnTemporaryFolder):
     def test_leaves_a_stale_looking_area_whose_scope_is_still_active_and_says_so(self):
         # A killed Shuttle takes its executor with it (the box dies with its parent), so no run of
         # this suite leaves a scope active. The scope here is made by the test, by the name a
-        # run's executor scope has (shuttle.core.boundary.scope_name) for a part of its own, and
-        # ended by the test: the unit is stopped and forgotten on every path out.
+        # run's executor scope has (`scope_names.scope_name`, kind `executor`) for a part of its
+        # own, and ended by the test: the unit is stopped and forgotten on every path out.
         part = uuid.uuid4().hex
         area = os.path.join(self.temporary, run_area.area_name(part))
         os.makedirs(os.path.join(area, "home"))
