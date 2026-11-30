@@ -8,7 +8,7 @@ time limit and the memory cap; nothing here times or measures the executor. The 
 from collections.abc import Sequence
 from typing import Any
 
-from shuttle.core import boundary, decisions, fixed, notice, parts, run_area
+from shuttle.core import boundary, decisions, fixed, notice, parts, run_area, scope_names
 from shuttle.core.shapes import LaunchSpec, Operations, RunState
 from shuttle.shell import (
     kinds,
@@ -155,7 +155,7 @@ def step(state: RunState) -> None:
         state["instruction_sent_kept"] = move_kept_files.keep_output_file(
             world, source, "instruction_sent", instruction_file
         )
-    name = boundary.scope_name(source["request_id"], state["run_part"])
+    name = scope_names.scope_name("executor", source["request_id"], state["run_part"])
     _, changes = decisions.standard_settings(raw)
     reach = reach_of(state, boundary.place_is_writable(changes))
     report = world.processes.open_report()

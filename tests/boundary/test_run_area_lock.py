@@ -15,7 +15,7 @@ import subprocess
 import sys
 import uuid
 
-from shuttle.core import boundary, run_area, sweep
+from shuttle.core import boundary, run_area, scope_names, sweep
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -131,7 +131,7 @@ class ARunThatStartsAfterAShuttleWasKilled(RealRunInItsOwnTemporaryFolder):
         depend on how soon the manager notices. It would also end a scope that a regression left
         running; the live-scope case is
         `test_leaves_a_stale_looking_area_whose_scope_is_still_active_and_says_so`."""
-        name = boundary.scope_name(request_id, self.run_part(request_id))
+        name = scope_names.scope_name("executor", request_id, self.run_part(request_id))
         subprocess.run(["systemctl", "--user", "stop", boundary.unit_of(name)], capture_output=True)
         self.assertNotEqual(self.scope_state(request_id), "active")
 
@@ -161,14 +161,14 @@ class ARunThatStartsAfterAShuttleWasKilled(RealRunInItsOwnTemporaryFolder):
     def test_leaves_a_stale_looking_area_whose_scope_is_still_active_and_says_so(self):
         # A killed Shuttle takes its executor with it (the box dies with its parent), so no run of
         # this suite leaves a scope active. The scope here is made by the test, by the name a
-        # run's executor scope has (shuttle.core.boundary.scope_name) for a part of its own, and
-        # ended by the test: the unit is stopped and forgotten on every path out.
+        # run's executor scope has (`scope_names.scope_name`, kind `executor`) for a part of its
+        # own, and ended by the test: the unit is stopped and forgotten on every path out.
         part = uuid.uuid4().hex
         area = os.path.join(self.temporary, run_area.area_name(part))
         os.makedirs(os.path.join(area, "home"))
         with open(run_area.lock_path(area), "w"):
             pass
-        unit = boundary.unit_of(boundary.scope_name("sweep-test", part))
+        unit = boundary.unit_of(scope_names.scope_name("executor", "sweep-test", part))
         holder = subprocess.Popen(
             ["systemd-run", "--user", "--scope", "--quiet", f"--unit={unit}", "--", *HOLDS],
             stdin=subprocess.PIPE,

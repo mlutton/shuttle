@@ -15,7 +15,7 @@ import sys
 import tempfile
 import unittest
 
-from shuttle.core import boundary
+from shuttle.core import boundary, scope_names
 from shuttle.core.drivers import table
 
 import rehearsal.real_place as real_place
@@ -270,7 +270,7 @@ class RealRun(unittest.TestCase):
 
     def scope_state(self, request_id="r-1", records=None):
         """The state of the executor's scope of the run of `request_id` in this test's records."""
-        name = boundary.scope_name(request_id, self.run_part(request_id, records))
+        name = scope_names.scope_name("executor", request_id, self.run_part(request_id, records))
         done = subprocess.run(
             ["systemctl", "--user", "is-active", boundary.unit_of(name)],
             capture_output=True,

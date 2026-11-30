@@ -13,7 +13,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary, run_area, sweep
+from shuttle.core import boundary, run_area, scope_names, sweep
 from shuttle.shell import check_form, set_up_run_area, sweep_run_areas
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -118,18 +118,18 @@ class WhichNamesAreAnAreasOrALocks(unittest.TestCase):
             self.assertEqual(sweep.run_parts(names), [part(3)])
 
     def test_the_pattern_fits_every_scope_of_the_run_and_no_other_runs(self):
-        pattern = sweep.unit_pattern(part(5))
+        pattern = scope_names.unit_pattern(part(5))
         for name in (
-            boundary.scope_name("req-1", part(5)),
-            boundary.gate_scope_name("req-1", part(5), 0),
-            boundary.gate_scope_name("req-1", part(5), 12),
-            boundary.freeze_scope_name("req-1", part(5)),
+            scope_names.scope_name("executor", "req-1", part(5)),
+            scope_names.scope_name("gate", "req-1", part(5), 0),
+            scope_names.scope_name("gate", "req-1", part(5), 12),
+            scope_names.scope_name("freeze", "req-1", part(5)),
         ):
             self.assertTrue(fnmatch.fnmatchcase(boundary.unit_of(name), pattern), name)
         for name in (
-            boundary.scope_name("req-1", part(6)),
-            boundary.gate_scope_name("req-1", part(6), 0),
-            boundary.freeze_scope_name("req-1", part(6)),
+            scope_names.scope_name("executor", "req-1", part(6)),
+            scope_names.scope_name("gate", "req-1", part(6), 0),
+            scope_names.scope_name("freeze", "req-1", part(6)),
         ):
             self.assertFalse(fnmatch.fnmatchcase(boundary.unit_of(name), pattern), name)
 
@@ -239,20 +239,24 @@ class TheSweepOnTheSimulatedWorld(unittest.TestCase):
         self.assertEqual(self.world.locks_held, set())
         self.assertEqual(
             [args for args, _ in self.world.calls("boundary.list_units")],
-            [(sweep.unit_pattern(part(1)),)],
+            [(scope_names.unit_pattern(part(1)),)],
         )
 
     def test_scopes_that_are_inactive_or_failed_do_not_keep_an_area(self):
         stale(self.world, 1)
-        self.world.put_unit(boundary.unit_of(boundary.scope_name("r", part(1))), "failed")
-        self.world.put_unit(boundary.unit_of(boundary.freeze_scope_name("r", part(1))), "inactive")
+        self.world.put_unit(
+            boundary.unit_of(scope_names.scope_name("executor", "r", part(1))), "failed"
+        )
+        self.world.put_unit(
+            boundary.unit_of(scope_names.scope_name("freeze", "r", part(1))), "inactive"
+        )
         self.assertIn("removed 1 stale", sweeping(self.world))
 
     def test_a_stale_looking_area_whose_scope_is_still_active_is_left_and_the_line_says_so(self):
         for scope in (
-            boundary.scope_name("r", part(1)),
-            boundary.gate_scope_name("r", part(1), 0),
-            boundary.freeze_scope_name("r", part(1)),
+            scope_names.scope_name("executor", "r", part(1)),
+            scope_names.scope_name("gate", "r", part(1), 0),
+            scope_names.scope_name("freeze", "r", part(1)),
         ):
             with self.subTest(scope):
                 world = simulated.SimulatedWorld()
@@ -273,7 +277,9 @@ class TheSweepOnTheSimulatedWorld(unittest.TestCase):
 
     def test_a_scope_of_another_run_does_not_keep_the_area(self):
         stale(self.world, 1)
-        self.world.put_unit(boundary.unit_of(boundary.scope_name("r", part(2))), "active")
+        self.world.put_unit(
+            boundary.unit_of(scope_names.scope_name("executor", "r", part(2))), "active"
+        )
         self.assertIn("removed 1 stale", sweeping(self.world))
 
     def test_scopes_that_cannot_be_looked_up_leave_the_area_and_the_line_says_so(self):

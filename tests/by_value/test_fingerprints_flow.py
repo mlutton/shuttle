@@ -13,7 +13,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary, place
+from shuttle.core import boundary, place, scope_names
 from shuttle.shell import check_form
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -242,7 +242,7 @@ class TheClosingFreeze(unittest.TestCase):
         scenes.run_in(world)
         (command, _), _ = world.calls("git.freeze")[0]
         self.assertIn(
-            f"--unit={boundary.freeze_scope_name('inj-1', scenes.run_part(world))}", command
+            f"--unit={scope_names.scope_name('freeze', 'inj-1', scenes.run_part(world))}", command
         )
         self.assertIn("RuntimeMaxSec=7000000us", command)
 
@@ -262,7 +262,7 @@ class TheClosingFreeze(unittest.TestCase):
     def test_the_freeze_scope_is_stopped_by_name_and_seen_empty_after_it(self):
         world = a_world()
         scenes.run_in(world)
-        unit = boundary.unit_of(boundary.freeze_scope_name("inj-1", scenes.run_part(world)))
+        unit = boundary.unit_of(scope_names.scope_name("freeze", "inj-1", scenes.run_part(world)))
         order = [
             (op, args[0]) for op, args, _ in world.log if op in ("git.freeze", "boundary.stop")
         ]
@@ -318,7 +318,7 @@ class TheClosingFreeze(unittest.TestCase):
         text = flat(scenes.outcome(world)["receipt"])["ending"]["reason_text"]
         self.assertIn("limit", text)
         self.assertNotIn(
-            boundary.unit_of(boundary.freeze_scope_name("inj-1", scenes.run_part(world))),
+            boundary.unit_of(scope_names.scope_name("freeze", "inj-1", scenes.run_part(world))),
             world.units,
         )
 

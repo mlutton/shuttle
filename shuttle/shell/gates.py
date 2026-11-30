@@ -11,7 +11,7 @@ first that is not a yes refuses the run, naming the gate and its answer.
 
 from typing import Any
 
-from shuttle.core import boundary, decisions, refusals
+from shuttle.core import boundary, decisions, refusals, scope_names
 from shuttle.core.refusals import Found
 from shuttle.core.shapes import Document, Operations, StepResult
 from shuttle.shell import scoped_run
@@ -73,7 +73,7 @@ def run_gates(
     started = world.clock.now()
     answers: list[tuple[str, str]] = []
     for index, gate in enumerate(gates):
-        name = boundary.gate_scope_name(request_id, run_part, index)
+        name = scope_names.scope_name("gate", request_id, run_part, index)
         answers.append((gate["name"], ask_gate(world, gate, environment, name)))
         if answers[-1][1] != "yes":
             break

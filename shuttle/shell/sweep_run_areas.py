@@ -15,7 +15,7 @@ it could not look.
 import contextlib
 from collections.abc import Sequence
 
-from shuttle.core import run_area, sweep
+from shuttle.core import run_area, scope_names, sweep
 from shuttle.core.shapes import NotARegularFile, Operations, RunState
 
 # What one run part came to: "ignored" (not Shuttle's, or in use), "removed_area",
@@ -32,7 +32,7 @@ def _take(world: Operations, lock: str) -> sweep.Taken:
 
 def _scopes(world: Operations, part: str) -> sweep.Scopes:
     try:
-        return world.boundary.list_units(sweep.unit_pattern(part))
+        return world.boundary.list_units(scope_names.unit_pattern(part))
     except OSError:
         return "unknown"
 

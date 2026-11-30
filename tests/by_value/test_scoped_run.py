@@ -11,7 +11,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary
+from shuttle.core import boundary, scope_names
 from shuttle.shell import part_call, run, scoped_run
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -290,7 +290,7 @@ class EveryCallerPassesWhatItKnows(unittest.TestCase):
             part_call.make_the_call(
                 state,
                 "setup",
-                boundary.setup_scope_name(source["request_id"], state["run_part"]),
+                scope_names.scope_name("setup", source["request_id"], state["run_part"]),
                 30,
                 ["tool"],
                 False,

@@ -12,7 +12,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary, decisions, fixed
+from shuttle.core import boundary, decisions, fixed, scope_names
 from shuttle.shell import run, stop_and_confirm_empty, wait_for_the_end
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -390,7 +390,7 @@ class AGatesAnswerFromHowItsScopeEnded(unittest.TestCase):
         self.assertEqual(argv[argv.index("-c") + 2 :], ["sh", "7", "check", "--fast"])
 
     def test_a_gate_scope_is_named_from_the_request_the_run_and_its_place(self):
-        self.assertEqual(boundary.gate_scope_name("r-1", "abc", 2), "shuttle-gate-r-1-abc-2")
+        self.assertEqual(scope_names.scope_name("gate", "r-1", "abc", 2), "shuttle-gate-r-1-abc-2")
 
 
 class TheWaitAndStopStepsGiveTheseFacts(unittest.TestCase):

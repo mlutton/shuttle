@@ -7,7 +7,7 @@ The step runs only when the executor's scope was seen empty, so nothing is writi
 freeze that does not give a whole answer is a failed closing freeze: no closing fingerprint, the opening one stands.
 """
 
-from shuttle.core import boundary, place
+from shuttle.core import boundary, place, scope_names
 from shuttle.core.shapes import FreezeAnswer, RunState, StepResult
 from shuttle.shell import scoped_run
 
@@ -52,7 +52,7 @@ def step(state: RunState) -> None:
     source = state["facts"]["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
-    scope = boundary.freeze_scope_name(source["request_id"], state["run_part"])
+    scope = scope_names.scope_name("freeze", source["request_id"], state["run_part"])
     result = freeze(state, scope)
     state["stand_ins"]["closing_freeze"] = result
     state["facts"]["closing_freeze"] = "ok" if result["ok"] else "failed"

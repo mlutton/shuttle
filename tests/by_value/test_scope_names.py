@@ -6,8 +6,8 @@ The real boundary's side of this (two runs at once, a unit of an old name held b
 a check during a run's gates) is in tests/boundary/test_scope_names.py.
 """
 
+import fnmatch
 import importlib
-import inspect
 import io
 import json
 import os
@@ -15,7 +15,7 @@ import re
 import sys
 import unittest
 
-from shuttle.core import boundary, fixed, place
+from shuttle.core import boundary, fixed, scope_names
 from shuttle.shell import check_form
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,6 +26,11 @@ A_PART = "0123456789abcdef0123456789abcdef"
 # What systemd takes in a unit name's first part: ASCII letters, digits and ":-_.\" (not more than
 # 255 characters with the suffix).
 UNIT_NAME = re.compile(r"[A-Za-z0-9:_.\\-]+")
+
+
+def name_of(kind, request_id, run_part):
+    """The name of one kind of scope; a gate also needs its place in the list."""
+    return scope_names.scope_name(kind, request_id, run_part, 99 if kind == "gate" else None)
 
 
 def units_started(world):
@@ -50,42 +55,86 @@ def another_place(world, records, place):
 
 
 class TheNamesAreMadeOfTheRequestAndTheRunsPart(unittest.TestCase):
-    def test_each_kind_of_scope_has_the_request_and_the_part_in_its_name(self):
-        self.assertEqual(boundary.scope_name("r-1", "p"), "shuttle-run-r-1-p")
-        self.assertEqual(boundary.gate_scope_name("r-1", "p", 2), "shuttle-gate-r-1-p-2")
-        self.assertEqual(boundary.freeze_scope_name("r-1", "p"), "shuttle-freeze-r-1-p")
+    def test_each_kind_of_scope_has_the_name_it_has_always_had(self):
+        """A pin: the names are an interface (a person lists units by them, and the sweep of an
+        older run's areas finds scopes by them), so each kind's string is written out here."""
+        names = {
+            "executor": scope_names.scope_name("executor", "r-1", "p"),
+            "gate": scope_names.scope_name("gate", "r-1", "p", 2),
+            "freeze": scope_names.scope_name("freeze", "r-1", "p"),
+            "setup_freeze": scope_names.scope_name("setup_freeze", "r-1", "p"),
+            "setup": scope_names.scope_name("setup", "r-1", "p"),
+            "closing": scope_names.scope_name("closing", "r-1", "p"),
+        }
+        self.assertEqual(
+            names,
+            {
+                "executor": "shuttle-run-r-1-p",
+                "gate": "shuttle-gate-r-1-p-2",
+                "freeze": "shuttle-freeze-r-1-p",
+                "setup_freeze": "shuttle-freeze-r-1-p-setup",
+                "setup": "shuttle-setup-r-1-p",
+                "closing": "shuttle-closing-r-1-p",
+            },
+        )
+        self.assertEqual(set(names), set(scope_names.KINDS))
 
-    def test_every_function_that_names_a_scope_takes_the_part_and_puts_it_in_the_name(self):
-        """Enumerated, not listed: a new name function that leaves the part out fails here, so
-        a scope leaked under a name without a part cannot go unseen by the real tests, which
-        look only at units that carry a part."""
-        found = [
-            function
-            for module in (boundary, place)
-            for name, function in inspect.getmembers(module, inspect.isfunction)
-            if name.endswith("scope_name") and function.__module__ == module.__name__
-        ]
-        self.assertGreaterEqual(len(found), 3)
-        for function in found:
-            with self.subTest(function=function.__name__):
-                parameters = inspect.signature(function).parameters
-                self.assertIn("run_part", parameters)
-                arguments = {name: 7 if name == "index" else "x-" + name for name in parameters}
-                arguments["run_part"] = A_PART
-                self.assertIn(A_PART, function(**arguments))
+    def test_a_gate_is_named_for_its_place_in_the_list_and_no_other_kind_takes_one(self):
+        self.assertEqual(scope_names.scope_name("gate", "r", "p", 0), "shuttle-gate-r-p-0")
+        self.assertEqual(scope_names.scope_name("gate", "r", "p", 12), "shuttle-gate-r-p-12")
+        for kind in scope_names.KINDS:
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                if kind == "gate":
+                    scope_names.scope_name(kind, "r", "p")
+                else:
+                    scope_names.scope_name(kind, "r", "p", 0)
+
+    def test_a_kind_that_is_not_in_the_closed_set_is_refused(self):
+        for kind in ("", "run", "Gate", "executor ", None, 3):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                scope_names.scope_name(kind, "r", "p")  # type: ignore[arg-type]
+
+    def test_every_kind_takes_the_part_and_puts_it_in_the_name(self):
+        """Over the closed set, not a list: a kind added to it that leaves the part out fails
+        here, so a scope leaked under a name without a part cannot go unseen by the real tests,
+        which look only at units that carry a part."""
+        self.assertGreaterEqual(len(scope_names.KINDS), 6)
+        for kind in scope_names.KINDS:
+            with self.subTest(kind=kind):
+                self.assertIn(A_PART, name_of(kind, "x-id", A_PART))
+                self.assertIn("x-id", name_of(kind, "x-id", A_PART))
+
+    def test_unchanged_the_names_of_one_run_are_all_different(self):
+        """Every kind, and two places for a gate, make another name: two scopes of one run never
+        ask the manager for the same one."""
+        names = [name_of(kind, "r-1", A_PART) for kind in scope_names.KINDS]
+        names.append(scope_names.scope_name("gate", "r-1", A_PART, 0))
+        self.assertEqual(len(set(names)), len(names))
 
     def test_every_request_id_the_code_accepts_makes_a_valid_unit_name_within_the_length(self):
         longest = fixed.ID_CHARACTERS * 2
         for request_id in (*fixed.ID_CHARACTERS, longest[:64]):
-            names = (
-                boundary.scope_name(request_id, A_PART),
-                boundary.gate_scope_name(request_id, A_PART, 99),
-                boundary.freeze_scope_name(request_id, A_PART),
-            )
-            for name in names:
+            for kind in scope_names.KINDS:
+                name = name_of(kind, request_id, A_PART)
                 with self.subTest(name=name):
                     self.assertRegex(boundary.unit_of(name), UNIT_NAME)
                     self.assertLessEqual(len(boundary.unit_of(name)), 255)
+
+    def test_every_name_of_every_kind_is_found_by_the_pattern_for_its_run_and_by_no_other(self):
+        other = "fedcba9876543210fedcba9876543210"
+        pattern = scope_names.unit_pattern(A_PART)
+        for request_id in (*fixed.ID_CHARACTERS, "inj-1"):
+            for kind in scope_names.KINDS:
+                with self.subTest(kind=kind, request_id=request_id):
+                    mine = boundary.unit_of(name_of(kind, request_id, A_PART))
+                    theirs = boundary.unit_of(name_of(kind, request_id, other))
+                    self.assertTrue(fnmatch.fnmatchcase(mine, pattern), mine)
+                    self.assertFalse(fnmatch.fnmatchcase(theirs, pattern), theirs)
+
+    def test_the_pattern_holds_no_character_special_to_the_manager_but_the_stars(self):
+        pattern = scope_names.unit_pattern(A_PART)
+        self.assertEqual(pattern, f"shuttle-*-{A_PART}*")
+        self.assertEqual(set(pattern) & set("?[]\\"), set())
 
     def test_the_runs_part_is_read_back_from_its_request_record(self):
         record = {"header": {"record_id": A_PART, "request_id": "r-1"}, "input": "{}"}
@@ -110,9 +159,9 @@ class ARunsScopes(unittest.TestCase):
             sorted(names),
             sorted(
                 [
-                    boundary.gate_scope_name("inj-1", part, 0),
-                    boundary.scope_name("inj-1", part),
-                    boundary.freeze_scope_name("inj-1", part),
+                    scope_names.scope_name("gate", "inj-1", part, 0),
+                    scope_names.scope_name("executor", "inj-1", part),
+                    scope_names.scope_name("freeze", "inj-1", part),
                 ]
             ),
         )
