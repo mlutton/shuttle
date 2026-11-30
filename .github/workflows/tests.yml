@@ -8,12 +8,10 @@ jobs:
   unit:
     name: tests (unittest)
     runs-on: ubuntu-latest
-    # A run past 10 minutes is a hang. The by-value tests (20 seconds) and the real-process tests
-    # (300 seconds) inside the check step each have a budget (see checks/all.sh), but in this job
-    # those budgets are not what bounds the stage: the report step below reruns the suite under
-    # coverage, always, and shares these 10 minutes with the check step. A hang in the check step
-    # therefore runs the job to this limit, and a normal run is cut off by it before the real
-    # stage's own budget is near.
+    # The check runs once here. Its two test stages run under their own time budgets (TESTS_SECONDS
+    # and REAL_SECONDS in checks/all.sh), and a hang in one ends there with the check's line naming
+    # the stage. The other stages (commits, lint, format, types) and the setup steps have no budget
+    # of their own: this limit is what ends a hang in them, as a job timeout with no stage line.
     timeout-minutes: 10
     env:
       # The tests that run a real executor need the boundary (systemd-run, systemctl, bwrap); with
@@ -38,11 +36,35 @@ jobs:
           # The pull request's own commits, not GitHub's merge of them into the base.
           COMMIT_CHECK_BASE: ${{ github.event.pull_request.base.sha }}
           COMMIT_CHECK_HEAD: ${{ github.event.pull_request.head.sha }}
+
+  report:
+    name: per-run report
+    runs-on: ubuntu-latest
+    # The report never decides whether a pull request can merge, and runs beside the tests job so
+    # that its rerun of the suite under coverage takes no time from that job. checks/report.py ends
+    # a tool run that hangs after RUN_TIMEOUT_SECONDS and then prints one line saying the report
+    # could not be made; this limit sits above one such run plus the setup, so a hung suite ends in
+    # that line. It does not cover several of report.py's tool runs hanging in turn: a job cut off
+    # there costs a missing report, never a verdict.
+    timeout-minutes: 15
+    env:
+      SHUTTLE_REQUIRE_BOUNDARY: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The same clone as the tests job: the report reruns the same suite.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the development tools
+        run: python3 -m pip install -r requirements-dev.txt
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Report tests, time, memory and coverage
-        # A second run of the suite, under coverage (see checks/report.py). It never changes
-        # whether the job passes; if the report cannot be made, it says so in one line. The
-        # same bytes go to the job summary and to the artifact below.
-        if: always()
+        # A run of the suite under coverage (see checks/report.py). It never changes whether the
+        # job passes; if the report cannot be made, it says so in one line. The same bytes go to
+        # the job summary and to the artifact below.
         env:
           # What the report needs to name the pull request's own head, not GitHub's merge.
           REPORT_EVENT_NAME: ${{ github.event_name }}
@@ -53,7 +75,6 @@ jobs:
           ./checks/report.sh > "$RUNNER_TEMP/report.md" || true
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the report as a build artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: report
