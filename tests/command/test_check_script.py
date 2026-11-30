@@ -148,7 +148,7 @@ class CheckScriptTest(unittest.TestCase):
         result = self.check(FAIL_STAGE="real", FAIL_CODE="124")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(
-            self.last_line(result), "check: failed: real (timed out after 120 seconds)"
+            self.last_line(result), "check: failed: real (timed out after 300 seconds)"
         )
 
     def test_a_real_stage_that_fails_for_another_reason_does_not_say_timed_out(self):
