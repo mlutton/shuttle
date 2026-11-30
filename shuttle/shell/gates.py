@@ -3,38 +3,53 @@
 A gate is a command with its own limit. It is read-only by its nature: it is started with PATH
 only in its environment and answers by its exit code (0 yes, 1 no, anything else, a limit passed
 or a start that failed: failed). Each runs in a scope of its own (shuttle.core.boundary) with its
-limit on the scope: nothing here times it. After it ends, when it reported that it started, the scope is stopped by name and seen
-empty, and why it ended is read from the scope; `boundary.gate_answer` decides the answer, and the
+limit on the scope: nothing here times it. After it ends, when it reported that it started, the
+scope is stopped by name and seen empty and why it ended is read from the scope
+(`shuttle.shell.scoped_run`); `boundary.gate_answer` decides the answer, and the
 first that is not a yes refuses the run, naming the gate and its answer.
 """
+
+from typing import Any
 
 from shuttle.core import boundary, decisions, refusals
 from shuttle.core.refusals import Found
 from shuttle.core.shapes import Document, Operations, StepResult
-from shuttle.shell import stop_and_confirm_empty
+from shuttle.shell import scoped_run
 
 POLL_SECONDS = 0.05  # how often the wait for a gate's exit looks again; it is not a deadline
 
 
 def ask_gate(world: Operations, gate: Document, environment: dict[str, str], name: str) -> str:
     """Run one gate in its scope, wait for it to end, and return its answer: yes, no or failed."""
-    try:
+    scope = scoped_run.Scope(
+        world,
+        name,
+        start_reported=boundary.gate_started,
+        stop_only_if_the_start_was_reported=True,
+    )
+
+    def start() -> Any:
         report = world.processes.open_report()
         argv = boundary.gate_argv(
             name, float(gate["limit_seconds"]), [gate["command"], *gate["arguments"]], report
         )
-        process = world.processes.start(argv, environment, report)
+        return world.processes.start(argv, environment, report)
+
+    try:
+        process = scope.begin(start)
     except (OSError, ValueError):
         return refusals.gate_answer(False, None, False)
     while (returncode := world.processes.wait(process, POLL_SECONDS)) is None:
         pass  # the scope ends the gate when its limit runs out
-    said = world.processes.read_report(process)
-    if not boundary.gate_started(said):
-        # This run did not make a scope of that name (the name may be somebody else's): it is
-        # not stopped, and the gate failed.
+    ended = scope.finish()
+    late = ended.late_read_error
+    if late is not None and not isinstance(late, Exception):
+        raise late  # an interrupt or an exit is never dropped; a failed second look is
+    if not ended.start_reported:
         return refusals.gate_answer(False, None, False)
-    why = boundary.why_ended(stop_and_confirm_empty.stop_boundary(world, name))
-    return boundary.gate_answer(said, why, returncode)
+    # the status the wait saw: the read after the stop is only a second look, and a gate's answer
+    # does not hang on it
+    return boundary.gate_answer(ended.report, ended.why, returncode)
 
 
 def run_gates(

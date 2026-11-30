@@ -7,7 +7,7 @@ of the run, a request to restate them and the checks, and is asked for a reply o
 Its text, its standard output (its event stream) and its standard error are in a private folder in
 the records folder (`<request id>.setup-work`, which no executor can see, removed at the
 tear-down); the call is a box of its own with the run's limit, and it is always stopped by name and
-seen empty (`shuttle.shell.part_call`). Shuttle reads nothing from the run area for this call and
+seen empty (`shuttle.shell.part_call`, through `shuttle.shell.scoped_run`). Shuttle reads nothing from the run area for this call and
 writes in it only before any executor exists: the one file the reading check reads.
 
 Each check is decided by Shuttle from what it observed, once the call's box is seen empty

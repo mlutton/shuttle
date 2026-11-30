@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TextIO
 
 from shuttle import __version__
-from shuttle.core import boundary, decisions, fixed, parts, refusals, run_area, statement
+from shuttle.core import decisions, fixed, parts, refusals, run_area, statement
 from shuttle.core.shapes import (
     Conclusion,
     Decision,
@@ -479,10 +479,11 @@ def _clean_up(state: RunState) -> None:
     name = state.get("boundary_name")
     if name and "stop" not in state["facts"]:  # the stop step did not run, or did not finish
         try:
-            empty = boundary.scope_is_empty(
-                stop_and_confirm_empty.stop_boundary(state["world"], name)
-            )
-            state["facts"]["stop"] = "confirmed" if empty else "not_confirmed"
+            ended = stop_and_confirm_empty.scope_of_the_run(state).finish()
+            late = ended.late_read_error
+            if late is not None and not isinstance(late, Exception):
+                raise late  # an interrupt or an exit is never dropped; the stop's read stands
+            state["facts"]["stop"] = "confirmed" if ended.empty else "not_confirmed"
         except BaseException as error:  # the last look at the scope failed
             state["facts"]["stop"] = "not_confirmed"
             state["problems"].setdefault(

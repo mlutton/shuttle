@@ -1,47 +1,27 @@
 """Step 9, stop everything and confirm the scope is empty, and read why it ended.
 
-The scope is stopped by name whatever ended the wait; stopping what is already gone does
-nothing. Empty is seen from the scope's own state, not assumed. The scope's reason for ending
-refines the cause of the wait: the limit is a time limit only when the scope says it timed out,
-and the run is `memory_limit` only when the scope was given a cap and says the kernel ended a
-process in it (`boundary.why_ended`, read here). A capped run whose executor went away by itself
-has its scope read, up to a bound, before it is stopped, so a stop cannot reach the scope ahead
-of the manager's own verdict on the kill and replace it with a success.
+The scope is stopped by name whatever ended the wait, and seen empty, through
+`shuttle.shell.scoped_run`; this step writes what that showed into the run's facts. The scope's
+reason for ending refines the cause of the wait: the limit is a time limit only when the scope
+says it timed out, and the run is `memory_limit` only when the scope was given a cap and says the
+kernel ended a process in it (`boundary.why_ended`).
 """
 
-import contextlib
-from collections.abc import Mapping
-
 from shuttle.core import boundary, decisions, fixed
-from shuttle.core.shapes import Operations, RunState
+from shuttle.core.shapes import RunState
+from shuttle.shell import scoped_run
 
 
-def let_the_scope_settle(world: Operations, name: str) -> None:
-    """Read the scope until it has ended or the bound is reached; nothing is changed. The manager
-    ends a scope itself when its last process has gone, with the kill for a cap as its result."""
-    unit = boundary.unit_of(name)
-    for _ in range(boundary.SETTLE_READS):
-        try:
-            properties = world.boundary.show(unit, boundary.PROPERTIES)
-        except OSError:
-            return
-        if boundary.scope_is_empty(properties):
-            return
-
-
-def stop_boundary(world: Operations, name: str) -> Mapping[str, str] | None:
-    """Stop the scope by name and read its state; None when it cannot be read."""
-    unit = boundary.unit_of(name)
-    with contextlib.suppress(OSError):
-        world.boundary.stop(unit)
-    try:
-        properties = world.boundary.show(unit, boundary.PROPERTIES)
-    except OSError:
-        return None
-    if properties.get("ActiveState") == "failed":
-        with contextlib.suppress(OSError):
-            world.boundary.forget(unit)
-    return properties
+def scope_of_the_run(state: RunState) -> scoped_run.Scope:
+    """The instruction call's scope, made again from what the run's state holds (its name, its
+    process and the cap it was given), so the step and the run's clean-up reach it the same way."""
+    return scoped_run.Scope(
+        state["world"],
+        state["boundary_name"],
+        capped=state.get("memory_limit_bytes") is not None,
+        settle_a_capped_scope=True,
+        process=state.get("boundary_process"),
+    )
 
 
 def _executor_status(state: RunState, returncode: int | None) -> None:
@@ -69,21 +49,20 @@ def _executor_status(state: RunState, returncode: int | None) -> None:
 
 
 def step(state: RunState) -> None:
-    world, facts = state["world"], state["facts"]
-    capped = state.get("memory_limit_bytes") is not None
-    if capped and facts.get("wait") == "exited":
-        let_the_scope_settle(world, state["boundary_name"])
-    properties = stop_boundary(world, state["boundary_name"])
-    empty = boundary.scope_is_empty(properties)
+    facts = state["facts"]
+    ended = scope_of_the_run(state).finish(exited_by_itself=facts.get("wait") == "exited")
+    empty = ended.empty
     facts["stop"] = "confirmed" if empty else "not_confirmed"
     if not empty:
         state.setdefault("boxes_not_empty", []).append("instruction")
         state["problems"]["stop_not_confirmed"] = (
             "the boundary was stopped by name but not seen empty; the place is not to be trusted"
         )
-    facts["wait"] = boundary.cause_of_end(facts.get("wait"), boundary.why_ended(properties, capped))
-    report = world.processes.read_report(state["boundary_process"])
-    returncode = world.processes.wait(state["boundary_process"], boundary.GRACE_SECONDS)
+    facts["wait"] = boundary.cause_of_end(facts.get("wait"), ended.why)
+    if ended.late_read_error is not None:
+        # what the stop's read showed is written above; a failed read after it fails the step
+        raise ended.late_read_error
+    report, returncode = ended.report, ended.returncode
     if boundary.launch_failed(facts["wait"], report):
         facts["launch"] = "failed"
         state["problems"]["launch"] = (
