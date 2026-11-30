@@ -35,10 +35,12 @@ class Ended:
     returncode: int | None  # the process's exit status when one was read, else None
     seconds: float  # from `begin` to the end of `finish`; 0.0 when `begin` was never called
     report: str  # what the process wrote to its report, read once; "" when there was none
-    # The read of the exit status or of the report after the stop raised. What the stop's read
-    # showed is in the other fields all the same; what is not read is None or "". What the
-    # failure means for its step is the caller's to decide (raise it, as a step does, or not).
-    late_read_error: Exception | None
+    # What the read of the exit status or of the report after the stop raised, of any type. What
+    # the stop's read showed is in the other fields all the same; what is not read is None or "".
+    # What the failure means for its step is the caller's to decide, but a caller must not drop
+    # one that is not an `Exception` (an interrupt or an exit): it raises it, after it has
+    # written what the stop's read showed.
+    late_read_error: BaseException | None
 
 
 class Scope:
@@ -62,8 +64,11 @@ class Scope:
         # Only the instruction call reads a capped scope until it settles before stopping it
         # (so a stop cannot replace the manager's verdict on a kill with a success); the setup
         # and closing calls are capped too and do not, and no reason is recorded for that. Every
-        # caller that waits passes `exited_by_itself` to `finish`, so removing the switch makes
-        # every capped scope whose process went away by itself settle, and nothing else differs.
+        # caller that waits and is capped passes `exited_by_itself` to `finish` (the setup, closing
+        # and instruction calls; a gate is never capped), so removing the switch makes those
+        # settle and nothing else differs. The run's clean-up does not know how the process
+        # ended and passes nothing: a capped scope that only the clean-up finishes is not settled,
+        # with or without the switch.
         settle_a_capped_scope: bool = False,
         process: Any = None,
     ) -> None:
@@ -116,7 +121,8 @@ class Scope:
         """Stop the scope by name, read it, and say what was seen. A second call returns the
         first answer. `exited_by_itself`: the caller's wait saw the process exit (rather than a
         signal), which is when a capped scope is settled first. It does not raise for a failed read
-        of the exit status or the report after the stop (see `Ended.late_read_error`)."""
+        of the exit status or the report after the stop, whatever its type (see
+        `Ended.late_read_error`)."""
         if self._ended is not None:
             return self._ended
         world, process = self._world, self.process
@@ -133,7 +139,7 @@ class Scope:
                 code = world.processes.wait(process, boundary.GRACE_SECONDS)
                 if report is None:
                     report = world.processes.read_report(process)  # once; it closes the report
-            except Exception as error:
+            except BaseException as error:  # handed back, never dropped: see `Ended`
                 late = error
         report = report or ""
         properties = self._properties

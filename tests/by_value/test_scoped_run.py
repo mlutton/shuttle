@@ -17,6 +17,7 @@ from shuttle.shell import part_call, run, scoped_run
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
 scenes = importlib.import_module("rehearsal.scene")
+tcc = importlib.import_module("by_value.test_closing_call")
 
 NAME = "shuttle-run-sr-0123456789abcdef0123456789abcdef"
 UNIT = boundary.unit_of(NAME)
@@ -307,6 +308,18 @@ class EveryCallerPassesWhatItKnows(unittest.TestCase):
 
     def test_unchanged_with_the_switch_off_the_setup_call_is_read_once_after_the_stop(self):
         self.assertEqual(self.settle_reads_of_the_setup_call(False), 1)
+
+
+class TheCallsAsTheyAreMade(unittest.TestCase):
+    def test_unchanged_the_setup_and_closing_calls_do_not_settle_a_capped_scope(self):
+        """The default of the switch parameter of `make_the_call` is pinned here, through a whole
+        run: each call's scope is read once, after its stop."""
+        world = tcc.asked_thrice(doc=tcc.document(memory_limit_bytes=64 * 1024 * 1024))
+        scenes.run_in(world)
+        for prefix in ("shuttle-setup-", "shuttle-closing-"):
+            with self.subTest(prefix=prefix):
+                shows = [a for a, _ in world.calls("boundary.show") if a[0].startswith(prefix)]
+                self.assertEqual(len(shows), 1)
 
 
 class TheInstructionCallKeepsWhatTheStopRead(unittest.TestCase):

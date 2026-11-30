@@ -42,6 +42,9 @@ def ask_gate(world: Operations, gate: Document, environment: dict[str, str], nam
     while (returncode := world.processes.wait(process, POLL_SECONDS)) is None:
         pass  # the scope ends the gate when its limit runs out
     ended = scope.finish()
+    late = ended.late_read_error
+    if late is not None and not isinstance(late, Exception):
+        raise late  # an interrupt or an exit is never dropped; a failed second look is
     if not ended.start_reported:
         return refusals.gate_answer(False, None, False)
     # the status the wait saw: the read after the stop is only a second look, and a gate's answer

@@ -1,0 +1,202 @@
+"""By value, through the real steps on the simulated world: what a run records when a read after
+a scope's stop fails.
+
+Every site that finishes a scope (a gate, the setup call, the closing call, the instruction
+call's stop step, the run's clean-up) is crossed with how its thing ended (by itself, by its
+time limit, by the memory cap where the site is capped, not seen empty), with which read after
+the stop fails (the wait for the exit status, the read of the report) and with what is raised (an
+`OSError`, a `RuntimeError`, a `KeyboardInterrupt`, a `SystemExit`). The cells are generated from
+those lists. The expected record of a cell is what Shuttle recorded before the scope module
+existed for the same fault at the same point (`saved_output/late_reads_at_base.json`, made by
+`python tests/by_value/test_late_reads.py --write` on that code). Two sites have no such read
+before the module (a gate's and the clean-up's wait after the stop): their expected record is
+that of the same run without the fault, and an interrupt or an exit must still interrupt. The two
+freezes make no read after the stop, so they have no cells.
+"""
+
+import importlib
+import io
+import itertools
+import json
+import os
+import sys
+import unittest
+
+from shuttle.core import boundary
+from shuttle.shell import run
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+scenes = importlib.import_module("rehearsal.scene")
+receipts = importlib.import_module("rehearsal.receipts")
+tcc = importlib.import_module("by_value.test_closing_call")
+
+SAVED = os.path.join(HERE, "saved_output", "late_reads_at_base.json")
+CAP = 64 * 1024 * 1024
+GATE = {"name": "quota", "command": "gate", "arguments": [], "limit_seconds": 5}
+STOP_STEP = "stop_everything_and_confirm_empty"
+
+SITES = ("gate", "setup_call", "closing_call", "instruction", "clean_up")
+ENDINGS = ("by_itself", "time_limit", "memory_cap", "not_seen_empty")
+LATE_READS = ("wait", "report")
+RAISED = {
+    "OSError": lambda: OSError("injected"),
+    "RuntimeError": lambda: RuntimeError("injected"),
+    "KeyboardInterrupt": KeyboardInterrupt,
+    "SystemExit": lambda: SystemExit(2),
+}
+INTERRUPTS = ("KeyboardInterrupt", "SystemExit")
+NO_BASE_READ = ("gate", "clean_up")  # no read after the stop before the module
+CAPPED = ("setup_call", "closing_call", "instruction", "clean_up")  # a gate is never capped
+FIRST_START = {"gate": 1, "setup_call": 1, "instruction": 1, "clean_up": 1, "closing_call": 3}
+
+
+def cells():
+    """Every cell as (site, ending, late read, raised); the combinations that cannot be made (a
+    gate with a cap, a gate's report read, which is made before the stop) are not in it."""
+    for site, ending, late, raised in itertools.product(SITES, ENDINGS, LATE_READS, RAISED):
+        if ending == "memory_cap" and site not in CAPPED:
+            continue
+        if site == "gate" and late == "report":
+            continue
+        yield site, ending, late, raised
+
+
+def cell_id(cell):
+    return "|".join(cell)
+
+
+def behaviour(ending):
+    return {
+        "by_itself": {},
+        "time_limit": {"times_out": True},
+        "memory_cap": {"oom_kills": True},
+        "not_seen_empty": {},
+    }[ending]
+
+
+def world_of(site, ending):
+    doc_extra = {"memory_limit_bytes": CAP} if ending == "memory_cap" else {}
+    if site in ("setup_call", "closing_call"):
+        document = tcc.document(**doc_extra)
+        # the first start is the setup call, the second the instruction, the third the closing call
+        world = tcc.asked_thrice(
+            behaviour(ending) if site == "setup_call" else None,
+            None,
+            behaviour(ending) if site == "closing_call" else None,
+            document,
+        )
+    elif site == "gate":
+        world = scenes.scene(scenes.document(gates=[GATE], **doc_extra))
+        world.program("gate", **behaviour(ending))
+    else:
+        world = scenes.scene(scenes.document(**doc_extra), **behaviour(ending))
+    if ending == "not_seen_empty":  # the scope's state cannot be read from the start on
+        world.on_call(
+            "processes.start",
+            lambda: world.will_raise("boundary.show", OSError("no bus"), nth=None),
+            nth=FIRST_START[site],
+        )
+    return world
+
+
+def arm(world, site, late, error):
+    """Make the first read after the stop of this site's scope raise `error`."""
+    op = "processes.wait" if late == "wait" else "processes.read_report"
+    seen = [0]
+    # of the reads after a stop, the instruction call's is the second of a run of three calls
+    target = {"closing_call": 3}.get(site, 1)
+
+    def maybe():
+        _, args, _ = world.log[-1]
+        if late == "wait" and not (len(args) > 1 and args[1] == boundary.GRACE_SECONDS):
+            return
+        seen[0] += 1
+        if seen[0] == target:
+            raise error
+
+    world.on_call(op, maybe, nth=None)
+
+
+def view(world, lines, state):
+    receipt = scenes.outcome(world)["receipt"]
+    execution = receipt["execution"]
+    return {
+        "lines": lines,
+        "ending": receipts.flat(receipt)["ending"],
+        "parts": {
+            name: execution.get(name) for name in ("setup_part", "instruction_part", "closing_part")
+        },
+        "anomalies": execution.get("anomalies"),
+        # what the run held when it concluded, which a clean-up after the record can change
+        "state": {
+            "stop": state["facts"].get("stop"),
+            "boxes_not_empty": state.get("boxes_not_empty"),
+            "problems": sorted(state["problems"]),
+        },
+    }
+
+
+def record_of(cell, inject=True):
+    site, ending, late, raised = cell
+    world = world_of(site, ending)
+    if inject:
+        arm(world, site, late, RAISED[raised]())
+    steps = run.STEPS
+    if site == "clean_up":  # the stop step never runs, so the run's clean-up stops the scope
+        steps = [step for step in run.STEPS if step[0] != STOP_STEP]
+    out, err = io.StringIO(), io.StringIO()
+    state = {
+        "document_path": scenes.DOCUMENT,
+        "out": out,
+        "err": err,
+        "world": world.operations,
+        "facts": {},
+        "stand_ins": {},
+        "problems": {},
+        "signal": None,
+    }
+    run._the_run(steps, state)
+    return json.loads(
+        json.dumps(view(world, out.getvalue().splitlines(), state), sort_keys=True, default=str)
+    )
+
+
+class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
+    def test_the_table_has_the_cells_it_was_made_for(self):
+        self.assertEqual(len(list(cells())), 12 + 4 * (4 * 2 * 4))
+
+    def test_every_cell_records_what_the_code_before_the_module_recorded(self):
+        with open(SAVED, encoding="utf-8") as f:
+            expected = json.load(f)
+        self.assertEqual(sorted(expected), sorted(cell_id(c) for c in cells()))
+        for cell in cells():
+            with self.subTest(cell=cell_id(cell)):
+                self.check(cell, record_of(cell), expected[cell_id(cell)])
+
+    def check(self, cell, got, expected):
+        site, _, _, raised = cell
+        if site not in NO_BASE_READ or raised not in INTERRUPTS:
+            self.assertEqual(got, expected)
+            return
+        self.assertNotEqual(got, expected)  # the interrupt interrupts
+        if site == "gate":
+            self.assertEqual(got["ending"]["failed_step"], "gates")
+        else:
+            self.assertEqual(got["state"]["stop"], "not_confirmed")
+
+
+def write():
+    """Make the saved records: run on the code before the scope module, where a gate's and the
+    clean-up's reads after the stop do not exist, so those cells are made without the fault."""
+    saved = {cell_id(c): record_of(c, inject=c[0] not in NO_BASE_READ) for c in cells()}
+    with open(SAVED, "w", encoding="utf-8") as f:
+        json.dump(saved, f, sort_keys=True, indent=0)
+        f.write("\n")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--write"]:
+        write()
+    else:
+        unittest.main()

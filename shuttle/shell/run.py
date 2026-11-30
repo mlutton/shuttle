@@ -480,6 +480,9 @@ def _clean_up(state: RunState) -> None:
     if name and "stop" not in state["facts"]:  # the stop step did not run, or did not finish
         try:
             ended = stop_and_confirm_empty.scope_of_the_run(state).finish()
+            late = ended.late_read_error
+            if late is not None and not isinstance(late, Exception):
+                raise late  # an interrupt or an exit is never dropped; the stop's read stands
             state["facts"]["stop"] = "confirmed" if ended.empty else "not_confirmed"
         except BaseException as error:  # the last look at the scope failed
             state["facts"]["stop"] = "not_confirmed"
