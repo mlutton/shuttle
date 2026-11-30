@@ -192,6 +192,9 @@ stage types 0 "$PYTHON" -m mypy
 # a developer's machine. As of 2026-11-29 its usual time on the hosted runner is under half
 # of REAL_SECONDS. The limit exists to end a test that never returns, so keep it well above that
 # time: raise it when a normal run comes near it, and do not lower it to make the stage faster.
+# In the hosted tests job, though, the stage is bounded by the job's own limit
+# (.github/workflows/tests.yml), which the report step's coverage rerun of the suite shares, so
+# REAL_SECONDS is not the room the stage has there; look at that limit first.
 # The two folders run in one command, so the one budget covers both.
 stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$PYTHON" -m unittest discover -s tests/by_value -t tests
 stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c \
