@@ -18,7 +18,7 @@ import os
 import re
 import sys
 
-from shuttle.core import boundary, place
+from shuttle.core import place, scope_names
 from shuttle.core.shapes import NotARegularFile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1049,7 +1049,7 @@ class ContractCases:
     def freeze(self, where, opening, request_id="contract-1"):
         harness = self.harness
         command = place.freeze_argv(
-            boundary.freeze_scope_name(request_id, self.world.identity.new_id()),
+            scope_names.scope_name("freeze", request_id, self.world.identity.new_id()),
             60,
             where,
             opening,
