@@ -6,10 +6,13 @@ or a start that failed: failed). Each runs in a scope of its own (shuttle.core.b
 limit on the scope: nothing here times it. After it ends the scope is stopped by name and seen
 empty and why it ended is read from the scope (`shuttle.shell.scoped_run`), whether or not it
 reported that it started and after a start that failed, since a start that was not reported may
-still have made the scope; `boundary.gate_answer` decides the answer, and the
-first that is not a yes refuses the run, naming the gate and its answer.
+still have made the scope. The same holds whatever ends the wait for the gate, an error or an
+interrupt included: the scope is stopped by name and the error goes on. `boundary.gate_answer`
+decides the answer, and the first that is not a yes refuses the run, naming the gate and its
+answer.
 """
 
+import contextlib
 from typing import Any
 
 from shuttle.core import boundary, decisions, refusals
@@ -41,8 +44,15 @@ def ask_gate(
         process = scopes.start(scope, start)
     except (OSError, ValueError):
         return refusals.gate_answer(False, None, False)
-    while (returncode := world.processes.wait(process, POLL_SECONDS)) is None:
-        pass  # the scope ends the gate when its limit runs out
+    try:
+        while (returncode := world.processes.wait(process, POLL_SECONDS)) is None:
+            pass  # the scope ends the gate when its limit runs out
+    except BaseException:
+        # whatever ends the wait, the scope is not left to its own limit: it is stopped by name
+        # and read, and the error that ended the wait goes on, not one the stop itself raises
+        with contextlib.suppress(Exception):
+            scopes.finish(scope)
+        raise
     ended = scopes.finish(scope)
     late = ended.late_read_error
     if late is not None and not isinstance(late, Exception):
