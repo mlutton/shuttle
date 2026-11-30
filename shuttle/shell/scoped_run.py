@@ -80,7 +80,7 @@ class Scopes:
         self._world = world
         self._request_id = request_id
         self._run_part = run_part
-        # Held by the identifier's own object, not by what it equals: a stand-in that compares
+        # Keyed by the identifier's own object, not by what it equals: a stand-in that compares
         # equal to an issued identifier is not one.
         self._issued: dict[int, tuple[ScopeId, _OneScope]] = {}
 
@@ -144,8 +144,10 @@ class Scopes:
         return self._of(scope).finish(exited_by_itself)
 
     def _of(self, scope: object) -> "_OneScope":
+        # Found by the object's own address, which no other live object has: the identifiers
+        # issued are held here, so none can be gone and its address given to a stand-in.
         held = self._issued.get(id(scope))
-        if type(scope) is not ScopeId or held is None or held[0] is not scope:
+        if held is None:
             raise NotThisRunsScope(
                 f"{scope!r} is not a scope this run began; nothing was stopped, and a scope is "
                 "finished only with the identifier `begin` gave for it"
