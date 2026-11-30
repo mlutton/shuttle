@@ -191,8 +191,14 @@ def write():
     clean-up's reads after the stop do not exist, so those cells are made without the fault."""
     saved = {cell_id(c): record_of(c, inject=c[0] not in NO_BASE_READ) for c in cells()}
     with open(SAVED, "w", encoding="utf-8") as f:
-        json.dump(saved, f, sort_keys=True, indent=0)
-        f.write("\n")
+        f.write("{\n")
+        f.write(
+            ",\n".join(
+                f"{json.dumps(k)}: {json.dumps(v, sort_keys=True)}"
+                for k, v in sorted(saved.items())
+            )
+        )
+        f.write("\n}\n")
 
 
 if __name__ == "__main__":
