@@ -3,8 +3,9 @@
 The setup call and the closing call each run in a scope of their own (named for the call, with
 their own limit), start the driver's command with the text they are sent on standard input and
 their standard output and standard error in files Shuttle made new in a private folder of its own
-(never in the run area, never in any box), and are always stopped by name and seen empty (`shuttle.shell.scoped_run`), whatever
-happens inside. This is the one place that does it; what the call is for, what is read of its
+(never in the run area, never in any box), and are always stopped by name and seen empty
+(`shuttle.shell.scoped_run` does that), whatever happens inside. This is the one place that makes
+such a call; what the call is for, what is read of its
 output and what its end means are each step's own.
 """
 
