@@ -33,7 +33,7 @@ class Ended:
     empty: bool  # the scope was seen settled; a state that could not be read is never empty
     why: str  # `boundary.why_ended` of the state read after the stop
     returncode: int | None  # the process's exit status when one was read, else None
-    seconds: float  # from the making of the Scope to the end of `finish`
+    seconds: float  # from `begin` to the end of `finish`; 0.0 when `begin` was never called
     report: str  # what the process wrote to its report, read once; "" when there was none
 
 
@@ -74,7 +74,7 @@ class Scope:
         self._start_reported = start_reported
         self._only_if_reported = stop_only_if_the_start_was_reported
         self._settle = settle_a_capped_scope
-        self._made_at = world.clock.now()
+        self._began_at: float | None = None
         self._looked = False  # the state after the stop has been read (or could not be)
         self._properties: Mapping[str, str] | None = None
         self._stop_sent = False
@@ -89,6 +89,7 @@ class Scope:
 
         Whatever goes wrong inside `launch`, a signal turned into an exception included, the
         scope is stopped by name and the exception goes on."""
+        self._began_at = self._world.clock.now()
         try:
             launched = launch()
         except BaseException:
@@ -128,7 +129,7 @@ class Scope:
             boundary.scope_is_empty(properties),
             boundary.why_ended(properties, self._capped),
             code,
-            world.clock.now() - self._made_at,
+            0.0 if self._began_at is None else world.clock.now() - self._began_at,
             report,
         )
         return self._ended

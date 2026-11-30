@@ -8,7 +8,7 @@ freeze that does not give a whole answer is a failed closing freeze: no closing 
 """
 
 from shuttle.core import boundary, place
-from shuttle.core.shapes import RunState, StepResult
+from shuttle.core.shapes import FreezeAnswer, RunState, StepResult
 from shuttle.shell import scoped_run
 
 
@@ -28,7 +28,8 @@ def freeze(state: RunState, scope_name: str) -> StepResult:
         if value is not None:
             environment[variable] = value
     answer = None
-    try:
+
+    def freeze_it() -> FreezeAnswer:
         command = place.freeze_argv(
             scope_name,
             float(raw.get("freeze_limit_seconds") or raw["time_limit_seconds"]),
@@ -36,7 +37,10 @@ def freeze(state: RunState, scope_name: str) -> StepResult:
             opening["fingerprint"],
             source["request_id"],
         )
-        answer = scope.begin(lambda: world.git.freeze(command, environment), a_process=False)
+        return world.git.freeze(command, environment)
+
+    try:
+        answer = scope.begin(freeze_it, a_process=False)
     except (OSError, ValueError):
         answer = None
     finally:  # whatever happened, nothing of the freeze's is left running
