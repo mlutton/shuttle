@@ -1,9 +1,10 @@
 """By value, on the simulated world: the module that runs a thing in a scope of its own.
 
 What `finish` reports for a scope that ended, timed out, went over its cap or was not seen
-empty; that a second `finish` gives the first answer after the scope was forgotten; that `begin`
-stops by name when the start raises; and what each of the two temporary switches does. A test
-whose name starts with `unchanged` pins what the sites did before the module existed.
+empty; that only an identifier the run's `Scopes` issued is finished or started; that a second
+`finish` gives the first answer after the scope was forgotten; that `start` stops by name when the
+launch raises, a gate's included; and what the temporary switch does. A test whose name starts
+with `unchanged` pins what the sites did before the module existed.
 """
 
 import contextlib
@@ -27,6 +28,8 @@ PART = "0123456789abcdef0123456789abcdef"
 NAME = scope_names.scope_name("executor", REQUEST, PART)
 GATE_NAME = scope_names.scope_name("gate", REQUEST, PART, 0)
 UNIT = boundary.unit_of(NAME)
+GATE_UNIT = boundary.unit_of(GATE_NAME)
+STARTED = '{"child-pid": 2}\n'  # what a started scope's report holds in the simulated world
 
 
 class Bound:
@@ -222,17 +225,17 @@ class FinishTwice(AScopeInTheWorld):
         self.assertEqual(scope.finish(), ended)
         self.assertEqual(self.shows(), 1)
 
-    def test_a_wait_that_fails_after_the_stop_is_handed_back_and_reads_no_report(self):
+    def test_a_wait_that_fails_after_the_stop_is_handed_back_and_the_report_is_still_read(self):
         scope = self.scope()
         process = self.begun(scope, times_out=True)
         self.ops.processes.wait(process, 0)
         self.world.will_raise("processes.wait", RuntimeError("injected"), nth=2)
         ended = scope.finish()
         self.assertEqual(
-            (ended.why, ended.returncode, ended.report), (boundary.TIMED_OUT, None, "")
+            (ended.why, ended.returncode, ended.report), (boundary.TIMED_OUT, None, STARTED)
         )
         self.assertIsNotNone(ended.late_read_error)
-        self.assertEqual(self.world.calls("processes.read_report"), [])
+        self.assertEqual(len(self.world.calls("processes.read_report")), 1)
 
     def test_the_second_finish_is_the_first_answer_and_reads_nothing_again(self):
         scope = self.scope()
@@ -307,47 +310,33 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
             self.scope().begin(lambda name: {}["no"])
 
 
-class TheTwoTemporarySwitches(AScopeInTheWorld):
+class TheTemporarySwitch(AScopeInTheWorld):
     def gate_scope(self, **options):
         return self.scope("gate", 0, start_reported=boundary.gate_started, **options)
 
-    def test_a_switch_that_waits_for_the_report_needs_a_reader_of_it(self):
-        with self.assertRaises(ValueError):
-            self.scope(stop_only_if_the_start_was_reported=True)
-
-    def test_unchanged_a_gate_whose_start_was_not_reported_is_not_stopped(self):
-        scope = self.gate_scope(stop_only_if_the_start_was_reported=True)
-        self.world.program("tool", fails_to_start=True)
-        process = scope.begin(self.start(gate=True))
-        self.ops.processes.wait(process, 0)
-        ended = scope.finish()
-        self.assertEqual(
-            (ended.start_reported, ended.stop_sent, self.world.calls("boundary.stop")),
-            (False, False, []),
-        )
-
-    def test_unchanged_a_gate_whose_start_was_reported_is_stopped(self):
-        scope = self.gate_scope(stop_only_if_the_start_was_reported=True)
-        self.world.program("tool", exit_code=0)
-        process = scope.begin(self.start(gate=True))
-        self.ops.processes.wait(process, 0)
-        ended = scope.finish()
-        self.assertEqual((ended.start_reported, ended.stop_sent, ended.empty), (True, True, True))
-
-    def test_unchanged_a_gate_whose_start_raised_is_not_stopped_either(self):
-        scope = self.gate_scope(stop_only_if_the_start_was_reported=True)
-        with self.assertRaises(OSError):
-            scope.begin(self.start("no-such-gate", gate=True))
-        self.assertEqual(self.world.calls("boundary.stop"), [])
-        self.assertFalse(scope.finish().stop_sent)
-
-    def test_without_the_switch_a_start_that_was_not_reported_is_stopped(self):
+    def test_a_gate_whose_start_was_not_reported_is_stopped_all_the_same(self):
         scope = self.gate_scope()
         self.world.program("tool", fails_to_start=True)
         process = scope.begin(self.start(gate=True))
         self.ops.processes.wait(process, 0)
         ended = scope.finish()
         self.assertEqual((ended.start_reported, ended.stop_sent), (False, True))
+        self.assertEqual([a[0] for a, _ in self.world.calls("boundary.stop")], [GATE_UNIT])
+
+    def test_a_gate_whose_start_was_reported_is_stopped(self):
+        scope = self.gate_scope()
+        self.world.program("tool", exit_code=0)
+        process = scope.begin(self.start(gate=True))
+        self.ops.processes.wait(process, 0)
+        ended = scope.finish()
+        self.assertEqual((ended.start_reported, ended.stop_sent, ended.empty), (True, True, True))
+
+    def test_a_gate_whose_start_raised_is_stopped_by_name_too(self):
+        scope = self.gate_scope()
+        with self.assertRaises(OSError):
+            scope.begin(self.start("no-such-gate", gate=True))
+        self.assertEqual([a[0] for a, _ in self.world.calls("boundary.stop")], [GATE_UNIT])
+        self.assertTrue(scope.finish().stop_sent)
 
     def settled_reads(self, capped, switch, exited):
         world = simulated.SimulatedWorld()

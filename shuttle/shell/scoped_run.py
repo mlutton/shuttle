@@ -91,14 +91,6 @@ class Scopes:
         position: int | None = None,
         capped: bool = False,
         start_reported: Callable[[str], bool] | None = None,
-        # TEMPORARY SWITCH, to be removed: it preserves what a gate does today. A gate's scope is
-        # stopped only when its report says it started. The comment that commit b072a8f added to
-        # the gate gave the reason: a start that was not reported may not have made a scope of
-        # this run (the name may be another's). Every other site stops always. The switch also
-        # holds back the stop `start` makes after a failed start, since a start that failed
-        # reported nothing. Now that the module makes the names and stops only its own, the
-        # reason is gone and removing the switch makes the stop unconditional.
-        stop_only_if_the_start_was_reported: bool = False,
         # TEMPORARY SWITCH, to be removed: it preserves what the instruction call does today.
         # Only the instruction call reads a capped scope until it settles before stopping it
         # (so a stop cannot replace the manager's verdict on a kill with a success); the setup
@@ -113,10 +105,9 @@ class Scopes:
         """Make a scope of this run, of `kind` (and `position`, for a gate), and return its
         identifier. Nothing is asked of the world. `capped`: the scope will be started with a
         memory cap (`why_ended` reads that). `start_reported`: says whether the report text shows
-        the start; needed by the first switch. A kind or position `scope_name` refuses is a
+        the start, which `Ended.start_reported` then tells (the caller decides what a start that
+        was not reported means). A kind or position `scope_name` refuses is a
         ValueError."""
-        if stop_only_if_the_start_was_reported and start_reported is None:
-            raise ValueError("a stop that waits for the start's report needs a reader of it")
         name = scope_names.scope_name(kind, self._request_id, self._run_part, position)
         identifier = ScopeId(kind, position)
         self._issued[id(identifier)] = (
@@ -126,7 +117,6 @@ class Scopes:
                 name,
                 capped,
                 start_reported,
-                stop_only_if_the_start_was_reported,
                 settle_a_capped_scope,
             ),
         )
@@ -140,8 +130,7 @@ class Scopes:
         only when the thing is done, and its answer is the caller's.
 
         Whatever goes wrong inside `launch`, a signal turned into an exception included, the
-        scope is stopped by name (unless the gate switch holds the stop back) and the exception
-        goes on. If that stop or its read fails too, the scope reads as not seen empty from then
+        scope is stopped by name and the exception goes on. If that stop or its read fails too, the scope reads as not seen empty from then
         on; the exception that goes on is the first."""
         return self._of(scope).start(launch, a_process)
 
@@ -174,7 +163,6 @@ class _OneScope:
         name: str,
         capped: bool,
         start_reported: Callable[[str], bool] | None,
-        only_if_reported: bool,
         settle: bool,
     ) -> None:
         self._world = world
@@ -182,7 +170,6 @@ class _OneScope:
         self._process: Any = None
         self._capped = capped
         self._start_reported = start_reported
-        self._only_if_reported = only_if_reported
         self._settle = settle
         self._began_at: float | None = None
         self._looked = False  # the state after the stop has been read (or could not be)
@@ -195,13 +182,12 @@ class _OneScope:
         try:
             launched = launch(self._name)
         except BaseException:
-            if not self._only_if_reported:
-                try:
-                    self._stop_and_read()
-                except Exception:
-                    # a failure of the stop itself must not hide the one being handled, and a
-                    # scope that could not be read is never later read as empty
-                    self._properties, self._looked = None, True
+            try:
+                self._stop_and_read()
+            except Exception:
+                # a failure of the stop itself must not hide the one being handled, and a
+                # scope that could not be read is never later read as empty
+                self._properties, self._looked = None, True
             raise
         if a_process:
             self._process = launched
@@ -211,22 +197,23 @@ class _OneScope:
         if self._ended is not None:
             return self._ended
         world, process = self._world, self._process
-        report: str | None = None
-        if self._only_if_reported:
-            report = "" if process is None else world.processes.read_report(process)
-        if not self._looked and not (self._only_if_reported and not self._reported(report)):
+        if not self._looked:
             if self._settle and self._capped and exited_by_itself:
                 self._let_it_settle()
             self._stop_and_read()
-        code, late = None, None
+        code, late, report = None, None, ""
         if process is not None:
+            # two reads, each kept or failed on its own: a failed wait for the status does not
+            # take the report with it (a gate's answer needs it), and the first failure is the one
+            # handed back
             try:
                 code = world.processes.wait(process, boundary.GRACE_SECONDS)
-                if report is None:
-                    report = world.processes.read_report(process)  # once; it closes the report
             except BaseException as error:  # handed back, never dropped: see `Ended`
                 late = error
-        report = report or ""
+            try:
+                report = world.processes.read_report(process)  # once; it closes the report
+            except BaseException as error:  # handed back, never dropped: see `Ended`
+                late = error if late is None else late
         properties = self._properties
         self._ended = Ended(
             None if self._start_reported is None else self._reported(report),

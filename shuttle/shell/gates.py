@@ -3,9 +3,10 @@
 A gate is a command with its own limit. It is read-only by its nature: it is started with PATH
 only in its environment and answers by its exit code (0 yes, 1 no, anything else, a limit passed
 or a start that failed: failed). Each runs in a scope of its own (shuttle.core.boundary) with its
-limit on the scope: nothing here times it. After it ends, when it reported that it started, the
-scope is stopped by name and seen empty and why it ended is read from the scope
-(`shuttle.shell.scoped_run`); `boundary.gate_answer` decides the answer, and the
+limit on the scope: nothing here times it. After it ends the scope is stopped by name and seen
+empty and why it ended is read from the scope (`shuttle.shell.scoped_run`), whether or not it
+reported that it started and after a start that failed, since a start that was not reported may
+still have made the scope; `boundary.gate_answer` decides the answer, and the
 first that is not a yes refuses the run, naming the gate and its answer.
 """
 
@@ -27,12 +28,7 @@ def ask_gate(
     position: int,
 ) -> str:
     """Run one gate in its scope, wait for it to end, and return its answer: yes, no or failed."""
-    scope = scopes.begin(
-        "gate",
-        position=position,
-        start_reported=boundary.gate_started,
-        stop_only_if_the_start_was_reported=True,
-    )
+    scope = scopes.begin("gate", position=position, start_reported=boundary.gate_started)
 
     def start(name: str) -> Any:
         report = world.processes.open_report()
