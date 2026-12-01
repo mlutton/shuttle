@@ -3,9 +3,10 @@ interrupt or an exit is never the one a caller drops, and a failing clock never 
 stop was confirmed.
 
 Last, which callers raise the clock's error (made after the answer is complete) and which ignore
-it: the gate, the setup and closing calls and the two freezes raise it, because they use the
-seconds or the gate's guard does not drop it; the instruction call's stop step and the run's
-clean-up ignore it, because they never read the clock for a duration.
+it: the gate, the setup and closing calls and the closing freeze raise it; the freeze after the
+setup call raises an interrupt and reads an ordinary error as "cannot tell"; the instruction
+call's stop step and the run's clean-up ignore it, because they never read the clock for a
+duration.
 
 Both reads after the stop (the wait for the exit status and the read of the report) fail in the
 same finish, with an ordinary error from one and an interrupt or an exit from the other, in each
@@ -203,7 +204,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
         scenes.run_in(world, steps=steps)
         return caught
 
-    def test_the_gate_raises_it(self):
+    def test_unchanged_the_gate_raises_it(self):
         for name, make in CLOCK_ERRORS.items():
             with self.subTest(name):
                 world = simulated.SimulatedWorld()
@@ -216,7 +217,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                     gates.ask_gate(ops, scopes, gate, {}, 0)
                 self.assertTrue(seen["done"])
 
-    def test_the_setup_and_closing_calls_raise_it(self):
+    def test_unchanged_the_setup_and_closing_calls_raise_it(self):
         for which, nth in (("setup", 1), ("closing", 3)):
             for name, make in CLOCK_ERRORS.items():
                 with self.subTest(f"{which}: {name}"):
@@ -226,7 +227,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                     self.assertTrue(seen["done"])
                     self.assertEqual([type(error) for error in caught], [type(make())])
 
-    def test_the_closing_freeze_raises_it(self):
+    def test_unchanged_the_closing_freeze_raises_it(self):
         for name, make in CLOCK_ERRORS.items():
             with self.subTest(name):
                 world = scenes.scene()
@@ -235,7 +236,9 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                 self.assertTrue(seen["done"])
                 self.assertEqual([type(error) for error in caught], [type(make())])
 
-    def test_the_setup_freeze_raises_an_interrupt_and_reads_any_other_error_as_cannot_tell(self):
+    def test_unchanged_the_setup_freeze_raises_an_interrupt_and_reads_any_other_error_as_cannot_tell(
+        self,
+    ):
         for name, make in CLOCK_ERRORS.items():
             with self.subTest(name):
                 world = tcc.asked_thrice()
@@ -248,7 +251,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                 else:
                     self.assertEqual([type(error) for error in caught], [type(make())])
 
-    def test_the_cleanup_ignores_it(self):
+    def test_unchanged_the_cleanup_ignores_it(self):
         for name, make in CLOCK_ERRORS.items():
             with self.subTest(name):
                 world = scenes.scene()

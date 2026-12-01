@@ -94,7 +94,9 @@ class EveryCappedScopeIsSettledOnceItsProcessHasExited(AScope):
                 order = [op for op, _, _ in self.world.log if op.startswith("boundary.")]
                 self.assertEqual(order[:4], ["boundary.show"] * 3 + ["boundary.stop"])
 
-    def test_a_capped_scope_whose_process_is_still_running_is_stopped_without_the_reads(self):
+    def test_unchanged_a_capped_scope_whose_process_is_still_running_is_stopped_without_the_reads(
+        self,
+    ):
         scope, _ = self.begun(capped=True, program={"hangs": True})
         self.scopes.finish(scope)
         order = [op for op, _, _ in self.world.log if op.startswith("boundary.")]
@@ -179,7 +181,7 @@ class TheCleanUpFinishesAScopeTheStopStepNeverFinished(unittest.TestCase):
         )
         self.assertEqual(state["facts"]["stop"], "confirmed")
 
-    def test_a_process_still_running_is_stopped_without_the_reads(self):
+    def test_unchanged_a_process_still_running_is_stopped_without_the_reads(self):
         world, state = self.clean_up(hangs=True)
         self.assertEqual(boundary_calls(world, "shuttle-run-"), ["boundary.stop", "boundary.show"])
         self.assertEqual(state["facts"]["stop"], "confirmed")
@@ -208,21 +210,23 @@ class ACappedCallThatHasGoneIsReadUntilTheVerdictArrives(unittest.TestCase):
         verdict_arrives(world, "shuttle-run-")
         self.assertEqual(self.part(world, "instruction_part")["ended"], "limit_passed")
 
-    def test_a_call_that_ended_by_itself_with_no_verdict_is_still_by_itself(self):
+    def test_unchanged_a_call_that_ended_by_itself_with_no_verdict_is_still_by_itself(self):
         world = tcc.asked_thrice(doc=tcc.document(**self.CAPPED))
         self.assertEqual(self.part(world, "setup_part")["ended"], "by_itself")
 
-    def test_what_is_never_capped_is_read_once_after_its_stop(self):
-        world = tcc.asked_thrice(doc=tcc.document(**self.CAPPED))
+    def test_unchanged_what_is_never_capped_is_read_once_after_its_stop(self):
+        gate = {"name": "g", "command": "gate", "arguments": [], "limit_seconds": 5}
+        world = tcc.asked_thrice(doc=tcc.document(memory_limit_bytes=CAP, gates=[gate]))
         world.program("gate")
         scenes.run_in(world)
         part = scenes.run_part(world)
-        for kind in ("freeze", "setup_freeze", "gate"):
-            if kind == "gate":
-                continue
+        for kind, position in (("gate", 0), ("freeze", None), ("setup_freeze", None)):
             with self.subTest(kind):
-                unit = boundary.unit_of(scope_names.scope_name(kind, scenes.REQUEST_ID, part))
-                self.assertEqual(boundary_calls(world, unit), ["boundary.stop", "boundary.show"])
+                name = scope_names.scope_name(kind, scenes.REQUEST_ID, part, position)
+                self.assertEqual(
+                    boundary_calls(world, boundary.unit_of(name)),
+                    ["boundary.stop", "boundary.show"],
+                )
 
 
 if __name__ == "__main__":
