@@ -339,7 +339,7 @@ class TheLimitTheTimerCanTake(unittest.TestCase):
 def a_state(world, capped=False, **program):
     world.program("tool", **program)
     ops = world.operations
-    scopes = scoped_run.Scopes(ops, "w-req", "w-part")
+    scopes = scoped_run.Scopes(ops, world.means, "w-req", "w-part")
     scope = scopes.begin("executor")
     process = scopes.start(scope, box_calls.opened(ops, capped=capped))
     return {

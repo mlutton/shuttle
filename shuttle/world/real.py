@@ -6,14 +6,15 @@ import sys
 from collections.abc import Callable, Sequence
 from typing import TextIO
 
-from shuttle.core.shapes import Operations
+from shuttle.core.shapes import Operations, ScopeMeans
 from shuttle.world.boundary import BOUNDARY
 from shuttle.world.clock import CLOCK
 from shuttle.world.environment import ENVIRONMENT
 from shuttle.world.files import FILES
-from shuttle.world.git import GIT
+from shuttle.world.git import GIT, freeze
 from shuttle.world.identity import IDENTITY
 from shuttle.world.processes import PROCESSES
+from shuttle.world.processes import start as start_child
 from shuttle.world.signals import SIGNALS
 
 OPERATIONS = Operations(
@@ -27,11 +28,14 @@ OPERATIONS = Operations(
     git=GIT,
 )
 
+# Held apart from the world: only the scope module is handed these, by `main` in the command line.
+MEANS = ScopeMeans(start_process=start_child, freeze_folder=freeze)
 
-def start(main: Callable[[Sequence[str], TextIO, TextIO, Operations], int]) -> None:
-    """Hand the process's arguments and standard streams, and the real operations, to `main`;
-    end the process with the code it returns."""
-    code = main(sys.argv[1:], sys.stdout, sys.stderr, OPERATIONS)
+
+def start(main: Callable[[Sequence[str], TextIO, TextIO, Operations, ScopeMeans], int]) -> None:
+    """Hand the process's arguments and standard streams, the real operations and the means of
+    starting a scope, to `main`; end the process with the code it returns."""
+    code = main(sys.argv[1:], sys.stdout, sys.stderr, OPERATIONS, MEANS)
     try:
         sys.stdout.flush()
     except (OSError, ValueError):

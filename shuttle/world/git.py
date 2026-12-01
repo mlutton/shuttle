@@ -197,7 +197,6 @@ def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnsw
 GIT = GitOperations(
     look_at_place=look_at_place,
     git_folders=git_folders,
-    freeze=freeze,
     ref_tips=ref_tips,
     commits_beyond=commits_beyond,
 )

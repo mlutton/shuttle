@@ -263,6 +263,7 @@ class RealHarness:
 class RealOperationsHoldTheContract(contract.ContractCases, unittest.TestCase):
     def setUp(self):
         self.world = real.OPERATIONS
+        self.means = real.MEANS
         self.harness = RealHarness(self)
 
     # What only the real half can show: the simulated world runs no program and has no
@@ -278,7 +279,7 @@ class RealOperationsHoldTheContract(contract.ContractCases, unittest.TestCase):
         script = "import json, os, sys\njson.dump(sorted(os.environ), open(sys.argv[1], 'w'))\n"
         environment = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "SHUTTLE_ONLY": "1"}
         subprocess.run([sys.executable, "-c", script, direct], env=environment, check=True)
-        process = self.world.processes.start([sys.executable, "-c", script, started], environment)
+        process = self.means.start_process([sys.executable, "-c", script, started], environment)
         self.addCleanup(self.harness.end, process)
         self.assertTrue(contract.ended(self.world, process))
         with open(started) as f, open(direct) as g:

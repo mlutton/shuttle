@@ -29,7 +29,7 @@ def ending_of(world):
 
 def run_with(world, out, err=None):
     err = err or io.StringIO()
-    code = run.run(scenes.DOCUMENT, out, err, world.operations)
+    code = run.run(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
     return code, err.getvalue()
 
 

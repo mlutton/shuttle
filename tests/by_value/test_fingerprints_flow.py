@@ -42,7 +42,7 @@ def a_world(doc=None, files=CAUGHT, **program):
 
 def check(world):
     out, err = io.StringIO(), io.StringIO()
-    code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+    code = check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
     return code, out.getvalue().splitlines(), err.getvalue()
 
 

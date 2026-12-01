@@ -7,6 +7,7 @@ here saying how to call it.
 """
 
 import contextlib
+import dataclasses
 import importlib
 import os
 import sys
@@ -90,28 +91,34 @@ CALLS = {
 }
 
 
+# The two operations held apart from the Operations record, named as the log names them.
+MEANS = {"processes.start": "start_process", "git.freeze": "freeze_folder"}
+
+
 def every_operation():
-    """group.field for every function of the Operations record, read from the record itself."""
+    """group.field for every function of the Operations record, read from the record itself, and
+    the two the world holds as `ScopeMeans`."""
     return [
-        f"{group}.{name}"
-        for group, kind in zip(
-            shapes.Operations._fields, shapes.Operations.__annotations__.values(), strict=True
-        )
-        for name in kind._fields
-    ]
+        f"{group.name}.{field.name}"
+        for group in dataclasses.fields(shapes.Operations)
+        for field in dataclasses.fields(group.type)
+    ] + list(MEANS)
 
 
 def a_world():
     world = simulated.SimulatedWorld()
     world.program("tool")
-    child = world.operations.processes.start(["tool"], {})
+    child = world.means.start_process(["tool"], {})
     world.counts.clear()
     return world, child
 
 
 def call(world, child, operation):
     group, name = operation.split(".")
-    function = getattr(getattr(world.operations, group), name)
+    if operation in MEANS:
+        function = getattr(world.means, MEANS[operation])
+    else:
+        function = getattr(getattr(world.operations, group), name)
     arguments = tuple(child if a is None else a for a in CALLS[operation])
     return function(*arguments)
 

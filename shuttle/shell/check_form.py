@@ -126,7 +126,13 @@ def _conclude(state: RunState) -> Conclusion:
     return refusals.conclude_check(refusal, text)
 
 
-def check(document_path: str, out: TextIO, err: TextIO, world: Operations) -> int:
+def check(
+    document_path: str,
+    out: TextIO,
+    err: TextIO,
+    world: Operations,
+    scopes_for: scoped_run.ScopesFor,
+) -> int:
     state: RunState = {
         "document_path": document_path,
         "out": out,
@@ -142,7 +148,7 @@ def check(document_path: str, out: TextIO, err: TextIO, world: Operations) -> in
     state["run_part"] = world.identity.new_id()  # no record holds it: the check's own scopes only
     source = state["facts"].get("header_source")
     if source is not None:  # a document read too little to have an id makes no scope
-        state["scopes"] = scoped_run.Scopes(world, source["request_id"], state["run_part"])
+        state["scopes"] = scopes_for(source["request_id"], state["run_part"])
     try:
         conclusion = _conclude(state)
     except Exception as error:  # fail closed: say what was not done

@@ -11,13 +11,17 @@ keeps it in its state, so every scope the run makes is in one record. A site ask
 What is run is handed to `start` as data: a `GateRun`, a `FreezeRun` or a `BoxCall`
 (`shuttle.core.scope_runs`). The module builds the command of the scope from it with
 `scope_command` and itself makes the calls that start it, a gate's and a box call's with
-`processes.start` and a freeze's with `git.freeze`, each at the position it always had: the gate's
+the means' `start_process` and a freeze's with its `freeze_folder`, each at the position it always had: the gate's
 report is opened and the freeze's place resolved after the clock was read and before the start,
 and a box call's report is the site's, opened before `start`. `start` takes no function. Two
 things the module needs to read a scope afterwards are not asked of the site: whether it was
 started with a memory cap is read from the `BoxCall`, and what its start report says from its kind
 (a gate's own line, the box's status report, none for a freeze). The site waits in its own way and
 asks `finish`, with the identifier, what the scope showed.
+
+This module is the only holder of the means to start a scope (`ScopeMeans`): the command line
+hands them to `scopes_for` once, and what the rest of the shell receives is a function that makes
+a `Scopes`, never the means. The world's `Operations` has no start and no freeze.
 
 The module returns facts and decides nothing: what an unconfirmed stop means, what a limit means
 for a gate, a call or a freeze, and the wording of every result are the caller's. It names no
@@ -55,11 +59,26 @@ import contextlib
 import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, overload
+from typing import Any, Protocol, overload
 
 from shuttle.core import boundary, scope_names
 from shuttle.core.scope_runs import BoxCall, FreezeRun, GateRun, scope_command
-from shuttle.core.shapes import FreezeAnswer, Operations, Process
+from shuttle.core.shapes import FreezeAnswer, Operations, Process, ScopeMeans
+
+
+class ScopesFor(Protocol):
+    """What the rest of the shell holds in place of the means: it makes the run's `Scopes`."""
+
+    def __call__(self, request_id: str, run_part: str) -> "Scopes": ...
+
+
+def scopes_for(world: Operations, means: ScopeMeans) -> ScopesFor:
+    """Close over the means, so that the shell that makes a run's `Scopes` never holds them."""
+
+    def make(request_id: str, run_part: str) -> Scopes:
+        return Scopes(world, means, request_id, run_part)
+
+    return make
 
 
 class ScopeMisuse(Exception):
@@ -179,8 +198,11 @@ class Scopes:
     """The scopes of one run, made with the run's identity. Every name is made here, from the
     request id and the run's part, by `scope_names.scope_name`."""
 
-    def __init__(self, world: Operations, request_id: str, run_part: str) -> None:
+    def __init__(
+        self, world: Operations, means: ScopeMeans, request_id: str, run_part: str
+    ) -> None:
         self._world = world
+        self._means = means
         self._request_id = request_id
         self._run_part = run_part
         # Keyed by the identifier's own object, not by what it equals: a stand-in that compares
@@ -204,7 +226,7 @@ class Scopes:
         identifier = ScopeId(kind, position)
         self._issued[id(identifier)] = (
             identifier,
-            _OneScope(self._world, name, kind, _START_REPORTED.get(kind)),
+            _OneScope(self._world, self._means, name, kind, _START_REPORTED.get(kind)),
         )
         return identifier
 
@@ -220,11 +242,11 @@ class Scopes:
     def start(self, scope: ScopeId, run: Any) -> Any:
         """Start the thing the scope is for and return what the start gives.
 
-        A `GateRun` starts the gate: the report is opened, the command built and `processes.start`
-        called. A `BoxCall` starts the tool in the box: the command is built and `processes.start`
+        A `GateRun` starts the gate: the report is opened, the command built and `start_process`
+        called. A `BoxCall` starts the tool in the box: the command is built and `start_process`
         called with the report, the environment and the files the site gave. Each returns the
         process, which the scope holds and `finish` waits for and reads the report of. A
-        `FreezeRun` resolves the place, builds the command and calls `git.freeze`, which returns
+        `FreezeRun` resolves the place, builds the command and calls `freeze_folder`, which returns
         only when the freeze is done: its answer is the caller's. That it returned is no witness of
         the start: what it returns cannot tell a command that failed from a scope that was never
         made. A value that is not a run of the kind of the scope, a function included, is
@@ -288,11 +310,13 @@ class _OneScope:
     def __init__(
         self,
         world: Operations,
+        means: ScopeMeans,
         name: str,
         kind: scope_names.ScopeKind,
         start_reported: Callable[[str], bool] | None,
     ) -> None:
         self._world = world
+        self._means = means
         self._name = name
         self._kind = kind
         self._started_at: str | None = None  # the executor's stamp, read at its start
@@ -349,13 +373,13 @@ class _OneScope:
         if isinstance(run, GateRun):
             report = world.processes.open_report()
             argv = scope_command(self._name, dataclasses.replace(run, report=report))
-            return world.processes.start(argv, run.environment, report)
+            return self._means.start_process(argv, run.environment, report)
         if isinstance(run, FreezeRun):
             resolved = world.boundary.resolve(run.place)
             argv = scope_command(self._name, dataclasses.replace(run, place=resolved))
-            return world.git.freeze(argv, run.environment)
+            return self._means.freeze_folder(argv, run.environment)
         argv = scope_command(self._name, run)
-        return world.processes.start(
+        return self._means.start_process(
             argv, run.environment, run.report, run.input_from, run.output_to, run.error_to
         )
 

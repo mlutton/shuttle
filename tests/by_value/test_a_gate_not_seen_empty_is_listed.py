@@ -85,7 +85,9 @@ class AGateNotSeenEmpty(unittest.TestCase):
         world.program("gate", exit_code=0)
         unreadable(world)
         out = io.StringIO()
-        code = check_form.check(scenes.DOCUMENT, out, io.StringIO(), world.operations)
+        code = check_form.check(
+            scenes.DOCUMENT, out, io.StringIO(), world.operations, world.scopes_for
+        )
         self.assertEqual(code, 0)
         self.assertIn(boundary.not_seen_empty_line("gate"), out.getvalue())
 
@@ -105,7 +107,7 @@ class AskingOneGate(unittest.TestCase):
         world = simulated.SimulatedWorld()
         world.program("gate")
         before(world)
-        scopes = scoped_run.Scopes(world.operations, "g-req", "g-part")
+        scopes = scoped_run.Scopes(world.operations, world.means, "g-req", "g-part")
         told = []
         try:
             answer = gates.ask_gate(world.operations, scopes, GATE, {}, 0, lambda: told.append(1))

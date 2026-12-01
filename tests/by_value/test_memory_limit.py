@@ -54,7 +54,7 @@ def ending_of(world):
 
 def checked(world):
     out, err = io.StringIO(), io.StringIO()
-    code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+    code = check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
     return code, out.getvalue().splitlines(), err.getvalue()
 
 

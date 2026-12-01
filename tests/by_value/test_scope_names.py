@@ -188,7 +188,9 @@ class ACheckOfTheSameDocument(unittest.TestCase):
         world.log.clear()
         world.put_file(scenes.DOCUMENT, json.dumps({**doc, "request_id": "inj-1"}))
         another_place(world, "/records-2", "/place-2")
-        check_form.check(scenes.DOCUMENT, io.StringIO(), io.StringIO(), world.operations)
+        check_form.check(
+            scenes.DOCUMENT, io.StringIO(), io.StringIO(), world.operations, world.scopes_for
+        )
         checked = units_started(world)
         self.assertEqual(len(checked), 1)
         self.assertTrue(checked[0].startswith("shuttle-gate-inj-1-"))

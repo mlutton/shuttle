@@ -133,7 +133,7 @@ def step_claim_request_id(state: RunState) -> None:
     state["run_part"] = world.identity.new_id()
     # The run's scopes are made from the same identity and kept in its state: every scope the run
     # begins is in this one record, and only these are finished.
-    state["scopes"] = scoped_run.Scopes(world, source["request_id"], state["run_part"])
+    state["scopes"] = state["scopes_for"](source["request_id"], state["run_part"])
     header = decisions.build_header("request", source, state["run_part"], world.clock.timestamp())
     try:
         records.claim_request_record(
@@ -470,12 +470,19 @@ def _install_handlers(state: RunState) -> Callable[[], None]:
     return restore
 
 
-def run(document_path: str, out: TextIO, err: TextIO, world: Operations) -> int:
+def run(
+    document_path: str,
+    out: TextIO,
+    err: TextIO,
+    world: Operations,
+    scopes_for: scoped_run.ScopesFor,
+) -> int:
     """Run one input document end to end. Returns the exit code.
 
     world: everything the run does to the world goes through it; the command passes the real set.
+    scopes_for: makes the run's `Scopes`, the one holder of the means to start a scope.
     """
-    return run_steps(STEPS, document_path, out, err, world)
+    return run_steps(STEPS, document_path, out, err, world, scopes_for)
 
 
 def run_steps(
@@ -484,6 +491,7 @@ def run_steps(
     out: TextIO,
     err: TextIO,
     world: Operations,
+    scopes_for: scoped_run.ScopesFor,
 ) -> int:
     """`run` over any ordered table of steps; `run` passes the real one (STEPS).
 
@@ -497,6 +505,7 @@ def run_steps(
         "out": out,
         "err": err,
         "world": world,
+        "scopes_for": scopes_for,
         "facts": {},
         "stand_ins": {},
         "problems": {},

@@ -106,6 +106,7 @@ class TheCleanUp(unittest.TestCase):
                     "out": io.StringIO(),
                     "err": io.StringIO(),
                     "world": world.operations,
+                    "scopes_for": world.scopes_for,
                     "facts": {},
                     "stand_ins": {},
                     "problems": {},
@@ -211,7 +212,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                 world.program("gate")
                 ops = world.operations
                 seen = fail_the_clock_after(world, "processes.read_report", make)
-                scopes = scoped_run.Scopes(ops, "w-req", "w-part")
+                scopes = scoped_run.Scopes(ops, world.means, "w-req", "w-part")
                 gate = {"name": "g", "command": "gate", "arguments": [], "limit_seconds": 5}
                 with self.assertRaises(type(make())):
                     gates.ask_gate(ops, scopes, gate, {}, 0, lambda: None)
@@ -262,6 +263,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                     "out": io.StringIO(),
                     "err": io.StringIO(),
                     "world": world.operations,
+                    "scopes_for": world.scopes_for,
                     "facts": {},
                     "stand_ins": {},
                     "problems": {},

@@ -65,6 +65,7 @@ def state_after(world):
         "out": io.StringIO(),
         "err": io.StringIO(),
         "world": world.operations,
+        "scopes_for": world.scopes_for,
         "facts": {},
         "stand_ins": {},
         "problems": {},

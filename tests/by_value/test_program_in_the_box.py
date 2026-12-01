@@ -213,7 +213,7 @@ class ForEveryDriver(unittest.TestCase):
 class TheCheckFormOnTheSimulatedWorld(unittest.TestCase):
     def check(self, world):
         out, err = io.StringIO(), io.StringIO()
-        code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        code = check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         return code, "\n".join(out.getvalue().splitlines())
 
     def scene(self, command, **extra):
