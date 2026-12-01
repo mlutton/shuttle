@@ -77,9 +77,9 @@ class TheCleanUp(unittest.TestCase):
                     boundary.not_seen_empty_line("instruction", name),
                 )
 
-    def test_a_late_interrupt_after_a_stop_that_found_the_box_empty_is_not_dropped(self):
+    def test_unchanged_a_late_interrupt_after_a_stop_that_found_the_box_empty_is_not_dropped(self):
         # the stop's read stands as a read, and the interrupt is never dropped: the stop is not
-        # confirmed and the box is listed, with the kind of interrupt
+        # confirmed, with the clean-up's own line; the box was seen empty, so it is not listed
         for name in ("KeyboardInterrupt", "SystemExit"):
             with self.subTest(name):
                 world = scenes.scene()
@@ -92,10 +92,11 @@ class TheCleanUp(unittest.TestCase):
                 world.on_call("processes.wait", late_wait, nth=None)
                 state = state_after(world, without_the_stop_step())
                 self.assertEqual(state["facts"]["stop"], "not_confirmed")
-                self.assertEqual(state["boxes_not_empty"], ["instruction"])
+                self.assertEqual(state.get("boxes_not_empty", []), [])
                 self.assertEqual(
                     state["problems"]["stop_not_confirmed"],
-                    boundary.not_seen_empty_line("instruction", name),
+                    f"the last check on the boundary failed ({name}); "
+                    "it cannot be said to have emptied",
                 )
 
     def test_unchanged_a_box_it_saw_empty_is_not_listed(self):

@@ -392,6 +392,16 @@ STEPS = (
 )
 
 
+def _instruction_box_not_seen_empty(state: RunState) -> bool:
+    """Whether the instruction call's scope was started and nothing showed it empty: the scope
+    module's fact, which a step that fails after the stop read the box settled does not change."""
+    scope = state.get("boundary_scope")
+    try:
+        return scope is not None and bool(state["scopes"].not_seen_empty(scope))
+    except scoped_run.ScopeMisuse:  # an identifier the run did not issue: nothing was stopped
+        return True
+
+
 def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> None:
     """Run one step. An error becomes a fact; it never escapes."""
     facts = state["facts"]
@@ -400,7 +410,7 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
     except BaseException as error:
         facts.update(decisions.facts_after_error(name))
         failed = decisions.failed_step_after_error(name)
-        if name == "stop_everything_and_confirm_empty":  # it could not see the box empty
+        if name == "stop_everything_and_confirm_empty" and _instruction_box_not_seen_empty(state):
             box_not_empty.end_the_run(state, "instruction", type(error).__name__)
         elif failed:
             state["problems"][failed] = "the step {} failed ({}); nothing more can be said".format(
@@ -411,6 +421,10 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
             state["problem"] = (
                 f"the input document could not be checked ({type(error).__name__}); nothing was done"
             )
+        if name == "stop_everything_and_confirm_empty":
+            # the step failed with the box not said to be unseen: it was seen empty first, so the
+            # run's record of the box is what it always was (listed, and the step's own line)
+            box_not_empty.list_it(state, "instruction")
         if name == "ask_the_setup_call" and {"setup", "setup_freeze"} & set(
             state.get("boxes_not_empty", ())
         ):
@@ -507,7 +521,15 @@ def _clean_up(state: RunState) -> None:
             if ended.empty:
                 state["facts"]["stop"] = "confirmed"
         except BaseException as error:  # the last look at the scope failed
-            box_not_empty.end_the_run(state, "instruction", type(error).__name__)
+            if _instruction_box_not_seen_empty(state):
+                box_not_empty.end_the_run(state, "instruction", type(error).__name__)
+            else:  # the box was read settled and an interrupt came after: not confirmed, as ever
+                state["facts"]["stop"] = "not_confirmed"
+                state["problems"].setdefault(
+                    "stop_not_confirmed",
+                    f"the last check on the boundary failed ({type(error).__name__}); "
+                    "it cannot be said to have emptied",
+                )
     if "run_area" in state:  # the tear-down did not run, or did not finish
         state["stand_ins"]["teardown"] = tear_down.remove(state)
     if "conclusion" not in state:  # the last step did not run, or did not finish

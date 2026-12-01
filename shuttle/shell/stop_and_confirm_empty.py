@@ -9,6 +9,7 @@ kernel ended a process in it (`boundary.why_ended`).
 
 from shuttle.core import boundary, decisions, fixed
 from shuttle.core.shapes import RunState
+from shuttle.shell import box_not_empty
 
 
 def _executor_status(state: RunState, returncode: int | None) -> None:
@@ -39,10 +40,9 @@ def step(state: RunState) -> None:
     facts = state["facts"]
     ended = state["scopes"].finish(state["boundary_scope"])
     empty = ended.empty
-    facts["stop"] = "confirmed" if empty else "not_confirmed"
+    facts["stop"] = "confirmed"
     if not empty:
-        state.setdefault("boxes_not_empty", []).append("instruction")
-        state["problems"]["stop_not_confirmed"] = boundary.not_seen_empty_line("instruction")
+        box_not_empty.end_the_run(state, "instruction")
     facts["wait"] = boundary.cause_of_end(facts.get("wait"), ended.why)
     if ended.late_read_error is not None:
         # what the stop's read showed is written above; a failed read after it fails the step

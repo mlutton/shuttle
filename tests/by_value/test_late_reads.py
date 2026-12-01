@@ -22,8 +22,9 @@ before the call's site wrote that its box was not seen empty, so nothing was lis
 recorded that everything was stopped; the site now writes it first, as it does with no failed read,
 and a setup call's run ends as stop not confirmed where its step had failed.
 A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
-stop step and the run's clean-up say it in the one sentence for a box not seen empty, and list it
-once (the guard listed it twice when the stop step had already said it).
+box not seen empty (8 cells): the stop step's own sentence stands and the box is listed once (the
+guard listed it twice). The clean-up's not-seen-empty cells list it. A box seen empty keeps the
+record it always had, whatever read failed after the stop.
 """
 
 import importlib
@@ -90,6 +91,8 @@ def now_listed(cell, expected):
     refusal says so in the one sentence, when the gates step gave one."""
     site, ending, _, raised = cell
     if site == "instruction":
+        if ending != "not_seen_empty":
+            return expected  # the box was seen empty: the record is what it always was
         return the_stop_step_says_it_in_the_one_sentence(expected, ending, raised)
     if site == "clean_up" and ending == "not_seen_empty":
         got = json.loads(json.dumps(expected))
@@ -126,14 +129,11 @@ def now_listed(cell, expected):
 
 
 def the_stop_step_says_it_in_the_one_sentence(expected, ending, raised):
-    """The instruction call's stop step failed on a read after the stop: the guard said only that
-    the step failed, and now says it in the sentence for a box not seen empty, with the kind of
-    error when the stop step had not already said it was not seen empty. The box is listed once."""
+    """The instruction call's box was not seen empty and the stop step then failed on a read: the
+    guard said only that the step failed, and now the stop step's own sentence stands, and the box
+    is listed once (the guard listed it twice). Cells whose box was seen empty are not changed."""
     got = json.loads(json.dumps(expected))
-    unseen = ending == "not_seen_empty"
-    got["ending"]["reason_text"] = boundary.not_seen_empty_line(
-        "instruction", None if unseen else raised
-    )
+    got["ending"]["reason_text"] = boundary.not_seen_empty_line("instruction")
     got["state"]["boxes_not_empty"] = ["instruction"]
     return got
 
