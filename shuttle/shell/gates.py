@@ -17,10 +17,10 @@ one sentence for it.
 
 import contextlib
 from collections.abc import Callable
-from typing import Any
 
 from shuttle.core import boundary, decisions, refusals
 from shuttle.core.refusals import Found
+from shuttle.core.scope_runs import GateRun
 from shuttle.core.shapes import Document, Operations, StepResult
 from shuttle.shell import scoped_run
 
@@ -58,15 +58,9 @@ def _answer_of(
     gate: Document,
     environment: dict[str, str],
 ) -> str:
-    def start(name: str) -> Any:
-        report = world.processes.open_report()
-        argv = boundary.gate_argv(
-            name, float(gate["limit_seconds"]), [gate["command"], *gate["arguments"]], report
-        )
-        return world.processes.start(argv, environment, report)
-
+    run = GateRun(gate["limit_seconds"], (gate["command"], *gate["arguments"]), environment)
     try:
-        process = scopes.start(scope, start)
+        process = scopes.start(scope, run)
     except (OSError, ValueError):
         return refusals.gate_answer(False, None, False)
     try:
