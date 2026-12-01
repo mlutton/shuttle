@@ -1,6 +1,6 @@
 # The boundary is a systemd user scope around bubblewrap
 
-Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays. Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
+Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30 (see "Amendment: the promise, said as the code can keep it"; built by the change that added it). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
 
 ## Context
 
@@ -40,3 +40,11 @@ All of it is single runs on one machine, and the trial's causes are guesses.
 - The scope tool expands `$` in the command it is given, so Shuttle doubles every `$`; the option that turns this off needs systemd 254.
 - The stop and status forms are not built.
 - It is not a security sandbox.
+
+## Amendment: the promise, said as the code can keep it
+
+The Context says a caller needs to know, from the run itself, "that everything the executor started has ended", and the design relied on a scope that is stopped and then seen empty. No module can keep "everything started has ended" if Shuttle itself is killed hard: the run that would stop the scope is gone, and the scope is left as it was. What the code keeps, and what this record, the README and the code now say, is the decision of 2026-11-30: every scope a run makes is **ended by the run (stopped by name and seen empty, or recorded as not seen empty) or by the scope's own limit, and is findable by name**. A scope's name carries the request id and the run's part, and the sweep of a later run ([0005](0005-a-run-sweeps-the-areas-of-runs-that-are-gone.md)) finds a gone run's scopes by that pattern and leaves an area whose scope is still active. This replaces "everything the executor started has ended" where the Context says it. The mechanism and the rest of the Decision are as they were, and so is every other sentence of this record, which keeps its original wording; where the Context or the alternatives say a scope "stops everything" the executor started, they describe what the scope does while Shuttle is there to ask it to.
+
+What the change that made this amendment adds, so the promise has no site outside it: every site that runs a scope (a gate, the setup call, the freeze after it, the instruction call, the closing freeze, the closing call, and the run's clean-up) lists its box among the boxes not seen empty when it was not seen empty, a stop that raised included, in one sentence; and a freeze whose box was not seen empty ends the run with its stop not confirmed, as a call's does (a gate not seen empty stays a failed gate). This is built by that change and is not part of the list built as of `71aa930` above.
+
+Route: a correction, as `docs/decisions/README.md` describes one (a pull request here, which the maintainers carry back to their notes), and not a re-render from the notes. The sentence was wrong about what any module can do, which is a fact the record is checked against; the wording that replaces it is a decision of 2026-11-30. It is written as a dated amendment section, in the form record 0003 uses, so the original wording stays readable and the section says what replaced it.

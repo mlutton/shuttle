@@ -2,7 +2,7 @@
 
 Shuttle runs one program inside a boundary (once; a `build` run on a driver that can resume a session starts it up to three times, in the same session, for a setup call, the instruction and a closing call, each in a box of its own: see "A run in three parts"), and writes a truthful record of how the run ended.
 
-A caller hands Shuttle one input document. Shuttle checks it, starts one executor (an AI coding agent or a plain command; a `build` run on the Codex driver starts it up to three times, once for each part that is made, each call in a boundary of its own), stops everything the executor started, and writes one outcome record. The caller reads that record and nothing else.
+A caller hands Shuttle one input document. Shuttle checks it, starts one executor (an AI coding agent or a plain command; a `build` run on the Codex driver starts it up to three times, once for each part that is made, each call in a boundary of its own), ends what the executor started (each scope is stopped by name and seen empty, or recorded as not seen empty, and the scope's own limit ends it if Shuttle is gone first; every scope is findable by name), and writes one outcome record. The caller reads that record and nothing else.
 
 ## Status
 
