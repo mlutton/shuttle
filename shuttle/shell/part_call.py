@@ -9,10 +9,11 @@ such a call; what the call is for, what is read of its
 output and what its end means are each step's own.
 """
 
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from shuttle.core import boundary, parts
 from shuttle.core.scope_names import ScopeKind
+from shuttle.core.scope_runs import BoxCall
 from shuttle.core.shapes import RunState
 from shuttle.shell import box_not_empty, launch_executor, wait_for_the_end
 
@@ -48,22 +49,27 @@ def make_the_call(
     names = raw.get("environment", [])
     reach = launch_executor.reach_of(state, place_writable)
     environment = launch_executor.tool_environment(state)
-    capped = raw.get("memory_limit_bytes") is not None
     scopes = state["scopes"]
-    scope = scopes.begin(kind, capped=capped, start_reported=boundary.executor_started)
+    scope = scopes.begin(kind)
     report = world.processes.open_report()  # from here only `start` can fail, and it closes it
-
-    def start(name: str) -> Any:
-        full = boundary.launch_argv(
-            name, limit_seconds, argv, names, reach, report, raw.get("memory_limit_bytes")
-        )
-        return world.processes.start(
-            full, environment, report, sent, standard_output, standard_error
-        )
 
     cause = "error"
     try:
-        process = scopes.start(scope, start)
+        process = scopes.start(
+            scope,
+            BoxCall(
+                limit_seconds,
+                tuple(argv),
+                tuple(names),
+                reach,
+                raw.get("memory_limit_bytes"),
+                environment,
+                report,
+                sent,
+                standard_output,
+                standard_error,
+            ),
+        )
         cause = wait_for_the_end.wait_for(state, process)
     except Exception:  # the call could not be made or watched: it failed
         cause = "error"

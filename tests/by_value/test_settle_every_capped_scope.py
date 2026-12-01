@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
 scenes = importlib.import_module("rehearsal.scene")
 tcc = importlib.import_module("by_value.test_closing_call")
+box_calls = importlib.import_module("by_value.box_calls")
 
 REQUEST = "sw"
 PART = "0123456789abcdef0123456789abcdef"
@@ -59,17 +60,10 @@ class AScope(unittest.TestCase):
         self.ops = self.world.operations
         self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
 
-    def launch(self, command="tool"):
-        def launch(name):
-            report = self.ops.processes.open_report()
-            return self.ops.processes.start(boundary.scoped_argv(name, 5, [command]), {}, report)
-
-        return launch
-
-    def begun(self, kind="executor", position=None, program=None, **options):
+    def begun(self, kind="executor", position=None, program=None, capped=False):
         self.world.program("tool", **(program or {}))
-        scope = self.scopes.begin(kind, position=position, **options)
-        process = self.scopes.start(scope, self.launch())
+        scope = self.scopes.begin(kind, position=position)
+        process = self.scopes.start(scope, box_calls.opened(self.ops, capped=capped))
         return scope, process
 
 
