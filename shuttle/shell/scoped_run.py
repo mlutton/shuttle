@@ -64,12 +64,20 @@ class Ended:
     returncode: int | None  # the process's exit status when one was read, else None
     seconds: float  # from `start` to the end of `finish`; 0.0 when `start` was never called
     report: str  # what the process wrote to its report, read once; "" when there was none
-    # What the read of the exit status or of the report after the stop raised, of any type. What
-    # the stop's read showed is in the other fields all the same; what is not read is None or "".
-    # What the failure means for its step is the caller's to decide, but a caller must not drop
-    # one that is not an `Exception` (an interrupt or an exit): it raises it, after it has
-    # written what the stop's read showed.
-    late_read_error: BaseException | None
+    # What each read after the stop raised, of any type: the wait for the exit status, and the
+    # read of the report. They are kept apart, each with its own error, so one failure never
+    # replaces the other. What the stop's read showed is in the other fields all the same; what
+    # was not read is None or "". What a failure means for its step is the caller's to decide,
+    # but a caller must not drop one that is not an `Exception` (an interrupt or an exit): it
+    # raises it, after it has written what the stop's read showed.
+    wait_error: BaseException | None
+    report_error: BaseException | None
+
+    @property
+    def late_read_error(self) -> BaseException | None:
+        """The first failed read after the stop (the wait, then the report), for a caller that
+        treats the two alike."""
+        return self.wait_error if self.wait_error is not None else self.report_error
 
 
 class Scopes:
@@ -203,19 +211,19 @@ class _OneScope:
             if self._settle and self._capped and exited_by_itself:
                 self._let_it_settle()
             self._stop_and_read()
-        code, late, report = None, None, ""
+        code, wait_error, report_error, report = None, None, None, ""
         if process is not None:
             # two reads, each kept or failed on its own: a failed wait for the status does not
-            # take the report with it (a gate's answer needs it), and the first failure is the one
-            # handed back
+            # take the report with it (a gate's answer needs it), and each failure is handed back
+            # as its own
             try:
                 code = world.processes.wait(process, boundary.GRACE_SECONDS)
             except BaseException as error:  # handed back, never dropped: see `Ended`
-                late = error
+                wait_error = error
             try:
                 report = world.processes.read_report(process)  # once; it closes the report
             except BaseException as error:  # handed back, never dropped: see `Ended`
-                late = error if late is None else late
+                report_error = error
         properties = self._properties
         self._ended = Ended(
             None if self._start_reported is None else self._reported(report),
@@ -225,7 +233,8 @@ class _OneScope:
             code,
             0.0 if self._began_at is None else world.clock.now() - self._began_at,
             report,
-            late,
+            wait_error,
+            report_error,
         )
         return self._ended
 

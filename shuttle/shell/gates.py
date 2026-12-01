@@ -54,9 +54,11 @@ def ask_gate(
             scopes.finish(scope)
         raise
     ended = scopes.finish(scope)
-    late = ended.late_read_error
-    if late is not None and not isinstance(late, Exception):
-        raise late  # an interrupt or an exit is never dropped; a failed second look is
+    for late in (ended.report_error, ended.wait_error):
+        if late is not None and not isinstance(late, Exception):
+            raise late  # an interrupt or an exit is never dropped
+    if ended.report_error is not None:
+        raise ended.report_error  # the start's report could not be read: not an answer, as before
     if not ended.start_reported:
         return refusals.gate_answer(False, None, False)
     # the status the wait saw: the read after the stop is only a second look, and a gate's answer

@@ -5,12 +5,13 @@ happened to the start, and (below) whatever happens between its start and its an
 """
 
 import importlib
+import io
 import os
 import sys
 import unittest
 
 from shuttle.core import boundary, scope_names
-from shuttle.shell import gates, scoped_run
+from shuttle.shell import check_form, gates, scoped_run
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
@@ -97,6 +98,59 @@ class AGatesScopeIsStoppedWhateverHappensBetweenItsStartAndItsAnswer(unittest.Te
                 scopes = scoped_run.Scopes(world.operations, scenes.REQUEST_ID, "a" * 32)
                 with self.assertRaises(type(error())):
                     gates.ask_gate(world.operations, scopes, GATE, {}, 0)
+
+
+class AFailedReadOfAGatesReportIsNotTheGateAnsweringFailed(unittest.TestCase):
+    """The read of a gate's start report after the stop fails (it did before the stop in the code
+    before the module): the gates step fails with that error, as it did, and the check form says
+    it could not be completed and exits 1. The scope is stopped by name and read first."""
+
+    GATES = {
+        "a gate that said yes": ([GATE], {"exit_code": 0}),
+        "a gate that said no": ([GATE], {"exit_code": 1}),
+        "two gates, the first failing": ([GATE, {**GATE, "name": "second"}], {}),
+    }
+    ERRORS = {"OSError": lambda: OSError("injected"), "RuntimeError": lambda: RuntimeError("x")}
+
+    def world(self, gates, program, error):
+        world = scenes.scene(scenes.document(gates=gates))
+        for gate in gates:
+            world.program(gate["command"], **program)
+        world.will_raise("processes.read_report", error(), nth=1)
+        return world
+
+    def test_a_run_fails_its_gates_step_with_the_error_and_the_scope_is_stopped(self):
+        for label, (gates, program) in self.GATES.items():
+            for kind, error in self.ERRORS.items():
+                with self.subTest(label, error=kind):
+                    world = self.world(gates, program, error)
+                    scenes.run_in(world)
+                    record = scenes.outcome(world)["receipt"]
+                    ending = receipts.flat(record)["ending"]
+                    self.assertEqual(ending["failed_step"], "gates")
+                    self.assertEqual(
+                        ending["reason_text"],
+                        f"the step run gates failed ({kind}); nothing more can be said",
+                    )
+                    unit = boundary.unit_of(
+                        scope_names.scope_name("gate", scenes.REQUEST_ID, scenes.run_part(world), 0)
+                    )
+                    self.assertIn(unit, units_of(world, "boundary.stop"))
+                    self.assertNotIn(unit, world.units)
+
+    def test_the_check_form_says_it_could_not_be_completed_and_exits_one(self):
+        for label, (gates, program) in self.GATES.items():
+            for kind, error in self.ERRORS.items():
+                with self.subTest(label, error=kind):
+                    world = self.world(gates, program, error)
+                    out, err = io.StringIO(), io.StringIO()
+                    code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+                    self.assertEqual(code, 1)
+                    self.assertIn(
+                        f"the check could not be completed ({kind})",
+                        out.getvalue() + err.getvalue(),
+                    )
+                    self.assertNotIn("gate_failed", out.getvalue())
 
 
 if __name__ == "__main__":
