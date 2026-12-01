@@ -16,10 +16,11 @@ the stop, so a gate's report-read cells have the record of that code for the sam
 fault there fails the gates step with the error as it did. The two freezes make no read after
 the stop, so they have no cells.
 
-One kind of cell no longer has that record on purpose (`now_listed`): a setup call or a closing
-call whose box was not seen empty and whose read after the stop failed. The failed read was raised
+Two kinds of cell no longer have that record on purpose (`now_listed`). A setup call or a closing
+call whose box was not seen empty and whose read after the stop failed: the failed read was raised
 before the call's site wrote that its box was not seen empty, so nothing was listed and the run
 recorded that everything was stopped; the site now writes it first, as it does with no failed read.
+A gate whose box was not seen empty: it is listed, and still a failed gate.
 """
 
 import importlib
@@ -75,20 +76,27 @@ def has_a_base_read(cell):
     return site not in NO_BASE_READ or (site == "gate" and late == "report")
 
 
-CALL_OF = {"setup_call": "setup", "closing_call": "closing"}
+CALL_OF = {"gate": "gate", "setup_call": "setup", "closing_call": "closing"}
 
 
 def now_listed(cell, expected):
     """What the cell records now, where it differs on purpose from what the code before the
-    module recorded: the call's box is listed and its stop is not confirmed. A closing call's
-    run then ends as every box not seen empty ends it; a setup call's run ended before the
-    instruction either way."""
+    module recorded: the box that was not seen empty is listed. For a call its stop is not
+    confirmed too, a closing call's run then ends as every box not seen empty ends it, and a
+    setup call's run ended before the instruction either way. A gate stays a failed gate: its
+    refusal says so in the one sentence, when the gates step gave one."""
     site, ending, _, _ = cell
     if ending != "not_seen_empty" or site not in CALL_OF:
         return expected
     call = CALL_OF[site]
     got = json.loads(json.dumps(expected))
     got["anomalies"] = {"state": "value", "value": [{"call": call, "kind": "box_not_seen_empty"}]}
+    if site == "gate":
+        got["state"]["boxes_not_empty"] = ["gate"]
+        text = expected["ending"]["reason_text"]
+        if text == "gate 'quota' answered failed":
+            got["ending"]["reason_text"] = f"{text}; {boundary.not_seen_empty_line('gate')}"
+        return got
     got["state"] = {
         "boxes_not_empty": [call],
         "problems": sorted({*expected["state"]["problems"], "stop_not_confirmed"}),

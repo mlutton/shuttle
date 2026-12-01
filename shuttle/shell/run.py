@@ -23,7 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TextIO
 
 from shuttle import __version__
-from shuttle.core import decisions, fixed, parts, refusals, run_area, statement
+from shuttle.core import anomalies, decisions, fixed, parts, refusals, run_area, statement
 from shuttle.core.shapes import (
     Conclusion,
     Decision,
@@ -34,6 +34,7 @@ from shuttle.core.shapes import (
     RunState,
 )
 from shuttle.shell import (
+    box_not_empty,
     closing_call,
     closing_freeze,
     gates,
@@ -196,7 +197,10 @@ def driver_check(
 
 def step_run_gates(state: RunState) -> None:
     refusal, result = gates.run_gates(
-        state["world"], state["scopes"], state["raw"].get("gates", [])
+        state["world"],
+        state["scopes"],
+        state["raw"].get("gates", []),
+        lambda: box_not_empty.list_it(state, "gate"),
     )
     state["stand_ins"]["gates"] = result
     state["facts"]["gates"] = "ok"
@@ -277,6 +281,13 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
         # a run that ended before the instruction (the setup call's own ending, or a stop after
         # it): no closing freeze was taken, and the place fields carry the comparison that was
         state["stand_ins"]["closing_freeze"] = state["setup_comparison"]
+    if "anomalies" not in state["stand_ins"] and state.get("boxes_not_empty"):
+        # a run that ended before the step that gathers the anomalies still says which boxes were
+        # not seen empty: made from the list alone, since nothing in the area is looked at while a
+        # box may be running
+        state["stand_ins"]["anomalies"] = {
+            "anomalies": anomalies.entries({"boxes_not_empty": state["boxes_not_empty"]})
+        }
     return decisions.build_receipt(
         decision,
         {
