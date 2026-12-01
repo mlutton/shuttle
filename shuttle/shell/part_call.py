@@ -33,14 +33,15 @@ def make_the_call(
     argv: list[str],
     place_writable: bool,
     files: tuple[str, str | None, str | None],
-    settle_a_capped_scope: bool = False,
 ) -> CallResult:
     """Start `argv` in the box of a scope of `kind` (the run's own, made by its `Scopes`) with `limit_seconds` as the scope's limit, the place
     writable or not, and `files` as (the file it reads as standard input, where its standard
     output goes, where its standard error goes). `label` names the call in the run's list of boxes
     that were not seen empty. A box not seen empty makes the run's stop not confirmed, as the
-    instruction call's does. `settle_a_capped_scope` is the module's temporary switch (see
-    `scoped_run.Scopes.begin`); no caller sets it, because these calls do not settle today."""
+    instruction call's does. A capped call whose process exited by itself is settled before its
+    stop, as the instruction call is (`shuttle.shell.scoped_run`). A call whose scope was never
+    seen to start (no report of the box, no sighting of the unit) did not end by itself, whatever
+    the status its process left."""
     world, raw, facts = state["world"], state["raw"], state["facts"]
     sent, standard_output, standard_error = files
     names = raw.get("environment", [])
@@ -48,7 +49,7 @@ def make_the_call(
     environment = launch_executor.tool_environment(state)
     capped = raw.get("memory_limit_bytes") is not None
     scopes = state["scopes"]
-    scope = scopes.begin(kind, capped=capped, settle_a_capped_scope=settle_a_capped_scope)
+    scope = scopes.begin(kind, capped=capped, start_reported=boundary.executor_started)
     report = world.processes.open_report()  # from here only `start` can fail, and it closes it
 
     def start(name: str) -> Any:
@@ -66,14 +67,14 @@ def make_the_call(
     except Exception:  # the call could not be made or watched: it failed
         cause = "error"
     finally:  # whatever happened, nothing of this call is left running
-        seen = scopes.finish(scope, exited_by_itself=cause == "exited")
+        seen = scopes.finish(scope)
     if seen.late_read_error is not None:
         raise seen.late_read_error  # as a failed read after the stop always was: not a failed call
     cause = boundary.cause_of_end(cause, seen.why)
     seconds = seen.the_seconds()  # a clock that could not be read fails the step, as it did
     empty = seen.empty
     code = seen.returncode
-    ended = parts.how_a_call_ended(cause, code)
+    ended = parts.how_a_call_ended(cause, code, seen.why != boundary.NEVER_STARTED)
     if not empty:
         ended = "failed"
         state.setdefault("boxes_not_empty", []).append(label)

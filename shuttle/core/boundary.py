@@ -56,6 +56,7 @@ BUS_VARIABLES = ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 TIMED_OUT = "timed_out"
 OVER_ITS_MEMORY_CAP = "over_its_memory_cap"
 ENDED = "ended"
+NEVER_STARTED = "never_started"
 CANNOT_TELL = "cannot_tell"
 
 # A scope that is gone, or failed, has nothing left in it.
@@ -434,10 +435,23 @@ def launch_argv(
     ]
 
 
-def why_ended(properties: Mapping[str, str] | None, capped: bool = False) -> str:
+def shows_a_start(properties: Mapping[str, str] | None) -> bool:
+    """Whether one read of a scope shows that the unit existed: it was loaded or active. A scope
+    that ended and was collected reads as not found, inactive and a success, the same as a name
+    nothing ever made, so a read that shows neither is not evidence either way."""
+    return properties is not None and (
+        properties.get("LoadState") == "loaded" or properties.get("ActiveState") == "active"
+    )
+
+
+def why_ended(
+    properties: Mapping[str, str] | None, capped: bool = False, witnessed: bool = True
+) -> str:
     """Why the scope ended, from its properties after it was stopped: "timed_out",
-    "over_its_memory_cap", "ended" or "cannot_tell". None means the properties could not be read.
-    `capped` says the scope was started with a memory cap.
+    "over_its_memory_cap", "ended", "never_started" or "cannot_tell". None means the properties
+    could not be read. `capped` says the scope was started with a memory cap. `witnessed` says
+    something showed that the scope's thing started (a start report, or a read that found the unit
+    loaded or active: `shows_a_start`); a caller that has no way to tell passes True.
 
     Only the scope's own timer reads as "timed_out", and only the scope's own result "oom-kill"
     on a scope that was given a cap reads as "over_its_memory_cap": the program's exit, bubblewrap's
@@ -445,6 +459,11 @@ def why_ended(properties: Mapping[str, str] | None, capped: bool = False) -> str
     it did. A scope with no cap that reads "oom-kill" is the machine itself out of memory, and
     reads as "ended". A scope that is still running, or that ended for a reason this does not
     know, is "cannot_tell": the ending is never a guess.
+
+    A scope that ended and was collected reads the same as one that never existed, so what is
+    seen of the scope cannot tell them apart: with no witness of a start it is "never_started",
+    where a witnessed one that then vanished is "ended". A reason that is a limit, or a failed
+    unit, is a witness in itself and is never read as never started.
     """
     if properties is None or properties.get("ActiveState") not in _SETTLED:
         return CANNOT_TELL
@@ -454,7 +473,7 @@ def why_ended(properties: Mapping[str, str] | None, capped: bool = False) -> str
     if result == "oom-kill" and capped:
         return OVER_ITS_MEMORY_CAP
     if result in _ENDED_RESULTS:
-        return ENDED
+        return ENDED if witnessed or shows_a_start(properties) else NEVER_STARTED
     return CANNOT_TELL
 
 
@@ -467,7 +486,9 @@ def cause_of_end(wait: str | None, scope_end: str) -> str:
     """The cause that ended the wait, refined by why the scope ended.
 
     The wait ends when the executor exits, or a signal or a stop record is seen. When it ended
-    by the executor going away, the scope says whether that was a limit, and which.
+    by the executor going away, the scope says whether that was a limit, and which. A scope never
+    seen to start whose process went away reads as "exited", which is true of the process: that
+    the executor never started is for the caller to decide from the report (`launch_failed`).
     """
     if wait != "exited":
         return wait or CANNOT_TELL
@@ -475,7 +496,7 @@ def cause_of_end(wait: str | None, scope_end: str) -> str:
         return "time_limit"
     if scope_end == OVER_ITS_MEMORY_CAP:
         return "memory_limit"
-    if scope_end == ENDED:
+    if scope_end in (ENDED, NEVER_STARTED):
         return "exited"
     return CANNOT_TELL
 

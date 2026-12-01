@@ -3,7 +3,7 @@
 What `finish` reports for a scope that ended, timed out, went over its cap or was not seen
 empty; that only an identifier the run's `Scopes` issued is finished or started; that a second
 `finish` gives the first answer after the scope was forgotten; that `start` stops by name when the
-launch raises, a gate's included; and what the temporary switch does. A test whose name starts
+launch raises, a gate's included. A test whose name starts
 with `unchanged` pins what the sites did before the module existed.
 """
 
@@ -16,7 +16,7 @@ import types
 import unittest
 
 from shuttle.core import boundary, scope_names
-from shuttle.shell import part_call, run, scoped_run, stop_and_confirm_empty
+from shuttle.shell import run, scoped_run, stop_and_confirm_empty
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
@@ -400,7 +400,7 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
             self.scope().begin(lambda name: {}["no"])
 
 
-class TheTemporarySwitch(AScopeInTheWorld):
+class AGatesScopeIsAlwaysStopped(AScopeInTheWorld):
     def gate_scope(self, **options):
         return self.scope("gate", 0, start_reported=boundary.gate_started, **options)
 
@@ -427,75 +427,6 @@ class TheTemporarySwitch(AScopeInTheWorld):
             scope.begin(self.start("no-such-gate", gate=True))
         self.assertEqual([a[0] for a, _ in self.world.calls("boundary.stop")], [GATE_UNIT])
         self.assertTrue(scope.finish().stop_sent)
-
-    def settled_reads(self, capped, switch, exited):
-        world = simulated.SimulatedWorld()
-        world.program("tool", hangs=True)
-        ops = world.operations
-        scopes = scoped_run.Scopes(ops, REQUEST, PART)
-        scope = Bound(scopes, scopes.begin("executor", capped=capped, settle_a_capped_scope=switch))
-        report = ops.processes.open_report()
-        scope.begin(
-            lambda name: ops.processes.start(boundary.scoped_argv(name, 5, ["tool"]), {}, report)
-        )
-        scope.finish(exited_by_itself=exited)
-        return len(world.calls("boundary.show"))
-
-    def test_unchanged_only_a_scope_with_the_switch_is_read_until_it_settles(self):
-        """A capped scope whose process went away by itself is read up to the bound (every read
-        finds the hung child's scope active) before the stop's one read."""
-        self.assertEqual(self.settled_reads(True, True, True), boundary.SETTLE_READS + 1)
-        for capped, switch, exited in (
-            (True, False, True),
-            (False, True, True),
-            (True, True, False),
-        ):
-            with self.subTest(capped=capped, switch=switch, exited=exited):
-                self.assertEqual(self.settled_reads(capped, switch, exited), 1)
-
-
-class EveryCallerPassesWhatItKnows(unittest.TestCase):
-    """The settle switch is the only thing that makes the setup call differ from the instruction
-    call: with it on, a capped call that exited by itself is read until it settles."""
-
-    def settle_reads_of_the_setup_call(self, switch):
-        world = scenes.scene(scenes.document(memory_limit_bytes=64 * 1024 * 1024))
-        world.put_file("/sent.txt", "the text")
-
-        def the_call(state):
-            part_call.make_the_call(
-                state,
-                "setup",
-                "setup",
-                30,
-                ["tool"],
-                False,
-                ("/sent.txt", None, None),
-                settle_a_capped_scope=switch,
-            )
-
-        steps = [*run.STEPS[: [n for n, _ in run.STEPS].index("ask_the_setup_call")]]
-        scenes.run_in(world, steps=[*steps, ("ask_the_setup_call", the_call)])
-        shows = world.calls("boundary.show")
-        return len([a for a, _ in shows if a[0].startswith("shuttle-setup-")])
-
-    def test_with_the_switch_on_a_capped_setup_call_that_exited_by_itself_is_settled(self):
-        self.assertGreater(self.settle_reads_of_the_setup_call(True), boundary.SETTLE_READS)
-
-    def test_unchanged_with_the_switch_off_the_setup_call_is_read_once_after_the_stop(self):
-        self.assertEqual(self.settle_reads_of_the_setup_call(False), 1)
-
-
-class TheCallsAsTheyAreMade(unittest.TestCase):
-    def test_unchanged_the_setup_and_closing_calls_do_not_settle_a_capped_scope(self):
-        """The default of the switch parameter of `make_the_call` is pinned here, through a whole
-        run: each call's scope is read once, after its stop."""
-        world = tcc.asked_thrice(doc=tcc.document(memory_limit_bytes=64 * 1024 * 1024))
-        scenes.run_in(world)
-        for prefix in ("shuttle-setup-", "shuttle-closing-"):
-            with self.subTest(prefix=prefix):
-                shows = [a for a, _ in world.calls("boundary.show") if a[0].startswith(prefix)]
-                self.assertEqual(len(shows), 1)
 
 
 class TheInstructionCallKeepsWhatTheStopRead(unittest.TestCase):

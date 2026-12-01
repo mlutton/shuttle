@@ -162,7 +162,7 @@ def step(state: RunState) -> None:
     scope = scopes.begin(
         "executor",
         capped=state["memory_limit_bytes"] is not None,
-        settle_a_capped_scope=True,
+        start_reported=boundary.executor_started,
     )
 
     def start(name: str) -> Any:

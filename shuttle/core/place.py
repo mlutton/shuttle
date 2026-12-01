@@ -289,6 +289,8 @@ def closing_result(answer: FreezeAnswer | None, why_ended: str, seconds: float) 
         failed["problem"] = _failure("its command could not be started")
     elif why_ended == boundary.TIMED_OUT:
         failed["problem"] = _failure("it ran out of its limit")
+    elif why_ended == boundary.NEVER_STARTED:
+        failed["problem"] = _failure("its scope was never started")
     elif why_ended != boundary.ENDED:
         failed["problem"] = _failure("its scope could not be seen to end")
     elif answer.status != 0:

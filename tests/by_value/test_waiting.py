@@ -339,7 +339,7 @@ def a_state(world, capped=False, **program):
     world.program("tool", **program)
     ops = world.operations
     scopes = scoped_run.Scopes(ops, "w-req", "w-part")
-    scope = scopes.begin("executor", capped=capped, settle_a_capped_scope=True)
+    scope = scopes.begin("executor", capped=capped)
 
     def start(name):
         report = ops.processes.open_report()
