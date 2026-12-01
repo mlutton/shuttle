@@ -54,6 +54,8 @@ def ask_gate(
             scopes.finish(scope)
         raise
     ended = scopes.finish(scope)
+    if ended.clock_error is not None:
+        raise ended.clock_error  # as a read of the clock in the gate's own step would have raised
     for late in (ended.report_error, ended.wait_error):
         if late is not None and not isinstance(late, Exception):
             raise late  # an interrupt or an exit is never dropped

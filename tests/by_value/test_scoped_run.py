@@ -294,6 +294,38 @@ class FinishTwice(AScopeInTheWorld):
         self.assertEqual((ended.wait_error, str(ended.report_error)), (None, "the report"))
         self.assertEqual(ended.returncode, 0)
 
+    def test_a_clock_that_fails_after_the_reads_is_its_own_fact_and_changes_nothing_else(self):
+        scope = self.scope()
+        process = self.begun(scope, times_out=True)
+        self.ops.processes.wait(process, 0)
+        calls = []
+
+        def the_clock_after_the_stop():
+            calls.append(1)
+            if len(self.world.calls("processes.read_report")) == 1:  # the reads are done
+                raise RuntimeError("the clock")
+
+        self.world.on_call("clock.now", the_clock_after_the_stop, nth=None)
+        ended = scope.finish()
+        self.assertEqual(
+            (ended.why, ended.empty, ended.stop_sent), (boundary.TIMED_OUT, True, True)
+        )
+        self.assertEqual((ended.seconds, str(ended.clock_error)), (None, "the clock"))
+        self.assertEqual((ended.wait_error, ended.report_error), (None, None))
+        with self.assertRaises(RuntimeError):
+            ended.the_seconds()
+        self.assertIs(scope.finish(), ended)
+
+    def test_the_single_view_of_the_late_errors_puts_an_interrupt_before_an_ordinary_error(self):
+        scope = self.scope()
+        process = self.begun(scope, exit_code=0)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.wait", RuntimeError("the wait"), nth=2)
+        self.world.will_raise("processes.read_report", KeyboardInterrupt(), nth=1)
+        ended = scope.finish()
+        self.assertIsInstance(ended.late_read_error, KeyboardInterrupt)
+        self.assertEqual(str(ended.wait_error), "the wait")  # the ordinary one is kept as its own
+
     def test_the_second_finish_is_the_first_answer_and_reads_nothing_again(self):
         scope = self.scope()
         process = self.begun(scope, exit_code=0)

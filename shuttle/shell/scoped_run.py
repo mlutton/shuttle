@@ -76,22 +76,43 @@ class Ended:
     empty: bool  # the scope was seen settled; a state that could not be read is never empty
     why: str  # `boundary.why_ended` of the state read after the stop
     returncode: int | None  # the process's exit status when one was read, else None
-    seconds: float  # from `start` to the end of `finish`; 0.0 when `start` was never called
+    # from `start` to the end of `finish`; 0.0 when `start` was never called; None when the clock
+    # could not be read (then `clock_error` holds why)
+    seconds: float | None
     report: str  # what the process wrote to its report, read once; "" when there was none
     # What each read after the stop raised, of any type: the wait for the exit status, and the
     # read of the report. They are kept apart, each with its own error, so one failure never
     # replaces the other. What the stop's read showed is in the other fields all the same; what
     # was not read is None or "". What a failure means for its step is the caller's to decide,
-    # but a caller must not drop one that is not an `Exception` (an interrupt or an exit): it
-    # raises it, after it has written what the stop's read showed.
+    # but a caller that looks at one error must not drop one that is not an `Exception` (an
+    # interrupt or an exit), whichever read it came from: `late_read_error` gives it first.
+    # It raises it, after it has written what the stop's read showed. The one case that stays
+    # by design: a caller that makes its `finish` in a `finally`, with another exception already
+    # on its way, lets that one go on and drops the late error.
     wait_error: BaseException | None
     report_error: BaseException | None
+    # What the read of the clock for `seconds` raised, made after the answer above was complete,
+    # so it never changes what the stop showed. It is a fact for the caller that uses `seconds`
+    # (`the_seconds` raises it); a caller that does not use them (the instruction call's stop step,
+    # the run's clean-up, which never read the clock) does not look at it.
+    clock_error: BaseException | None
 
     @property
     def late_read_error(self) -> BaseException | None:
-        """The first failed read after the stop (the wait, then the report), for a caller that
-        treats the two alike."""
+        """The failed read after the stop for a caller that treats the two alike: an interrupt or
+        an exit from either read first (never an ordinary error before one), else the wait's
+        error, else the report's."""
+        for error in (self.wait_error, self.report_error):
+            if error is not None and not isinstance(error, Exception):
+                return error
         return self.wait_error if self.wait_error is not None else self.report_error
+
+    def the_seconds(self) -> float:
+        """`seconds`, for a caller that uses them: it raises the clock's error when the clock
+        could not be read, where a read of it by the caller itself would have raised."""
+        if self.seconds is None:
+            raise self.clock_error if self.clock_error is not None else RuntimeError("no seconds")
+        return self.seconds
 
 
 class Scopes:
@@ -253,16 +274,24 @@ class _OneScope:
             except BaseException as error:  # handed back, never dropped: see `Ended`
                 report_error = error
         properties = self._properties
+        seconds: float | None = 0.0
+        clock_error: BaseException | None = None
+        if self._began_at is not None:
+            try:  # after the reads above, and apart from them: the answer is made whatever it does
+                seconds = world.clock.now() - self._began_at
+            except BaseException as error:  # handed back, never dropped: see `Ended`
+                seconds, clock_error = None, error
         self._ended = Ended(
             None if self._start_reported is None else self._reported(report),
             self._stop_sent,
             boundary.scope_is_empty(properties),
             boundary.why_ended(properties, self._capped),
             code,
-            0.0 if self._began_at is None else world.clock.now() - self._began_at,
+            seconds,
             report,
             wait_error,
             report_error,
+            clock_error,
         )
         return self._ended
 

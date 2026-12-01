@@ -70,7 +70,7 @@ def make_the_call(
     if seen.late_read_error is not None:
         raise seen.late_read_error  # as a failed read after the stop always was: not a failed call
     cause = boundary.cause_of_end(cause, seen.why)
-    seconds = seen.seconds
+    seconds = seen.the_seconds()  # a clock that could not be read fails the step, as it did
     empty = seen.empty
     code = seen.returncode
     ended = parts.how_a_call_ended(cause, code)

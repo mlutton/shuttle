@@ -46,7 +46,7 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
         answer = None
     finally:  # whatever happened, nothing of the freeze's is left running
         ended = scopes.finish(scope)
-    return place.closing_result(answer, ended.why, ended.seconds)
+    return place.closing_result(answer, ended.why, ended.the_seconds())
 
 
 def step(state: RunState) -> None:
