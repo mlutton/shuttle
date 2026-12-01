@@ -1,7 +1,7 @@
 """Step 9, stop everything and confirm the scope is empty, and read why it ended.
 
 The scope is stopped by name whatever ended the wait, and seen empty, through
-`shuttle.shell.scoped_run`; this step writes what that showed into the run's facts. The scope's
+`shuttle.shell.scoped_run`, with the identifier the launch step kept in the run's state; this step writes what that showed into the run's facts. The scope's
 reason for ending refines the cause of the wait: the limit is a time limit only when the scope
 says it timed out, and the run is `memory_limit` only when the scope was given a cap and says the
 kernel ended a process in it (`boundary.why_ended`).
@@ -9,19 +9,6 @@ kernel ended a process in it (`boundary.why_ended`).
 
 from shuttle.core import boundary, decisions, fixed
 from shuttle.core.shapes import RunState
-from shuttle.shell import scoped_run
-
-
-def scope_of_the_run(state: RunState) -> scoped_run.Scope:
-    """The instruction call's scope, made again from what the run's state holds (its name, its
-    process and the cap it was given), so the step and the run's clean-up reach it the same way."""
-    return scoped_run.Scope(
-        state["world"],
-        state["boundary_name"],
-        capped=state.get("memory_limit_bytes") is not None,
-        settle_a_capped_scope=True,
-        process=state.get("boundary_process"),
-    )
 
 
 def _executor_status(state: RunState, returncode: int | None) -> None:
@@ -50,7 +37,9 @@ def _executor_status(state: RunState, returncode: int | None) -> None:
 
 def step(state: RunState) -> None:
     facts = state["facts"]
-    ended = scope_of_the_run(state).finish(exited_by_itself=facts.get("wait") == "exited")
+    ended = state["scopes"].finish(
+        state["boundary_scope"], exited_by_itself=facts.get("wait") == "exited"
+    )
     empty = ended.empty
     facts["stop"] = "confirmed" if empty else "not_confirmed"
     if not empty:

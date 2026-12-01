@@ -8,12 +8,11 @@ time limit and the memory cap; nothing here times or measures the executor. The 
 from collections.abc import Sequence
 from typing import Any
 
-from shuttle.core import boundary, decisions, fixed, notice, parts, run_area, scope_names
+from shuttle.core import boundary, decisions, fixed, notice, parts, run_area
 from shuttle.core.shapes import LaunchSpec, Operations, RunState
 from shuttle.shell import (
     kinds,
     move_kept_files,
-    scoped_run,
     statement_schema,
     the_driver,
     the_reach,
@@ -155,23 +154,27 @@ def step(state: RunState) -> None:
         state["instruction_sent_kept"] = move_kept_files.keep_output_file(
             world, source, "instruction_sent", instruction_file
         )
-    name = scope_names.scope_name("executor", source["request_id"], state["run_part"])
     _, changes = decisions.standard_settings(raw)
     reach = reach_of(state, boundary.place_is_writable(changes))
     report = world.processes.open_report()
     state["memory_limit_bytes"] = raw.get("memory_limit_bytes")
-    scope = scoped_run.Scope(world, name)
-    argv = boundary.launch_argv(
-        name,
-        float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
-        spec["argv"],
-        names,
-        reach,
-        report,
-        state["memory_limit_bytes"],
+    scopes = state["scopes"]
+    scope = scopes.begin(
+        "executor",
+        capped=state["memory_limit_bytes"] is not None,
+        settle_a_capped_scope=True,
     )
 
-    def start() -> Any:
+    def start(name: str) -> Any:
+        argv = boundary.launch_argv(
+            name,
+            float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
+            spec["argv"],
+            names,
+            reach,
+            report,
+            state["memory_limit_bytes"],
+        )
         state["started_at"] = world.clock.timestamp()
         state["clock_start"] = world.clock.now()
         files, _ = the_driver.instruction_files(state)
@@ -184,9 +187,9 @@ def step(state: RunState) -> None:
             files.get("standard_error"),
         )
 
-    state["boundary_process"] = scope.begin(start)
+    state["boundary_process"] = scopes.start(scope, start)
     state["instruction_sent"] = True
-    state["boundary_name"] = name
+    state["boundary_scope"] = scope  # set only once the start is made, as the name was
     # Peak memory and processor time are not read from the boundary yet.
     state["stand_ins"]["boundary"] = {fixed.STAND_IN_KEY: "boundary measurements"}
     state["facts"]["launch"] = "ok"

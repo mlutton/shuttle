@@ -1,48 +1,76 @@
 """By value, on the simulated world: the module that runs a thing in a scope of its own.
 
 What `finish` reports for a scope that ended, timed out, went over its cap or was not seen
-empty; that a second `finish` gives the first answer after the scope was forgotten; that `begin`
-stops by name when the start raises; and what each of the two temporary switches does. A test
-whose name starts with `unchanged` pins what the sites did before the module existed.
+empty; that only an identifier the run's `Scopes` issued is finished or started; that a second
+`finish` gives the first answer after the scope was forgotten; that `start` stops by name when the
+launch raises, a gate's included; and what the temporary switch does. A test whose name starts
+with `unchanged` pins what the sites did before the module existed.
 """
 
+import copy
 import importlib
+import io
 import os
 import sys
+import types
 import unittest
 
 from shuttle.core import boundary, scope_names
-from shuttle.shell import part_call, run, scoped_run
+from shuttle.shell import part_call, run, scoped_run, stop_and_confirm_empty
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
 scenes = importlib.import_module("rehearsal.scene")
 tcc = importlib.import_module("by_value.test_closing_call")
 
-NAME = "shuttle-run-sr-0123456789abcdef0123456789abcdef"
+REQUEST = "sr"
+PART = "0123456789abcdef0123456789abcdef"
+NAME = scope_names.scope_name("executor", REQUEST, PART)
+GATE_NAME = scope_names.scope_name("gate", REQUEST, PART, 0)
 UNIT = boundary.unit_of(NAME)
+GATE_UNIT = boundary.unit_of(GATE_NAME)
+STARTED = '{"child-pid": 2}\n'  # what a started scope's report holds in the simulated world
+
+
+class Bound:
+    """One scope of a run's `Scopes`, held with its identifier so a test reads as the module did."""
+
+    def __init__(self, scopes, identifier):
+        self.scopes, self.identifier = scopes, identifier
+
+    def begin(self, launch, *, a_process=True):
+        return self.scopes.start(self.identifier, launch, a_process=a_process)
+
+    def finish(self, **options):
+        return self.scopes.finish(self.identifier, **options)
 
 
 class AScopeInTheWorld(unittest.TestCase):
     def setUp(self):
         self.world = simulated.SimulatedWorld()
         self.ops = self.world.operations
+        self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
 
     def start(self, command="tool", gate=False):
-        """What a caller's `launch` does: open the report, start the command in the scope."""
-        report = self.ops.processes.open_report()
-        if gate:
-            argv = boundary.gate_argv(NAME, 5, [command], report)
-        else:
-            argv = boundary.scoped_argv(NAME, 5, [command])
-        return self.ops.processes.start(argv, {}, report)
+        """What a caller's `launch` does: open the report, start the command in the scope. It is
+        given the scope's name by the module, as every caller's is."""
+
+        def launch(name):
+            report = self.ops.processes.open_report()
+            if gate:
+                argv = boundary.gate_argv(name, 5, [command], report)
+            else:
+                argv = boundary.scoped_argv(name, 5, [command])
+            return self.ops.processes.start(argv, {}, report)
+
+        return launch
 
     def begun(self, scope, program=None, **behaviour):
         self.world.program("tool", **behaviour)
-        return scope.begin(self.start)
+        return scope.begin(self.start())
 
-    def scope(self, **options):
-        return scoped_run.Scope(self.ops, NAME, **options)
+    def scope(self, kind="executor", position=None, **options):
+        return Bound(self.scopes, self.scopes.begin(kind, position=position, **options))
 
     def shows(self):
         return len(self.world.calls("boundary.show"))
@@ -93,7 +121,7 @@ class WhatFinishReports(AScopeInTheWorld):
 
     def test_a_blocking_operation_has_no_process_and_so_no_status_or_report(self):
         scope = self.scope()
-        self.assertEqual(scope.begin(lambda: "its answer", a_process=False), "its answer")
+        self.assertEqual(scope.begin(lambda name: "its answer", a_process=False), "its answer")
         ended = scope.finish()
         self.assertEqual((ended.returncode, ended.report, ended.stop_sent), (None, "", True))
 
@@ -102,6 +130,112 @@ class WhatFinishReports(AScopeInTheWorld):
         self.assertEqual(
             ([a[0] for a, _ in self.world.calls("boundary.stop")], ended.seconds), ([UNIT], 0.0)
         )
+
+
+class OnlyAScopeThisRunBeganIsFinished(AScopeInTheWorld):
+    """`finish` and `start` take only an identifier this run's `Scopes` issued: anything else is
+    refused before the world is asked anything, so no stop is sent."""
+
+    def stand_ins(self):
+        other_run = scoped_run.Scopes(self.ops, REQUEST, "f" * 32)
+        same_identity = scoped_run.Scopes(self.ops, REQUEST, PART)
+        made = {"kind": "executor", "position": None}
+        return {
+            "an identifier this run did not issue": scoped_run.ScopeId("executor", None),
+            "one from another run's object": other_run.begin("executor"),
+            "one from another object of the same identity": same_identity.begin("executor"),
+            "a bare string": NAME,
+            "a bare unit name": UNIT,
+            "None": None,
+            "a stand-in with the same attributes": types.SimpleNamespace(**made),
+            "a stand-in of the same class": copy.copy(self.scopes.begin("closing")),
+            "a subclass of the identifier": type("Imitation", (scoped_run.ScopeId,), {})(
+                "executor", None
+            ),
+        }
+
+    def test_finish_refuses_each_before_the_world_is_asked_anything(self):
+        self.scopes.begin("executor")  # a scope of this run exists, with the same name
+        for label, scope in self.stand_ins().items():
+            with self.subTest(label):
+                before = len(self.world.log)
+                with self.assertRaises(scoped_run.NotThisRunsScope):
+                    self.scopes.finish(scope)
+                self.assertEqual(len(self.world.log), before)
+                self.assertEqual(self.world.calls("boundary.stop"), [])
+
+    def test_start_refuses_each_and_never_runs_what_it_was_given(self):
+        for label, scope in self.stand_ins().items():
+            with self.subTest(label):
+                ran = []
+                with self.assertRaises(scoped_run.NotThisRunsScope):
+                    self.scopes.start(scope, ran.append)
+                self.assertEqual((ran, self.world.log), ([], []))
+
+    def test_the_refusal_is_neither_an_oserror_nor_a_valueerror(self):
+        """Sites treat those two as a start that failed; this is a mistake in the program."""
+        self.assertFalse(issubclass(scoped_run.NotThisRunsScope, (OSError, ValueError)))
+
+    def test_an_identifier_finishes_only_in_the_object_that_issued_it(self):
+        mine = self.scopes.begin("executor")
+        other = scoped_run.Scopes(self.ops, REQUEST, "f" * 32)
+        with self.assertRaises(scoped_run.NotThisRunsScope):
+            other.finish(mine)
+        self.assertEqual(self.world.calls("boundary.stop"), [])
+        self.assertTrue(self.scopes.finish(mine).stop_sent)
+
+    def test_two_runs_with_one_request_id_at_once_each_stop_only_their_own(self):
+        self.world.program("tool", hangs=True)
+        first, second = self.scopes, scoped_run.Scopes(self.ops, REQUEST, "e" * 32)
+        mine, theirs = first.begin("executor"), second.begin("executor")
+        first.start(mine, self.start())
+        second.start(theirs, self.start())
+        self.assertEqual(len(self.world.units), 2)
+        first.finish(mine)
+        stopped = [a[0] for a, _ in self.world.calls("boundary.stop")]
+        self.assertEqual(stopped, [UNIT])
+        self.assertEqual(
+            sorted(self.world.units),
+            [boundary.unit_of(scope_names.scope_name("executor", REQUEST, "e" * 32))],
+        )
+        with self.assertRaises(scoped_run.NotThisRunsScope):
+            first.finish(theirs)
+        self.assertEqual(len(self.world.calls("boundary.stop")), 1)
+
+
+class TheCallsAreMadeInTheirOrder(AScopeInTheWorld):
+    """Each of these is a mistake in the program, refused as the wrong identifier is, before the
+    world is asked anything."""
+
+    def test_a_second_begin_of_one_kind_and_position_is_refused(self):
+        self.scopes.begin("executor")
+        self.scopes.begin("gate", position=0)
+        for kind, position in (("executor", None), ("gate", 0)):
+            with self.subTest(kind=kind), self.assertRaises(scoped_run.OutOfOrder):
+                self.scopes.begin(kind, position=position)
+        self.scopes.begin("gate", position=1)  # another position is another scope
+        self.assertEqual(self.world.log, [])
+
+    def test_a_second_start_of_one_scope_is_refused_and_its_launch_never_runs(self):
+        scope = self.scope()
+        self.begun(scope)
+        before, ran = len(self.world.log), []
+        with self.assertRaises(scoped_run.OutOfOrder):
+            scope.begin(ran.append)
+        self.assertEqual((ran, len(self.world.log)), ([], before))
+
+    def test_a_start_after_a_finish_is_refused_and_nothing_is_started(self):
+        scope = self.scope()
+        scope.finish()  # finishing a scope never started is allowed
+        before, ran = len(self.world.log), []
+        with self.assertRaises(scoped_run.OutOfOrder):
+            scope.begin(ran.append)
+        self.assertEqual((ran, len(self.world.log)), ([], before))
+        self.assertEqual(self.world.units, {})
+
+    def test_the_refusals_are_not_an_oserror_nor_a_valueerror(self):
+        self.assertTrue(issubclass(scoped_run.OutOfOrder, scoped_run.ScopeMisuse))
+        self.assertFalse(issubclass(scoped_run.ScopeMisuse, (OSError, ValueError)))
 
 
 class FinishTwice(AScopeInTheWorld):
@@ -126,17 +260,71 @@ class FinishTwice(AScopeInTheWorld):
         self.assertEqual(scope.finish(), ended)
         self.assertEqual(self.shows(), 1)
 
-    def test_a_wait_that_fails_after_the_stop_is_handed_back_and_reads_no_report(self):
+    def test_a_wait_that_fails_after_the_stop_is_handed_back_and_the_report_is_still_read(self):
         scope = self.scope()
         process = self.begun(scope, times_out=True)
         self.ops.processes.wait(process, 0)
         self.world.will_raise("processes.wait", RuntimeError("injected"), nth=2)
         ended = scope.finish()
         self.assertEqual(
-            (ended.why, ended.returncode, ended.report), (boundary.TIMED_OUT, None, "")
+            (ended.why, ended.returncode, ended.report), (boundary.TIMED_OUT, None, STARTED)
         )
         self.assertIsNotNone(ended.late_read_error)
-        self.assertEqual(self.world.calls("processes.read_report"), [])
+        self.assertEqual(len(self.world.calls("processes.read_report")), 1)
+
+    def test_both_late_reads_failing_are_each_handed_back_with_their_own_error(self):
+        scope = self.scope()
+        process = self.begun(scope, times_out=True)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.wait", RuntimeError("the wait"), nth=2)
+        self.world.will_raise("processes.read_report", OSError("the report"), nth=1)
+        ended = scope.finish()
+        self.assertEqual(
+            (str(ended.wait_error), str(ended.report_error), ended.late_read_error),
+            ("the wait", "the report", ended.wait_error),
+        )
+        self.assertEqual((ended.why, ended.empty), (boundary.TIMED_OUT, True))
+
+    def test_only_the_report_failing_leaves_the_wait_error_empty(self):
+        scope = self.scope()
+        process = self.begun(scope, exit_code=0)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.read_report", OSError("the report"), nth=1)
+        ended = scope.finish()
+        self.assertEqual((ended.wait_error, str(ended.report_error)), (None, "the report"))
+        self.assertEqual(ended.returncode, 0)
+
+    def test_a_clock_that_fails_after_the_reads_is_its_own_fact_and_changes_nothing_else(self):
+        scope = self.scope()
+        process = self.begun(scope, times_out=True)
+        self.ops.processes.wait(process, 0)
+        calls = []
+
+        def the_clock_after_the_stop():
+            calls.append(1)
+            if len(self.world.calls("processes.read_report")) == 1:  # the reads are done
+                raise RuntimeError("the clock")
+
+        self.world.on_call("clock.now", the_clock_after_the_stop, nth=None)
+        ended = scope.finish()
+        self.assertEqual(
+            (ended.why, ended.empty, ended.stop_sent), (boundary.TIMED_OUT, True, True)
+        )
+        self.assertEqual((ended.seconds, str(ended.clock_error)), (None, "the clock"))
+        self.assertEqual((ended.wait_error, ended.report_error), (None, None))
+        with self.assertRaises(RuntimeError):
+            ended.the_seconds()
+        self.assertIs(scope.finish(), ended)
+
+    def test_the_single_view_of_the_late_errors_puts_an_interrupt_before_an_ordinary_error(self):
+        scope = self.scope()
+        process = self.begun(scope, exit_code=0)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.wait", RuntimeError("the wait"), nth=2)
+        self.world.will_raise("processes.read_report", KeyboardInterrupt(), nth=1)
+        ended = scope.finish()
+        self.assertIsInstance(ended.late_read_error, KeyboardInterrupt)
+        self.assertEqual(str(ended.wait_error), "the wait")  # the ordinary one is kept as its own
 
     def test_the_second_finish_is_the_first_answer_and_reads_nothing_again(self):
         scope = self.scope()
@@ -158,14 +346,15 @@ class FinishTwice(AScopeInTheWorld):
         process = self.begun(scope, times_out=True)
         self.ops.processes.wait(process, 0)
         scope.finish()
-        again = scoped_run.Scope(self.ops, NAME, process=process).finish()
+        elsewhere = scoped_run.Scopes(self.ops, REQUEST, PART)  # a record of its own
+        again = Bound(elsewhere, elsewhere.begin("executor")).finish()
         self.assertEqual(again.why, boundary.ENDED)
 
 
 class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
     def starts_then(self, error):
-        def launch():
-            self.start()
+        def launch(name):
+            self.start()(name)
             raise error
 
         return launch
@@ -175,6 +364,7 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
             with self.subTest(error=type(error).__name__):
                 self.world = simulated.SimulatedWorld()
                 self.ops = self.world.operations
+                self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
                 self.world.program("tool", hangs=True)
                 scope = self.scope()
                 with self.assertRaises(type(error)):
@@ -199,7 +389,7 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
                 scope = self.scope()
                 self.world.will_raise("boundary.show", error, nth=1)
                 with self.assertRaises(KeyError):
-                    scope.begin(lambda: {}["no"])
+                    scope.begin(lambda name: {}["no"])
                 ended = scope.finish()
                 self.assertEqual((ended.empty, ended.why), (False, boundary.CANNOT_TELL))
                 self.assertEqual(self.shows(), 1)  # the state is not read a second time
@@ -207,59 +397,46 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
     def test_a_failing_stop_does_not_hide_the_exception_being_handled(self):
         self.world.will_raise("boundary.show", RuntimeError("the manager failed"), nth=None)
         with self.assertRaises(KeyError):
-            self.scope().begin(lambda: {}["no"])
+            self.scope().begin(lambda name: {}["no"])
 
 
-class TheTwoTemporarySwitches(AScopeInTheWorld):
+class TheTemporarySwitch(AScopeInTheWorld):
     def gate_scope(self, **options):
-        return self.scope(start_reported=boundary.gate_started, **options)
+        return self.scope("gate", 0, start_reported=boundary.gate_started, **options)
 
-    def test_a_switch_that_waits_for_the_report_needs_a_reader_of_it(self):
-        with self.assertRaises(ValueError):
-            self.scope(stop_only_if_the_start_was_reported=True)
-
-    def test_unchanged_a_gate_whose_start_was_not_reported_is_not_stopped(self):
-        scope = self.gate_scope(stop_only_if_the_start_was_reported=True)
+    def test_a_gate_whose_start_was_not_reported_is_stopped_all_the_same(self):
+        scope = self.gate_scope()
         self.world.program("tool", fails_to_start=True)
-        process = scope.begin(lambda: self.start(gate=True))
+        process = scope.begin(self.start(gate=True))
         self.ops.processes.wait(process, 0)
         ended = scope.finish()
-        self.assertEqual(
-            (ended.start_reported, ended.stop_sent, self.world.calls("boundary.stop")),
-            (False, False, []),
-        )
+        self.assertEqual((ended.start_reported, ended.stop_sent), (False, True))
+        self.assertEqual([a[0] for a, _ in self.world.calls("boundary.stop")], [GATE_UNIT])
 
-    def test_unchanged_a_gate_whose_start_was_reported_is_stopped(self):
-        scope = self.gate_scope(stop_only_if_the_start_was_reported=True)
+    def test_a_gate_whose_start_was_reported_is_stopped(self):
+        scope = self.gate_scope()
         self.world.program("tool", exit_code=0)
-        process = scope.begin(lambda: self.start(gate=True))
+        process = scope.begin(self.start(gate=True))
         self.ops.processes.wait(process, 0)
         ended = scope.finish()
         self.assertEqual((ended.start_reported, ended.stop_sent, ended.empty), (True, True, True))
 
-    def test_unchanged_a_gate_whose_start_raised_is_not_stopped_either(self):
-        scope = self.gate_scope(stop_only_if_the_start_was_reported=True)
-        with self.assertRaises(OSError):
-            scope.begin(lambda: self.start("no-such-gate", gate=True))
-        self.assertEqual(self.world.calls("boundary.stop"), [])
-        self.assertFalse(scope.finish().stop_sent)
-
-    def test_without_the_switch_a_start_that_was_not_reported_is_stopped(self):
+    def test_a_gate_whose_start_raised_is_stopped_by_name_too(self):
         scope = self.gate_scope()
-        self.world.program("tool", fails_to_start=True)
-        process = scope.begin(lambda: self.start(gate=True))
-        self.ops.processes.wait(process, 0)
-        ended = scope.finish()
-        self.assertEqual((ended.start_reported, ended.stop_sent), (False, True))
+        with self.assertRaises(OSError):
+            scope.begin(self.start("no-such-gate", gate=True))
+        self.assertEqual([a[0] for a, _ in self.world.calls("boundary.stop")], [GATE_UNIT])
+        self.assertTrue(scope.finish().stop_sent)
 
     def settled_reads(self, capped, switch, exited):
         world = simulated.SimulatedWorld()
         world.program("tool", hangs=True)
         ops = world.operations
-        scope = scoped_run.Scope(ops, NAME, capped=capped, settle_a_capped_scope=switch)
+        scopes = scoped_run.Scopes(ops, REQUEST, PART)
+        scope = Bound(scopes, scopes.begin("executor", capped=capped, settle_a_capped_scope=switch))
         report = ops.processes.open_report()
         scope.begin(
-            lambda: ops.processes.start(boundary.scoped_argv(NAME, 5, ["tool"]), {}, report)
+            lambda name: ops.processes.start(boundary.scoped_argv(name, 5, ["tool"]), {}, report)
         )
         scope.finish(exited_by_itself=exited)
         return len(world.calls("boundary.show"))
@@ -286,11 +463,10 @@ class EveryCallerPassesWhatItKnows(unittest.TestCase):
         world.put_file("/sent.txt", "the text")
 
         def the_call(state):
-            source = state["facts"]["header_source"]
             part_call.make_the_call(
                 state,
                 "setup",
-                scope_names.scope_name("setup", source["request_id"], state["run_part"]),
+                "setup",
                 30,
                 ["tool"],
                 False,
@@ -348,6 +524,50 @@ class TheInstructionCallKeepsWhatTheStopRead(unittest.TestCase):
             for operation in ("processes.read_report", "processes.wait"):
                 with self.subTest(program=program, operation=operation):
                     self.assertEqual(self.ended_part(document, program, operation), ended)
+
+
+class TheCleanUpFinishesTheInstructionScopeThroughTheRecord(unittest.TestCase):
+    """In a real run the clean-up finishes the instruction scope only when the stop step never
+    ran: a stop step that raises is recorded by `guarded` as not confirmed, so the clean-up does
+    not look again. This is that case: the stop step is left out of the table, and the clean-up
+    finishes the scope the launch step began, by the identifier the run's state holds."""
+
+    def test_unchanged_a_scope_the_stop_step_never_finished_is_stopped_and_read_once(self):
+        world = scenes.scene(scenes.document(time_limit_seconds=5), times_out=True)
+        steps = [step for step in run.STEPS if step[0] != "stop_everything_and_confirm_empty"]
+        state = {
+            "document_path": scenes.DOCUMENT,
+            "out": io.StringIO(),
+            "err": io.StringIO(),
+            "world": world.operations,
+            "facts": {},
+            "stand_ins": {},
+            "problems": {},
+            "signal": None,
+        }
+        run._the_run(steps, state)
+        mine = [a[0] for a, _ in world.calls("boundary.stop") if a[0].startswith("shuttle-run-")]
+        read = [a[0] for a, _ in world.calls("boundary.show") if a[0].startswith("shuttle-run-")]
+        self.assertEqual((len(mine), len(read)), (1, 1))
+        self.assertEqual(state["facts"]["stop"], "confirmed")
+        # what the record buys here is that the clean-up names the scope by the identifier the
+        # launch step was given; the kept answer would matter only to a second finish, which a
+        # real run does not make (see `FinishTwice` for what the module keeps)
+
+
+class AStepThatMeetsTheRefusalFailsClosed(unittest.TestCase):
+    def test_the_stop_step_given_another_runs_identifier_sends_no_stop_and_records_it(self):
+        waiting = importlib.import_module("by_value.test_waiting")
+        world = simulated.SimulatedWorld()
+        state = waiting.a_state(world)
+        elsewhere = scoped_run.Scopes(world.operations, "other", "f" * 32)
+        state["boundary_scope"] = elsewhere.begin("executor")
+        stops_before = len(world.calls("boundary.stop"))
+        run.guarded("stop_everything_and_confirm_empty", stop_and_confirm_empty.step, state)
+        self.assertEqual(len(world.calls("boundary.stop")), stops_before)
+        self.assertEqual(state["facts"]["stop"], "not_confirmed")
+        self.assertEqual(state["boxes_not_empty"], ["instruction"])
+        self.assertIn("NotThisRunsScope", state["problems"]["stop_not_confirmed"])
 
 
 if __name__ == "__main__":

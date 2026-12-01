@@ -26,7 +26,7 @@ kept and never judged. A call stopped from outside is the stop before launch. No
 from collections.abc import Iterator
 from typing import Any, cast
 
-from shuttle.core import boundary, decisions, fixed, pairs, parts, scope_names, setup, tokens
+from shuttle.core import boundary, decisions, fixed, pairs, parts, setup, tokens
 from shuttle.core.shapes import Line, RunState, StepResult
 from shuttle.shell import (
     closing_freeze,
@@ -188,13 +188,9 @@ def _place(state: RunState) -> tuple[str, StepResult]:
     could not be compared ("cannot tell"), the freeze's result) by a freeze of its own after the
     call's clean-up. A comparison that could not be made has the result `{"ok": False}`, which
     the receipt's place fields read as "cannot tell"."""
-    source = state["facts"]["header_source"]
-    if source is None:
-        raise RuntimeError("no header source: the document was not read")
-    scope = scope_names.scope_name("setup_freeze", source["request_id"], state["run_part"])
     opening = state["stand_ins"]["opening_fingerprint"]
     try:
-        result = closing_freeze.freeze(state, scope)
+        result = closing_freeze.freeze(state, "setup_freeze")
     except Exception:
         return fixed.CANNOT_TELL, {"ok": False}
     if not result.get("ok"):
@@ -248,7 +244,7 @@ def step(state: RunState) -> None:
         made = part_call.make_the_call(
             state,
             "setup",
-            scope_names.scope_name("setup", source["request_id"], state["run_part"]),
+            "setup",
             float(raw["time_limit_seconds"]),
             spec["argv"],
             boundary.place_is_writable(changes),

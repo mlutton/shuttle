@@ -27,7 +27,7 @@ from shuttle.core.shapes import (
     ReceiptFacts,
     RunState,
 )
-from shuttle.shell import gates, input_checks, records, run, the_driver
+from shuttle.shell import gates, input_checks, records, run, scoped_run, the_driver
 
 
 def _id_claim_refusal(state: RunState) -> Found | None:
@@ -69,9 +69,7 @@ def _every_check(state: RunState) -> list[Found | None]:
     reason, text = run.driver_check(world, raw, refusals.first_refusal(inputs) is None)
     if reason:
         found.append({"reason": reason, "step": "executor_driver_check", "problem": text or ""})
-    gate_refusal, _ = gates.run_gates(
-        world, run.header_source_of(state)["request_id"], state["run_part"], raw.get("gates", [])
-    )
+    gate_refusal, _ = gates.run_gates(world, state["scopes"], raw.get("gates", []))
     missing = the_driver.missing_setup_source(world, raw)
     setup: Found | None = None
     if missing is not None and not reason:
@@ -142,6 +140,9 @@ def check(document_path: str, out: TextIO, err: TextIO, world: Operations) -> in
     run.read_and_validate_document(state)
     run.print_request_id(state)
     state["run_part"] = world.identity.new_id()  # no record holds it: the check's own scopes only
+    source = state["facts"].get("header_source")
+    if source is not None:  # a document read too little to have an id makes no scope
+        state["scopes"] = scoped_run.Scopes(world, source["request_id"], state["run_part"])
     try:
         conclusion = _conclude(state)
     except Exception as error:  # fail closed: say what was not done
