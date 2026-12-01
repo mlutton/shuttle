@@ -210,6 +210,14 @@ class Scopes:
         (`NotThisRunsScope`) before the world is asked anything."""
         return self._of(scope).finish()
 
+    def not_seen_empty(self, scope: ScopeId) -> bool:
+        """Whether the scope was started and nothing has shown it empty: it is running or its
+        state was not read after its stop (the stop or the read raised), or it was finished
+        and read, and what was read did not show it settled. A scope never started has nothing
+        in it. It is the fact for a site that is leaving by an exception, where `finish` gave no
+        answer; it asks the world nothing."""
+        return self._of(scope).not_seen_empty()
+
     def _of(self, scope: object) -> "_OneScope":
         # Found by the object's own address, which no other live object has: the identifiers
         # issued are held here, so none can be gone and its address given to a stand-in.
@@ -282,6 +290,13 @@ class _OneScope:
                 raise before_the_stop  # the stop is not skipped for it: raised after
         self._ended = self._answer()
         return self._ended
+
+    def not_seen_empty(self) -> bool:
+        if self._ended is not None:
+            return not self._ended.empty
+        if self._looked:
+            return not boundary.scope_is_empty(self._properties)
+        return self._started
 
     def _answer(self) -> Ended:
         world, process = self._world, self._process

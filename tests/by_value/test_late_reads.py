@@ -15,6 +15,11 @@ gate's read of its start report is the other kind: the code before the module ma
 the stop, so a gate's report-read cells have the record of that code for the same fault, and a
 fault there fails the gates step with the error as it did. The two freezes make no read after
 the stop, so they have no cells.
+
+One kind of cell no longer has that record on purpose (`now_listed`): a setup call or a closing
+call whose box was not seen empty and whose read after the stop failed. The failed read was raised
+before the call's site wrote that its box was not seen empty, so nothing was listed and the run
+recorded that everything was stopped; the site now writes it first, as it does with no failed read.
 """
 
 import importlib
@@ -68,6 +73,38 @@ def has_a_base_read(cell):
     but a gate's or the clean-up's wait (a gate's report was read, before its stop)."""
     site, _, late, _ = cell
     return site not in NO_BASE_READ or (site == "gate" and late == "report")
+
+
+CALL_OF = {"setup_call": "setup", "closing_call": "closing"}
+
+
+def now_listed(cell, expected):
+    """What the cell records now, where it differs on purpose from what the code before the
+    module recorded: the call's box is listed and its stop is not confirmed. A closing call's
+    run then ends as every box not seen empty ends it; a setup call's run ended before the
+    instruction either way."""
+    site, ending, _, _ = cell
+    if ending != "not_seen_empty" or site not in CALL_OF:
+        return expected
+    call = CALL_OF[site]
+    got = json.loads(json.dumps(expected))
+    got["anomalies"] = {"state": "value", "value": [{"call": call, "kind": "box_not_seen_empty"}]}
+    got["state"] = {
+        "boxes_not_empty": [call],
+        "problems": sorted({*expected["state"]["problems"], "stop_not_confirmed"}),
+        "stop": "not_confirmed",
+    }
+    if site == "closing_call":
+        got["ending"] = {
+            **expected["ending"],
+            "ending": "execution_failed",
+            "everything_stopped": False,
+            "failed_step": "stop_not_confirmed",
+            "reason": "stop_not_confirmed",
+            "reason_text": boundary.not_seen_empty_line("closing"),
+        }
+        got["lines"] = [*expected["lines"][:-1], "execution_failed"]
+    return got
 
 
 def cell_id(cell):
@@ -180,7 +217,7 @@ class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
         self.assertEqual(sorted(expected), sorted(cell_id(c) for c in cells()))
         for cell in cells():
             with self.subTest(cell=cell_id(cell)):
-                self.check(cell, record_of(cell), expected[cell_id(cell)])
+                self.check(cell, record_of(cell), now_listed(cell, expected[cell_id(cell)]))
 
     def check(self, cell, got, expected):
         site, _, _, raised = cell
