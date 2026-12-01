@@ -148,7 +148,7 @@ class OnlyAScopeThisRunBeganIsFinished(AScopeInTheWorld):
             "a bare unit name": UNIT,
             "None": None,
             "a stand-in with the same attributes": types.SimpleNamespace(**made),
-            "a stand-in of the same class": copy.copy(self.scopes.begin("executor")),
+            "a stand-in of the same class": copy.copy(self.scopes.begin("closing")),
             "a subclass of the identifier": type("Imitation", (scoped_run.ScopeId,), {})(
                 "executor", None
             ),
@@ -201,6 +201,41 @@ class OnlyAScopeThisRunBeganIsFinished(AScopeInTheWorld):
         with self.assertRaises(scoped_run.NotThisRunsScope):
             first.finish(theirs)
         self.assertEqual(len(self.world.calls("boundary.stop")), 1)
+
+
+class TheCallsAreMadeInTheirOrder(AScopeInTheWorld):
+    """Each of these is a mistake in the program, refused as the wrong identifier is, before the
+    world is asked anything."""
+
+    def test_a_second_begin_of_one_kind_and_position_is_refused(self):
+        self.scopes.begin("executor")
+        self.scopes.begin("gate", position=0)
+        for kind, position in (("executor", None), ("gate", 0)):
+            with self.subTest(kind=kind), self.assertRaises(scoped_run.OutOfOrder):
+                self.scopes.begin(kind, position=position)
+        self.scopes.begin("gate", position=1)  # another position is another scope
+        self.assertEqual(self.world.log, [])
+
+    def test_a_second_start_of_one_scope_is_refused_and_its_launch_never_runs(self):
+        scope = self.scope()
+        self.begun(scope)
+        before, ran = len(self.world.log), []
+        with self.assertRaises(scoped_run.OutOfOrder):
+            scope.begin(ran.append)
+        self.assertEqual((ran, len(self.world.log)), ([], before))
+
+    def test_a_start_after_a_finish_is_refused_and_nothing_is_started(self):
+        scope = self.scope()
+        scope.finish()  # finishing a scope never started is allowed
+        before, ran = len(self.world.log), []
+        with self.assertRaises(scoped_run.OutOfOrder):
+            scope.begin(ran.append)
+        self.assertEqual((ran, len(self.world.log)), ([], before))
+        self.assertEqual(self.world.units, {})
+
+    def test_the_refusals_are_not_an_oserror_nor_a_valueerror(self):
+        self.assertTrue(issubclass(scoped_run.OutOfOrder, scoped_run.ScopeMisuse))
+        self.assertFalse(issubclass(scoped_run.ScopeMisuse, (OSError, ValueError)))
 
 
 class FinishTwice(AScopeInTheWorld):
@@ -257,7 +292,8 @@ class FinishTwice(AScopeInTheWorld):
         process = self.begun(scope, times_out=True)
         self.ops.processes.wait(process, 0)
         scope.finish()
-        again = Bound(self.scopes, self.scopes.begin("executor")).finish()
+        elsewhere = scoped_run.Scopes(self.ops, REQUEST, PART)  # a record of its own
+        again = Bound(elsewhere, elsewhere.begin("executor")).finish()
         self.assertEqual(again.why, boundary.ENDED)
 
 

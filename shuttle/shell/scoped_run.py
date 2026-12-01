@@ -15,7 +15,9 @@ place and reads none.
 
 `finish` stops only a scope this object began for this run. Anything else (an identifier of another
 run's `Scopes`, a string, None, a stand-in) is a programming error, not a state of the world: it is
-refused with `NotThisRunsScope` before any call is made to the world, so nothing is stopped.
+refused with `NotThisRunsScope` before any call is made to the world, so nothing is stopped. So is
+using the calls out of order, with `OutOfOrder`: a second `begin` of one kind and position, a
+second `start` of one scope, or a `start` after its `finish`.
 `finish` is safe to call twice: the first answer is kept, and the state read after the stop is kept
 as soon as it is read, because a scope that failed is forgotten by that read and cannot be read
 again.
@@ -32,10 +34,19 @@ from shuttle.core.shapes import Operations
 T = TypeVar("T")
 
 
-class NotThisRunsScope(Exception):
-    """A scope was asked for with something this run's `Scopes` did not issue. It is a mistake in
-    the program that asked, never a fact about the world, so it is not an `OSError` or a
-    `ValueError` (which some sites treat as a start that failed) and no site is to swallow it."""
+class ScopeMisuse(Exception):
+    """The module was used wrongly. It is a mistake in the program that asked, never a fact about
+    the world, so it is not an `OSError` or a `ValueError` (which some sites treat as a start that
+    failed) and no site is to swallow it. It is raised before the world is asked anything."""
+
+
+class NotThisRunsScope(ScopeMisuse):
+    """A scope was asked for with something this run's `Scopes` did not issue."""
+
+
+class OutOfOrder(ScopeMisuse):
+    """A scope was begun twice, started twice, or started after it was finished: each leaves two
+    things for one name, or an answer kept for a scope that is running."""
 
 
 class ScopeId:
@@ -91,6 +102,7 @@ class Scopes:
         # Keyed by the identifier's own object, not by what it equals: a stand-in that compares
         # equal to an issued identifier is not one.
         self._issued: dict[int, tuple[ScopeId, _OneScope]] = {}
+        self._names: set[str] = set()
 
     def begin(
         self,
@@ -115,8 +127,14 @@ class Scopes:
         memory cap (`why_ended` reads that). `start_reported`: says whether the report text shows
         the start, which `Ended.start_reported` then tells (the caller decides what a start that
         was not reported means). A kind or position `scope_name` refuses is a
-        ValueError."""
+        ValueError, and one this object already began is `OutOfOrder`."""
         name = scope_names.scope_name(kind, self._request_id, self._run_part, position)
+        if name in self._names:
+            raise OutOfOrder(
+                f"a scope of kind {kind!r} and position {position!r} was already begun by this "
+                "run; its identifier is the one `begin` gave"
+            )
+        self._names.add(name)
         identifier = ScopeId(kind, position)
         self._issued[id(identifier)] = (
             identifier,
@@ -182,12 +200,19 @@ class _OneScope:
         self._start_reported = start_reported
         self._settle = settle
         self._began_at: float | None = None
+        self._started = False
         self._looked = False  # the state after the stop has been read (or could not be)
         self._properties: Mapping[str, str] | None = None
         self._stop_sent = False
         self._ended: Ended | None = None
 
     def start(self, launch: Callable[[str], T], a_process: bool) -> T:
+        if self._started or self._looked or self._ended is not None:
+            raise OutOfOrder(
+                "the scope was already started or finished; a scope is started once, and not "
+                "after it was finished"
+            )
+        self._started = True
         self._began_at = self._world.clock.now()
         try:
             launched = launch(self._name)
