@@ -107,7 +107,7 @@ def now_listed(cell, expected):
     if site == "gate":
         got["state"]["boxes_not_empty"] = ["gate"]
         text = expected["ending"]["reason_text"]
-        if text == "gate 'quota' answered failed":
+        if text == "gate 'quota' answered failed" or text.startswith("the step run gates failed"):
             got["ending"]["reason_text"] = f"{text}; {boundary.not_seen_empty_line('gate')}"
         return got
     got["state"] = {
