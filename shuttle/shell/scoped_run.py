@@ -1,9 +1,12 @@
 """The scopes of one run: each begun, always stopped by name, seen empty, and why it ended read
 from the scope.
 
-This is the one place that makes a scope's name, stops a scope and reads its state. A run makes one
-`Scopes` as soon as it has its identity (the request id and the run's part) and keeps it in its
-state, so every scope the run makes is in one record. A site asks it to `begin` a scope of a kind
+This is the one place that makes the name of a scope tied to the run's part (the memory-cap
+trial's scope is named in the world adapter, and carries no part), stops a scope and reads its
+state.
+
+A run makes one `Scopes` as soon as it has its identity (the request id and the run's part) and
+keeps it in its state, so every scope the run makes is in one record. A site asks it to `begin` a scope of a kind
 (and, for a gate, its position in the list) and is given an identifier; it never supplies a name.
 The command of the scope is built with the argv builders of `shuttle.core` inside the `launch` the
 site hands to `start`, which is given the scope's name for that. The site waits in its own way and

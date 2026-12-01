@@ -7,9 +7,9 @@ launch raises, a gate's included; and what the temporary switch does. A test who
 with `unchanged` pins what the sites did before the module existed.
 """
 
-import contextlib
 import copy
 import importlib
+import io
 import os
 import sys
 import types
@@ -272,6 +272,28 @@ class FinishTwice(AScopeInTheWorld):
         self.assertIsNotNone(ended.late_read_error)
         self.assertEqual(len(self.world.calls("processes.read_report")), 1)
 
+    def test_both_late_reads_failing_are_each_handed_back_with_their_own_error(self):
+        scope = self.scope()
+        process = self.begun(scope, times_out=True)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.wait", RuntimeError("the wait"), nth=2)
+        self.world.will_raise("processes.read_report", OSError("the report"), nth=1)
+        ended = scope.finish()
+        self.assertEqual(
+            (str(ended.wait_error), str(ended.report_error), ended.late_read_error),
+            ("the wait", "the report", ended.wait_error),
+        )
+        self.assertEqual((ended.why, ended.empty), (boundary.TIMED_OUT, True))
+
+    def test_only_the_report_failing_leaves_the_wait_error_empty(self):
+        scope = self.scope()
+        process = self.begun(scope, exit_code=0)
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("processes.read_report", OSError("the report"), nth=1)
+        ended = scope.finish()
+        self.assertEqual((ended.wait_error, str(ended.report_error)), (None, "the report"))
+        self.assertEqual(ended.returncode, 0)
+
     def test_the_second_finish_is_the_first_answer_and_reads_nothing_again(self):
         scope = self.scope()
         process = self.begun(scope, exit_code=0)
@@ -472,47 +494,33 @@ class TheInstructionCallKeepsWhatTheStopRead(unittest.TestCase):
                     self.assertEqual(self.ended_part(document, program, operation), ended)
 
 
-class TheCleanUpFinishesWithWhatTheStopStepRead(unittest.TestCase):
-    """A stop step that fails part-way (here, forgetting the failed unit is interrupted after the
-    state was read) leaves no stop fact, so the run's clean-up finishes the scope. It is given the
-    answer the step read, and stops and reads nothing again: a fresh look at a forgotten unit
-    reads as ended."""
+class TheCleanUpFinishesTheInstructionScopeThroughTheRecord(unittest.TestCase):
+    """In a real run the clean-up finishes the instruction scope only when the stop step never
+    ran: a stop step that raises is recorded by `guarded` as not confirmed, so the clean-up does
+    not look again. This is that case: the stop step is left out of the table, and the clean-up
+    finishes the scope the launch step began, by the identifier the run's state holds."""
 
-    def run_with_a_stop_step_that_fails_part_way(self):
+    def test_unchanged_a_scope_the_stop_step_never_finished_is_stopped_and_read_once(self):
         world = scenes.scene(scenes.document(time_limit_seconds=5), times_out=True)
-        real = dict(run.STEPS)["stop_everything_and_confirm_empty"]
-
-        def forget_then_fail(operation):
-            def hook():
-                world.units.clear()  # the manager forgot it; then the interrupt arrived
-                raise RuntimeError("injected")
-
-            world.on_call(operation, hook, nth=1)
-
-        def stop_step_that_fails_part_way(state):
-            with contextlib.suppress(
-                RuntimeError
-            ):  # left without a stop fact, as a step cut short is
-                real(state)
-
-        forget_then_fail("boundary.forget")
-        steps = [
-            (
-                name,
-                stop_step_that_fails_part_way
-                if name == "stop_everything_and_confirm_empty"
-                else step,
-            )
-            for name, step in run.STEPS
-        ]
-        scenes.run_in(world, steps=steps)
-        return world
-
-    def test_the_clean_up_does_not_stop_or_read_the_scope_again(self):
-        world = self.run_with_a_stop_step_that_fails_part_way()
-        executor = [a for a, _ in world.calls("boundary.show") if a[0].startswith("shuttle-run-")]
-        stops = [a for a, _ in world.calls("boundary.stop") if a[0].startswith("shuttle-run-")]
-        self.assertEqual((len(stops), len(executor)), (1, 1))
+        steps = [step for step in run.STEPS if step[0] != "stop_everything_and_confirm_empty"]
+        state = {
+            "document_path": scenes.DOCUMENT,
+            "out": io.StringIO(),
+            "err": io.StringIO(),
+            "world": world.operations,
+            "facts": {},
+            "stand_ins": {},
+            "problems": {},
+            "signal": None,
+        }
+        run._the_run(steps, state)
+        mine = [a[0] for a, _ in world.calls("boundary.stop") if a[0].startswith("shuttle-run-")]
+        read = [a[0] for a, _ in world.calls("boundary.show") if a[0].startswith("shuttle-run-")]
+        self.assertEqual((len(mine), len(read)), (1, 1))
+        self.assertEqual(state["facts"]["stop"], "confirmed")
+        # what the record buys here is that the clean-up names the scope by the identifier the
+        # launch step was given; the kept answer would matter only to a second finish, which a
+        # real run does not make (see `FinishTwice` for what the module keeps)
 
 
 class AStepThatMeetsTheRefusalFailsClosed(unittest.TestCase):

@@ -15,6 +15,7 @@ from shuttle.shell import check_form, gates, scoped_run
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
+simulated = importlib.import_module("rehearsal.simulated_world")
 receipts = importlib.import_module("rehearsal.receipts")
 
 GATE = {"name": "quota", "command": "gate", "arguments": [], "limit_seconds": 5}
@@ -94,10 +95,13 @@ class AGatesScopeIsStoppedWhateverHappensBetweenItsStartAndItsAnswer(unittest.Te
                 world = scenes.scene(scenes.document(gates=[GATE]))
                 world.program("gate")
                 world.will_raise("processes.wait", error(), nth=1)
-                world.will_raise("boundary.show", RuntimeError("the manager failed"), nth=None)
+                # the stop fails with another type than the first error in every row
+                failing = KeyError if isinstance(error(), RuntimeError) else RuntimeError
+                world.will_raise("boundary.show", failing("the manager failed"), nth=None)
                 scopes = scoped_run.Scopes(world.operations, scenes.REQUEST_ID, "a" * 32)
-                with self.assertRaises(type(error())):
+                with self.assertRaises(type(error())) as raised:
                     gates.ask_gate(world.operations, scopes, GATE, {}, 0)
+                self.assertNotIsInstance(raised.exception, failing)
 
 
 class AFailedReadOfAGatesReportIsNotTheGateAnsweringFailed(unittest.TestCase):
@@ -151,6 +155,16 @@ class AFailedReadOfAGatesReportIsNotTheGateAnsweringFailed(unittest.TestCase):
                         out.getvalue() + err.getvalue(),
                     )
                     self.assertNotIn("gate_failed", out.getvalue())
+
+
+class TheCheckFormMakesItsScopesFromItsOwnFreshPart(unittest.TestCase):
+    def test_a_checks_gate_scope_carries_the_part_the_world_gave_it(self):
+        world = scenes.scene(scenes.document(gates=[GATE]))
+        world.program("gate")
+        fresh = simulated.SimulatedWorld().operations.identity.new_id()  # what the first call gives
+        check_form.check(scenes.DOCUMENT, io.StringIO(), io.StringIO(), world.operations)
+        unit = boundary.unit_of(scope_names.scope_name("gate", scenes.REQUEST_ID, fresh, 0))
+        self.assertEqual(units_of(world, "boundary.stop"), [unit])
 
 
 if __name__ == "__main__":
