@@ -5,11 +5,15 @@ the way a gate is run (shuttle.shell.gates): nothing here times it. Afterwards t
 stopped by name and seen empty, and why it ended is read from it (`shuttle.shell.scoped_run`).
 The step runs only when the executor's scope was seen empty, so nothing is writing the place. A
 freeze that does not give a whole answer is a failed closing freeze: no closing fingerprint, the opening one stands.
+A freeze whose own scope was not seen empty (or whose stop raised) is that too, and also ends the
+run with its stop not confirmed, as a call's box not seen empty does: a freeze writes into the
+place's git folders, so something may still be writing the place (`shuttle.shell.box_not_empty`).
 """
 
 from shuttle.core import boundary, place
 from shuttle.core.scope_names import ScopeKind
 from shuttle.core.shapes import FreezeAnswer, RunState, StepResult
+from shuttle.shell import box_not_empty
 
 
 def freeze(state: RunState, kind: ScopeKind) -> StepResult:
@@ -45,7 +49,9 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
     except (OSError, ValueError):
         answer = None
     finally:  # whatever happened, nothing of the freeze's is left running
-        ended = scopes.finish(scope)
+        # a box not seen empty (or a stop that raised) ends the run as a call's does: something
+        # may still be writing the place
+        ended = box_not_empty.finish(state, scope, kind)
     return place.closing_result(answer, ended.why, ended.the_seconds())
 
 

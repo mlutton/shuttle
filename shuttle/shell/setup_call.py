@@ -15,7 +15,8 @@ Each check is decided by Shuttle from what it observed, once the call's box is s
 read from the same stream, and the file from a look, through the handle Shuttle took on the place's
 top folder before the call, at the one name it chose. That name is then removed if it is an ordinary
 file and nothing else is: the only removal in a run. If everything held so far, the place is
-compared with its opening fingerprint by a freeze of its own.
+compared with its opening fingerprint by a freeze of its own; when that freeze's box is not seen empty
+the run ends as the stop not confirmed, as it does for the call's own box.
 
 A check that failed, a place that differs, no session id from the call's own stream and the run's
 limit passing during the call each end the run before the instruction (`setup_call` in the facts is
@@ -276,6 +277,11 @@ def step(state: RunState) -> None:
             StepResult,
             {**{k: v for k, v in compared.items() if k != "duration_seconds"}, "after_setup": True},
         )
+        if "setup_freeze" in state.get("boxes_not_empty", ()):
+            # the freeze's own box was not seen empty: something may be writing the place, as
+            # for a call's box; the comparison above says nothing
+            _end(state, "stop_not_confirmed", "")
+            return
         if made.ended == "stopped":
             facts["launch"] = "stopped_before"  # a stop from outside, before the instruction
             return

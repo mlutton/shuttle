@@ -19,7 +19,8 @@ the stop, so they have no cells.
 Two kinds of cell no longer have that record on purpose (`now_listed`). A setup call or a closing
 call whose box was not seen empty and whose read after the stop failed: the failed read was raised
 before the call's site wrote that its box was not seen empty, so nothing was listed and the run
-recorded that everything was stopped; the site now writes it first, as it does with no failed read.
+recorded that everything was stopped; the site now writes it first, as it does with no failed read,
+and a setup call's run ends as stop not confirmed where its step had failed.
 A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
 stop step and the run's clean-up say it in the one sentence for a box not seen empty, and list it
 once (the guard listed it twice when the stop step had already said it).
@@ -84,8 +85,8 @@ CALL_OF = {"gate": "gate", "setup_call": "setup", "closing_call": "closing"}
 def now_listed(cell, expected):
     """What the cell records now, where it differs on purpose from what the code before the
     module recorded: the box that was not seen empty is listed. For a call its stop is not
-    confirmed too, a closing call's run then ends as every box not seen empty ends it, and a
-    setup call's run ended before the instruction either way. A gate stays a failed gate: its
+    confirmed too, and the run ends as every box not seen empty ends it (a setup call's run ended
+    before the instruction either way; its reason was a failed step). A gate stays a failed gate: its
     refusal says so in the one sentence, when the gates step gave one."""
     site, ending, _, raised = cell
     if site == "instruction":
@@ -111,16 +112,16 @@ def now_listed(cell, expected):
         "problems": sorted({*expected["state"]["problems"], "stop_not_confirmed"}),
         "stop": "not_confirmed",
     }
+    got["ending"] = {
+        **expected["ending"],
+        "ending": "execution_failed",
+        "failed_step": "stop_not_confirmed",
+        "reason": "stop_not_confirmed",
+        "reason_text": boundary.not_seen_empty_line(call),
+    }
     if site == "closing_call":
-        got["ending"] = {
-            **expected["ending"],
-            "ending": "execution_failed",
-            "everything_stopped": False,
-            "failed_step": "stop_not_confirmed",
-            "reason": "stop_not_confirmed",
-            "reason_text": boundary.not_seen_empty_line("closing"),
-        }
-        got["lines"] = [*expected["lines"][:-1], "execution_failed"]
+        got["ending"]["everything_stopped"] = False
+    got["lines"] = [*expected["lines"][:-1], "execution_failed"]
     return got
 
 

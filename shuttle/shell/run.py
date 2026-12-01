@@ -411,6 +411,12 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
             state["problem"] = (
                 f"the input document could not be checked ({type(error).__name__}); nothing was done"
             )
+        if name == "ask_the_setup_call" and {"setup", "setup_freeze"} & set(
+            state.get("boxes_not_empty", ())
+        ):
+            # a box of the setup call or its freeze was not seen empty before the step failed:
+            # the run ends as that, as it does when the step does not fail
+            facts["setup_call"] = "stop_not_confirmed"
 
 
 def _install_handlers(state: RunState) -> Callable[[], None]:
