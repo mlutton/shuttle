@@ -15,6 +15,16 @@ gate's read of its start report is the other kind: the code before the module ma
 the stop, so a gate's report-read cells have the record of that code for the same fault, and a
 fault there fails the gates step with the error as it did. The two freezes make no read after
 the stop, so they have no cells.
+
+Two kinds of cell no longer have that record on purpose (`now_listed`). A setup call or a closing
+call whose box was not seen empty and whose read after the stop failed: the failed read was raised
+before the call's site wrote that its box was not seen empty, so nothing was listed and the run
+recorded that everything was stopped; the site now writes it first, as it does with no failed read,
+and a setup call's run ends as stop not confirmed where its step had failed.
+A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
+box not seen empty (8 cells): the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
+guard listed it twice). The clean-up's not-seen-empty cells list it. A box seen empty keeps the
+record it always had, whatever read failed after the stop.
 """
 
 import importlib
@@ -68,6 +78,64 @@ def has_a_base_read(cell):
     but a gate's or the clean-up's wait (a gate's report was read, before its stop)."""
     site, _, late, _ = cell
     return site not in NO_BASE_READ or (site == "gate" and late == "report")
+
+
+CALL_OF = {"gate": "gate", "setup_call": "setup", "closing_call": "closing"}
+
+
+def now_listed(cell, expected):
+    """What the cell records now, where it differs on purpose from what the code before the
+    module recorded: the box that was not seen empty is listed. For a call its stop is not
+    confirmed too, and the run ends as every box not seen empty ends it (a setup call's run ended
+    before the instruction either way; its reason was a failed step). A gate stays a failed gate: its
+    refusal says so in the one sentence, when the gates step gave one."""
+    site, ending, _, raised = cell
+    if site == "instruction":
+        if ending != "not_seen_empty":
+            return expected  # the box was seen empty: the record is what it always was
+        return the_stop_step_says_it_in_the_one_sentence(expected, ending, raised)
+    if site == "clean_up" and ending == "not_seen_empty":
+        got = json.loads(json.dumps(expected))
+        got["state"]["boxes_not_empty"] = ["instruction"]
+        got["state"]["problems"] = sorted({*expected["state"]["problems"], "stop_not_confirmed"})
+        return got
+    if ending != "not_seen_empty" or site not in CALL_OF:
+        return expected
+    call = CALL_OF[site]
+    got = json.loads(json.dumps(expected))
+    got["anomalies"] = {"state": "value", "value": [{"call": call, "kind": "box_not_seen_empty"}]}
+    if site == "gate":
+        got["state"]["boxes_not_empty"] = ["gate"]
+        text = expected["ending"]["reason_text"]
+        if text == "gate 'quota' answered failed" or text.startswith("the step run gates failed"):
+            got["ending"]["reason_text"] = f"{text}; {boundary.not_seen_empty_line('gate')}"
+        return got
+    got["state"] = {
+        "boxes_not_empty": [call],
+        "problems": sorted({*expected["state"]["problems"], "stop_not_confirmed"}),
+        "stop": "not_confirmed",
+    }
+    got["ending"] = {
+        **expected["ending"],
+        "ending": "execution_failed",
+        "failed_step": "stop_not_confirmed",
+        "reason": "stop_not_confirmed",
+        "reason_text": boundary.not_seen_empty_line(call),
+    }
+    if site == "closing_call":
+        got["ending"]["everything_stopped"] = False
+    got["lines"] = [*expected["lines"][:-1], "execution_failed"]
+    return got
+
+
+def the_stop_step_says_it_in_the_one_sentence(expected, ending, raised):
+    """The instruction call's box was not seen empty and the stop step then failed on a read: the
+    guard said only that the step failed, and now the stop step's own sentence stands, naming no
+    error (the late read is not why the box was not seen empty), and the box is listed once (the guard listed it twice). Cells whose box was seen empty are not changed."""
+    got = json.loads(json.dumps(expected))
+    got["ending"]["reason_text"] = boundary.not_seen_empty_line("instruction")
+    got["state"]["boxes_not_empty"] = ["instruction"]
+    return got
 
 
 def cell_id(cell):
@@ -180,12 +248,17 @@ class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
         self.assertEqual(sorted(expected), sorted(cell_id(c) for c in cells()))
         for cell in cells():
             with self.subTest(cell=cell_id(cell)):
-                self.check(cell, record_of(cell), expected[cell_id(cell)])
+                self.check(cell, record_of(cell), now_listed(cell, expected[cell_id(cell)]))
 
     def check(self, cell, got, expected):
-        site, _, _, raised = cell
+        site, ending, _, raised = cell
         if has_a_base_read(cell) or raised not in INTERRUPTS:
             self.assertEqual(got, expected)
+            return
+        if (site, ending) == ("clean_up", "not_seen_empty"):
+            # the run without the fault already records an unconfirmed stop, listed and said, so
+            # the interrupt shows in nothing else
+            self.assertEqual(got["state"]["stop"], "not_confirmed")
             return
         self.assertNotEqual(got, expected)  # the interrupt interrupts
         if site == "gate":

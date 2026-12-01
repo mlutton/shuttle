@@ -214,7 +214,7 @@ class WhoRaisesTheClocksError(unittest.TestCase):
                 scopes = scoped_run.Scopes(ops, "w-req", "w-part")
                 gate = {"name": "g", "command": "gate", "arguments": [], "limit_seconds": 5}
                 with self.assertRaises(type(make())):
-                    gates.ask_gate(ops, scopes, gate, {}, 0)
+                    gates.ask_gate(ops, scopes, gate, {}, 0, lambda: None)
                 self.assertTrue(seen["done"])
 
     def test_unchanged_the_setup_and_closing_calls_raise_it(self):

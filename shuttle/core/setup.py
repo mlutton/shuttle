@@ -25,7 +25,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from shuttle.core import fixed, notice, run_area, statement
+from shuttle.core import boundary, fixed, notice, run_area, statement
 
 PASSED = "passed"
 FAILED = "failed"
@@ -272,11 +272,7 @@ def verdict(facts: Mapping[str, Any]) -> tuple[str | None, str]:
     missing does not hold.
     """
     if facts.get("empty") is not True:
-        return (
-            "stop_not_confirmed",
-            "the setup call's boundary was stopped by name but not seen empty; the place is not "
-            "to be trusted",
-        )
+        return "stop_not_confirmed", boundary.not_seen_empty_line("setup")
     if facts.get("ended") == "limit_passed":
         return "setup_limit_passed", "the run's limit passed during the setup call"
     states = facts.get("states") or {}

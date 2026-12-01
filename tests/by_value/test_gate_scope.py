@@ -100,7 +100,7 @@ class AGatesScopeIsStoppedWhateverHappensBetweenItsStartAndItsAnswer(unittest.Te
                 world.will_raise("boundary.show", failing("the manager failed"), nth=None)
                 scopes = scoped_run.Scopes(world.operations, scenes.REQUEST_ID, "a" * 32)
                 with self.assertRaises(type(error())) as raised:
-                    gates.ask_gate(world.operations, scopes, GATE, {}, 0)
+                    gates.ask_gate(world.operations, scopes, GATE, {}, 0, lambda: None)
                 self.assertNotIsInstance(raised.exception, failing)
 
 

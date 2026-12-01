@@ -9,6 +9,7 @@ kernel ended a process in it (`boundary.why_ended`).
 
 from shuttle.core import boundary, decisions, fixed
 from shuttle.core.shapes import RunState
+from shuttle.shell import box_not_empty
 
 
 def _executor_status(state: RunState, returncode: int | None) -> None:
@@ -37,14 +38,10 @@ def _executor_status(state: RunState, returncode: int | None) -> None:
 
 def step(state: RunState) -> None:
     facts = state["facts"]
-    ended = state["scopes"].finish(state["boundary_scope"])
+    # through the one place that lists a box: it names an error only when the stop or the look raised
+    ended = box_not_empty.finish(state, state["boundary_scope"], "instruction")
     empty = ended.empty
     facts["stop"] = "confirmed" if empty else "not_confirmed"
-    if not empty:
-        state.setdefault("boxes_not_empty", []).append("instruction")
-        state["problems"]["stop_not_confirmed"] = (
-            "the boundary was stopped by name but not seen empty; the place is not to be trusted"
-        )
     facts["wait"] = boundary.cause_of_end(facts.get("wait"), ended.why)
     if ended.late_read_error is not None:
         # what the stop's read showed is written above; a failed read after it fails the step

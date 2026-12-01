@@ -69,7 +69,7 @@ def _every_check(state: RunState) -> list[Found | None]:
     reason, text = run.driver_check(world, raw, refusals.first_refusal(inputs) is None)
     if reason:
         found.append({"reason": reason, "step": "executor_driver_check", "problem": text or ""})
-    gate_refusal, _ = gates.run_gates(world, state["scopes"], raw.get("gates", []))
+    gate_refusal, _ = gates.run_gates(world, state["scopes"], raw.get("gates", []), lambda: None)
     missing = the_driver.missing_setup_source(world, raw)
     setup: Found | None = None
     if missing is not None and not reason:

@@ -186,7 +186,7 @@ class WhatTheSitesRecordForAScopeThatWasNeverMade(unittest.TestCase):
         ops = world.operations
         scopes = scoped_run.Scopes(ops, REQUEST, PART)
         gate = {"name": "g", "command": "gate", "arguments": [], "limit_seconds": 5}
-        self.assertEqual(gates.ask_gate(ops, scopes, gate, {}, 0), "failed")
+        self.assertEqual(gates.ask_gate(ops, scopes, gate, {}, 0, lambda: None), "failed")
 
     def test_unchanged_an_instruction_whose_scope_was_never_made_is_a_failed_launch(self):
         records = []

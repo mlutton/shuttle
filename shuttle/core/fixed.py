@@ -8,7 +8,7 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 10
+RECORD_VERSION = 11
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
 NOTICE_VERSION = 2
@@ -61,8 +61,11 @@ ANOMALY_KINDS = {
 }
 # The most entries of one kind the list holds, so the list has a fixed upper size.
 ANOMALY_LIMIT = 8
-# The calls a box can be left not seen empty after.
-ANOMALY_CALLS = ("setup", "instruction", "closing")
+# The sites that run a scope and so can leave a box not seen empty, in the order a run makes them:
+# a gate, the setup call, the freeze after it, the instruction call, the closing freeze and the
+# closing call. They are the scope kinds (`shuttle.core.scope_names`), with the instruction
+# call's scope (kind `executor`) named for the call.
+ANOMALY_CALLS = ("gate", "setup", "setup_freeze", "instruction", "freeze", "closing")
 
 # What the setup call can end a run before the instruction with: the reasons above that belong to
 # it, and "stop_not_confirmed" (the call's box was not seen empty), which is the ending of that

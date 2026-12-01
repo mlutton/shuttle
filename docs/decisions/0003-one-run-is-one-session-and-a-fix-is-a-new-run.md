@@ -1,6 +1,6 @@
 # One run is one session, and a fix is a new run
 
-Status: accepted, 2026-11-24; amended 2026-11-29 (see "Amendment: one run may take two calls"; built by the change that added it) and again by the change that adds the setup call (see "Amendment: a setup call opens the session"; the commit is to be named here when it lands). Partly built as of `main` at `71aa930`: a run starts one executor and ends with it, and a request id is used once. Not built: anything that hands a fix run what it needs.
+Status: accepted, 2026-11-24; amended 2026-11-29 (see "Amendment: one run may take two calls"; built by the change that added it) and again by the change that adds the setup call (see "Amendment: a setup call opens the session"; the commit is to be named here when it lands), and again to say "nothing is left running" as the boundary can keep it (see "Amendment: nothing is left running, as 0002 now words it"; built by the change that added it). Partly built as of `main` at `71aa930`: a run starts one executor and ends with it, and a request id is used once. Not built: anything that hands a fix run what it needs.
 
 ## Context
 
@@ -58,6 +58,14 @@ Choices made in the build that the decision did not settle:
 - The reasons added to the fixed lists are one for each check (`readiness_<check>_failed`), `place_changed_by_setup`, `place_not_compared_after_setup`, `no_session_id_from_setup`, `setup_limit_passed` and `setup_call_not_made`; the ending is `could_not_start` with the failed step `setup_call`, except that a box not seen empty is `execution_failed` with `stop_not_confirmed`, as for any call. The record version is 8.
 
 Not decided here: the token figures of each part, the question versions, new fields of the statement, a caller's override of any limit, and the `judge` kind in three parts. No real Codex run has made a setup call: the setup text, the checks and the shape of the reply are shown only against a stand-in tool.
+
+## Amendment: nothing is left running, as 0002 now words it
+
+Three sentences above say the promise in the words record [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md) has now amended: "the boundary stops everything the executor started" (the list built as of `71aa930`), and "nothing is left running after the run's end (each call has its own scope, stopped by name and seen empty)" (each of the two amendments above). Read them with that record's amended promise: each scope a run made is ended by this module (the scope module: stopped by name and seen empty, or recorded as not seen empty) or by the scope's own limit, and findable by name; a Shuttle killed hard leaves its scopes to their limit, and a later run's sweep finds them by name. The sentences keep their wording. This amendment is not part of the list built as of `71aa930` above.
+
+One sentence of the setup amendment is extended by the same change: a box not seen empty is `execution_failed` with `stop_not_confirmed`, as for any call, and that now holds for the freeze after the setup call too (it compares the place with its opening fingerprint), and for a setup step that fails after its call's box, or its freeze's, was not seen empty.
+
+Route: a correction, as `docs/decisions/README.md` describes one, and not a re-render from the notes; the wording is the decision of 2026-11-30 that [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md) records. It is a dated section, in the form of the two amendments above, so the original wording stays readable. Record [0005](0005-a-run-sweeps-the-areas-of-runs-that-are-gone.md) makes no claim this change touches (it says what the sweep removes and what it leaves, and that a gone run's scopes are found by name), so it is not amended.
 
 ## Alternatives considered
 

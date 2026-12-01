@@ -14,7 +14,7 @@ from typing import Any, NamedTuple
 from shuttle.core import boundary, parts
 from shuttle.core.scope_names import ScopeKind
 from shuttle.core.shapes import RunState
-from shuttle.shell import launch_executor, wait_for_the_end
+from shuttle.shell import box_not_empty, launch_executor, wait_for_the_end
 
 
 class CallResult(NamedTuple):
@@ -37,12 +37,13 @@ def make_the_call(
     """Start `argv` in the box of a scope of `kind` (the run's own, made by its `Scopes`) with `limit_seconds` as the scope's limit, the place
     writable or not, and `files` as (the file it reads as standard input, where its standard
     output goes, where its standard error goes). `label` names the call in the run's list of boxes
-    that were not seen empty. A box not seen empty makes the run's stop not confirmed, as the
-    instruction call's does. A capped call whose process exited by itself is settled before its
+    that were not seen empty. A box not seen empty, or whose stop raised so that
+    nothing could be seen, makes the run's stop not confirmed, as the instruction call's does
+    (`shuttle.shell.box_not_empty`). A capped call whose process exited by itself is settled before its
     stop, as the instruction call is (`shuttle.shell.scoped_run`). A call whose scope was never
     seen to start (no report of the box, no sighting of the unit) did not end by itself, whatever
     the status its process left."""
-    world, raw, facts = state["world"], state["raw"], state["facts"]
+    world, raw = state["world"], state["raw"]
     sent, standard_output, standard_error = files
     names = raw.get("environment", [])
     reach = launch_executor.reach_of(state, place_writable)
@@ -67,7 +68,7 @@ def make_the_call(
     except Exception:  # the call could not be made or watched: it failed
         cause = "error"
     finally:  # whatever happened, nothing of this call is left running
-        seen = scopes.finish(scope)
+        seen = box_not_empty.finish(state, scope, label)
     if seen.late_read_error is not None:
         raise seen.late_read_error  # as a failed read after the stop always was: not a failed call
     cause = boundary.cause_of_end(cause, seen.why)
@@ -77,13 +78,4 @@ def make_the_call(
     ended = parts.how_a_call_ended(cause, code, seen.why != boundary.NEVER_STARTED)
     if not empty:
         ended = "failed"
-        state.setdefault("boxes_not_empty", []).append(label)
-        facts["stop"] = "not_confirmed"
-        state["problems"]["stop_not_confirmed"] = (
-            f"the {label} call's boundary was stopped by name but not seen empty; "
-            "the place is not to be trusted"
-        )
-        confirmation = state["stand_ins"].get("stop_confirmation")
-        if isinstance(confirmation, dict):
-            confirmation["everything_stopped"] = False
     return CallResult(ended, cause, seconds, empty)
