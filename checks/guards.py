@@ -42,6 +42,7 @@ GUARD_FILES = (
     "tests/by_value/test_no_codex_in_the_suite.py",
     "tests/by_value/test_a_box_seen_empty_is_not_recorded_as_unseen.py",
     "tests/by_value/test_executor_drivers.py",
+    "tests/boundary/test_planted_files.py",
     "tests/rehearsal/contract.py",
     "tests/command/test_hostile_tables.py",
     "tests/command/test_fix_mode.py",
