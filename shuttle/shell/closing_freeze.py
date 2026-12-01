@@ -12,7 +12,8 @@ place's git folders, so something may still be writing the place (`shuttle.shell
 
 from shuttle.core import boundary, place
 from shuttle.core.scope_names import ScopeKind
-from shuttle.core.shapes import FreezeAnswer, RunState, StepResult
+from shuttle.core.scope_runs import FreezeRun
+from shuttle.core.shapes import RunState, StepResult
 from shuttle.shell import box_not_empty
 
 
@@ -34,18 +35,15 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
             environment[variable] = value
     answer = None
 
-    def freeze_it(scope_name: str) -> FreezeAnswer:
-        command = place.freeze_argv(
-            scope_name,
-            float(raw.get("freeze_limit_seconds") or raw["time_limit_seconds"]),
-            world.boundary.resolve(raw["place"]),
-            opening["fingerprint"],
-            source["request_id"],
-        )
-        return world.git.freeze(command, environment)
-
+    run = FreezeRun(
+        raw.get("freeze_limit_seconds") or raw["time_limit_seconds"],
+        raw["place"],
+        opening["fingerprint"],
+        source["request_id"],
+        environment,
+    )
     try:
-        answer = scopes.start(scope, freeze_it, a_process=False)
+        answer = scopes.start(scope, run)
     except (OSError, ValueError):
         answer = None
     finally:  # whatever happened, nothing of the freeze's is left running

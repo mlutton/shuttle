@@ -8,9 +8,17 @@ state.
 A run makes one `Scopes` as soon as it has its identity (the request id and the run's part) and
 keeps it in its state, so every scope the run makes is in one record. A site asks it to `begin` a scope of a kind
 (and, for a gate, its position in the list) and is given an identifier; it never supplies a name.
-The command of the scope is built with the argv builders of `shuttle.core` inside the `launch` the
-site hands to `start`, which is given the scope's name for that. The site waits in its own way and
-asks `finish`, with the identifier, what the scope showed.
+What is run is handed to `start` as data: a `GateRun` or a `FreezeRun` (`shuttle.core.scope_runs`).
+The module builds the command of the scope from it with `scope_command` and itself makes the
+calls that start it, a gate's with `processes.start` and a freeze's with `git.freeze`, each at the
+position it always had: the gate's report is opened and the freeze's place resolved after the
+clock was read and before the start. Temporary, until the calls that start a tool in the box
+(the instruction, setup and closing calls) are runs too: those sites still hand `start` a `launch`
+function, given the scope's name, that builds the command and makes the start itself, and `begin`
+still takes their `capped` and `start_reported` (the gate site passes `start_reported` too, for
+the gate's own start line). `start` takes a function for the scopes of those calls only, never for
+a gate's or a freeze's. The site waits in its own way and asks `finish`,
+with the identifier, what the scope showed.
 
 The module returns facts and decides nothing: what an unconfirmed stop means, what a limit means
 for a gate, a call or a freeze, and the wording of every result are the caller's. It names no
@@ -20,7 +28,9 @@ place and reads none.
 run's `Scopes`, a string, None, a stand-in) is a programming error, not a state of the world: it is
 refused with `NotThisRunsScope` before any call is made to the world, so nothing is stopped. So is
 using the calls out of order, with `OutOfOrder`: a second `begin` of one kind and position, a
-second `start` of one scope, or a `start` after its `finish`.
+second `start` of one scope, or a `start` after its `finish`. A run of the wrong kind for the
+scope (a gate's run for a freeze's scope, or any run for a scope of a kind that has none) is
+refused with `WrongRun`, before any call is made to the world.
 `finish` is safe to call twice: the first answer is kept, and the state read after the stop is kept
 as soon as it is read, because a scope that failed is forgotten by that read and cannot be read
 again.
@@ -43,12 +53,14 @@ be had, is not an absence. A launch of that kind that could not be started did n
 """
 
 import contextlib
+import dataclasses
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, TypeVar, overload
 
 from shuttle.core import boundary, scope_names
-from shuttle.core.shapes import Operations
+from shuttle.core.scope_runs import FreezeRun, GateRun, scope_command
+from shuttle.core.shapes import FreezeAnswer, Operations, Process
 
 T = TypeVar("T")
 
@@ -66,6 +78,16 @@ class NotThisRunsScope(ScopeMisuse):
 class OutOfOrder(ScopeMisuse):
     """A scope was begun twice, started twice, or started after it was finished: each leaves two
     things for one name, or an answer kept for a scope that is running."""
+
+
+class WrongRun(ScopeMisuse):
+    """A run was handed to `start` that its scope's kind does not take: a gate's run is for a gate
+    scope and a freeze's for a freeze scope or a setup freeze scope. Nor does a run come with
+    `a_process`, which its type already says."""
+
+
+# The kind of scope each kind of run is started in.
+_KINDS_OF = {GateRun: ("gate",), FreezeRun: ("freeze", "setup_freeze")}
 
 
 class ScopeId:
@@ -181,25 +203,72 @@ class Scopes:
             _OneScope(
                 self._world,
                 name,
+                kind,
                 capped,
                 start_reported,
             ),
         )
         return identifier
 
-    def start(self, scope: ScopeId, launch: Callable[[str], T], *, a_process: bool = True) -> T:
-        """Run `launch`, which is given the scope's name and starts the thing, and return what it
-        returns. With `a_process` that is the process, which the scope then holds and `finish`
-        waits for and reads the report of (the caller opens the report: a failure to open it is
-        the caller's, before anything started). Without it `launch` is one operation that returns
-        only when the thing is done, and its answer is the caller's. That it
-        returned is no witness of the start: what it returns cannot tell a command that failed
-        from a scope that was never made.
+    @overload
+    def start(self, scope: ScopeId, run: GateRun) -> Process: ...
 
-        Whatever goes wrong inside `launch`, a signal turned into an exception included, the
-        scope is stopped by name and the exception goes on. If that stop or its read fails too, the scope reads as not seen empty from then
-        on; the exception that goes on is the first."""
-        return self._of(scope).start(launch, a_process)
+    @overload
+    def start(self, scope: ScopeId, run: FreezeRun) -> FreezeAnswer: ...
+
+    @overload
+    def start(self, scope: ScopeId, run: Callable[[str], T], *, a_process: bool = True) -> T: ...
+
+    def start(self, scope: ScopeId, run: Any, *, a_process: bool | None = None) -> Any:
+        """Start the thing the scope is for and return what the start gives.
+
+        A `GateRun` starts the gate: the report is opened, the command built and `processes.start`
+        called, and the process is returned, which the scope holds and `finish` waits for and
+        reads the report of. A `FreezeRun` resolves the place, builds the command and calls
+        `git.freeze`, which returns only when the freeze is done: its answer is the caller's.
+        That it returned is no witness of the start: what it returns cannot tell a command that
+        failed from a scope that was never made. A run whose kind the scope does not take is
+        `WrongRun`, before the world is asked anything.
+
+        Temporary, until the calls that start a tool in the box are runs: for the scope of one of
+        those calls (kinds `executor`, `setup` and `closing`) a function (`launch`) is given the
+        scope's name, starts the thing and returns what it returns. For a gate's, a freeze's or a
+        setup freeze's scope a function is `WrongRun`, as is any other value that is not a run.
+        With `a_process` (the default) the function returns the process (the caller opens the
+        report: a failure to open it is the caller's, before anything started); without it the
+        function is one operation that returns only when the thing is done. `a_process` is for a function only, a run being its own word on it.
+
+        For a scope of kind `executor` the two reads of the clock that stamp its start are made
+        here, after the clock was read for the scope and before anything is started, and are given
+        by `start_times`.
+
+        Whatever goes wrong in the start, a signal turned into an exception included, the scope
+        is stopped by name and the exception goes on. If that stop or its read fails too, the
+        scope reads as not seen empty from then on; the exception that goes on is the first."""
+        one = self._of(scope)
+        if isinstance(run, GateRun | FreezeRun):
+            if type(run) not in _KINDS_OF or scope.kind not in _KINDS_OF[type(run)]:
+                raise WrongRun(
+                    f"{type(run).__name__} is not run in a scope of kind {scope.kind!r}; nothing "
+                    "was asked of the world"
+                )
+            if a_process is not None:
+                raise WrongRun(f"{type(run).__name__} says by its type whether it is a process")
+        elif not callable(run):
+            raise WrongRun(f"{run!r} is not a run, and not a function to start one with")
+        elif scope.kind in ("gate", "freeze", "setup_freeze"):
+            raise WrongRun(
+                f"a scope of kind {scope.kind!r} is started with its run, not with a function; "
+                "nothing was asked of the world"
+            )
+        return one.start(run, True if a_process is None else a_process)
+
+    def start_times(self, scope: ScopeId) -> tuple[str | None, float | None]:
+        """What the clock read when the executor's scope was started: its wall-clock stamp and its
+        reading of the clock, each None when not read (the scope is not an executor's, was not
+        started, or the clock failed before that read, whether the start went on or not). It asks
+        the world nothing."""
+        return self._of(scope).start_times()
 
     def finish(self, scope: ScopeId) -> Ended:
         """Stop the scope by name, read it, and say what was seen. A second call returns the
@@ -238,11 +307,15 @@ class _OneScope:
         self,
         world: Operations,
         name: str,
+        kind: scope_names.ScopeKind,
         capped: bool,
         start_reported: Callable[[str], bool] | None,
     ) -> None:
         self._world = world
         self._name = name
+        self._kind = kind
+        self._started_at: str | None = None  # the executor's stamp, read at its start
+        self._clock_start: float | None = None
         self._process: Any = None
         self._capped = capped
         self._start_reported = start_reported
@@ -256,7 +329,7 @@ class _OneScope:
         self._stop_sent = False
         self._ended: Ended | None = None
 
-    def start(self, launch: Callable[[str], T], a_process: bool) -> T:
+    def start(self, run: Any, a_process: bool) -> Any:
         if self._started or self._looked or self._ended is not None:
             raise OutOfOrder(
                 "the scope was already started or finished; a scope is started once, and not "
@@ -264,9 +337,14 @@ class _OneScope:
             )
         self._started = True
         self._a_process = a_process
+        if isinstance(run, FreezeRun):
+            self._a_process = False
         self._began_at = self._world.clock.now()
         try:
-            launched = launch(self._name)
+            if self._kind == "executor":
+                self._started_at = self._world.clock.timestamp()
+                self._clock_start = self._world.clock.now()
+            launched = self._launch(run)
         except BaseException:
             try:
                 self._stop_and_read()
@@ -276,9 +354,26 @@ class _OneScope:
                 self._properties, self._looked = None, True
             raise
         self._launch_returned = True
-        if a_process:
+        if self._a_process:
             self._process = launched
         return launched
+
+    def start_times(self) -> tuple[str | None, float | None]:
+        return self._started_at, self._clock_start
+
+    def _launch(self, run: Any) -> Any:
+        """The world calls that start the thing, in the order the sites made them: the gate's
+        report is opened and the freeze's place resolved here, after the clock was read."""
+        world = self._world
+        if isinstance(run, GateRun):
+            report = world.processes.open_report()
+            argv = scope_command(self._name, dataclasses.replace(run, report=report))
+            return world.processes.start(argv, run.environment, report)
+        if isinstance(run, FreezeRun):
+            resolved = world.boundary.resolve(run.place)
+            argv = scope_command(self._name, dataclasses.replace(run, place=resolved))
+            return world.git.freeze(argv, run.environment)
+        return run(self._name)
 
     def finish(self) -> Ended:
         if self._ended is not None:

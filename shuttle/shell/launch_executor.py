@@ -175,8 +175,6 @@ def step(state: RunState) -> None:
             report,
             state["memory_limit_bytes"],
         )
-        state["started_at"] = world.clock.timestamp()
-        state["clock_start"] = world.clock.now()
         files, _ = the_driver.instruction_files(state)
         return world.processes.start(
             argv,
@@ -187,7 +185,14 @@ def step(state: RunState) -> None:
             files.get("standard_error"),
         )
 
-    state["boundary_process"] = scopes.start(scope, start)
+    try:
+        state["boundary_process"] = scopes.start(scope, start)
+    finally:  # read after a start that failed too: the receipt stamps it
+        started_at, clock_start = scopes.start_times(scope)
+        if started_at is not None:
+            state["started_at"] = started_at
+        if clock_start is not None:
+            state["clock_start"] = clock_start
     state["instruction_sent"] = True
     state["boundary_scope"] = scope  # set only once the start is made, as the name was
     # Peak memory and processor time are not read from the boundary yet.

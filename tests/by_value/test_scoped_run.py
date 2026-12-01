@@ -16,6 +16,7 @@ import types
 import unittest
 
 from shuttle.core import boundary, scope_names
+from shuttle.core.scope_runs import GateRun
 from shuttle.shell import run, scoped_run, stop_and_confirm_empty
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -38,8 +39,8 @@ class Bound:
     def __init__(self, scopes, identifier):
         self.scopes, self.identifier = scopes, identifier
 
-    def begin(self, launch, *, a_process=True):
-        return self.scopes.start(self.identifier, launch, a_process=a_process)
+    def begin(self, launch, **options):
+        return self.scopes.start(self.identifier, launch, **options)
 
     def finish(self, **options):
         return self.scopes.finish(self.identifier, **options)
@@ -51,16 +52,13 @@ class AScopeInTheWorld(unittest.TestCase):
         self.ops = self.world.operations
         self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
 
-    def start(self, command="tool", gate=False):
-        """What a caller's `launch` does: open the report, start the command in the scope. It is
+    def start(self, command="tool"):
+        """What a box call's `launch` does: open the report, start the command in the scope. It is
         given the scope's name by the module, as every caller's is."""
 
         def launch(name):
             report = self.ops.processes.open_report()
-            if gate:
-                argv = boundary.gate_argv(name, 5, [command], report)
-            else:
-                argv = boundary.scoped_argv(name, 5, [command])
+            argv = boundary.scoped_argv(name, 5, [command])
             return self.ops.processes.start(argv, {}, report)
 
         return launch
@@ -407,7 +405,7 @@ class AGatesScopeIsAlwaysStopped(AScopeInTheWorld):
     def test_a_gate_whose_start_was_not_reported_is_stopped_all_the_same(self):
         scope = self.gate_scope()
         self.world.program("tool", fails_to_start=True)
-        process = scope.begin(self.start(gate=True))
+        process = scope.begin(GateRun(5, ("tool",), {}))
         self.ops.processes.wait(process, 0)
         ended = scope.finish()
         self.assertEqual((ended.start_reported, ended.stop_sent), (False, True))
@@ -416,7 +414,7 @@ class AGatesScopeIsAlwaysStopped(AScopeInTheWorld):
     def test_a_gate_whose_start_was_reported_is_stopped(self):
         scope = self.gate_scope()
         self.world.program("tool", exit_code=0)
-        process = scope.begin(self.start(gate=True))
+        process = scope.begin(GateRun(5, ("tool",), {}))
         self.ops.processes.wait(process, 0)
         ended = scope.finish()
         self.assertEqual((ended.start_reported, ended.stop_sent, ended.empty), (True, True, True))
@@ -424,7 +422,7 @@ class AGatesScopeIsAlwaysStopped(AScopeInTheWorld):
     def test_a_gate_whose_start_raised_is_stopped_by_name_too(self):
         scope = self.gate_scope()
         with self.assertRaises(OSError):
-            scope.begin(self.start("no-such-gate", gate=True))
+            scope.begin(GateRun(5, ("no-such-gate",), {}))
         self.assertEqual([a[0] for a, _ in self.world.calls("boundary.stop")], [GATE_UNIT])
         self.assertTrue(scope.finish().stop_sent)
 
