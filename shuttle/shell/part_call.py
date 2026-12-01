@@ -79,10 +79,7 @@ def make_the_call(
         ended = "failed"
         state.setdefault("boxes_not_empty", []).append(label)
         facts["stop"] = "not_confirmed"
-        state["problems"]["stop_not_confirmed"] = (
-            f"the {label} call's boundary was stopped by name but not seen empty; "
-            "the place is not to be trusted"
-        )
+        state["problems"]["stop_not_confirmed"] = boundary.not_seen_empty_line(label)
         confirmation = state["stand_ins"].get("stop_confirmation")
         if isinstance(confirmation, dict):
             confirmation["everything_stopped"] = False

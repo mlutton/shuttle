@@ -42,9 +42,7 @@ def step(state: RunState) -> None:
     facts["stop"] = "confirmed" if empty else "not_confirmed"
     if not empty:
         state.setdefault("boxes_not_empty", []).append("instruction")
-        state["problems"]["stop_not_confirmed"] = (
-            "the boundary was stopped by name but not seen empty; the place is not to be trusted"
-        )
+        state["problems"]["stop_not_confirmed"] = boundary.not_seen_empty_line("instruction")
     facts["wait"] = boundary.cause_of_end(facts.get("wait"), ended.why)
     if ended.late_read_error is not None:
         # what the stop's read showed is written above; a failed read after it fails the step
