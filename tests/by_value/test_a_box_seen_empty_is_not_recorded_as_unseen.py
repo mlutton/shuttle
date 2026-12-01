@@ -113,6 +113,23 @@ class AWaitThatFailedBeforeABoxNotSeenEmpty(unittest.TestCase):
         )
 
 
+class AScopeTheRunDidNotIssue(unittest.TestCase):
+    def test_was_never_stopped_so_its_box_is_not_seen_empty_and_says_so(self):
+        from shuttle.shell import scoped_run, stop_and_confirm_empty
+
+        waiting = importlib.import_module("by_value.test_waiting")
+        simulated = importlib.import_module("rehearsal.simulated_world")
+        world = simulated.SimulatedWorld()
+        state = waiting.a_state(world)
+        elsewhere = scoped_run.Scopes(world.operations, "other", "f" * 32)
+        state["boundary_scope"] = elsewhere.begin("executor")
+        run.guarded("stop_everything_and_confirm_empty", stop_and_confirm_empty.step, state)
+        self.assertEqual(
+            state["problems"]["stop_not_confirmed"],
+            boundary.not_seen_empty_line("instruction", "NotThisRunsScope"),
+        )
+
+
 class OnePlaceWritesTheList(unittest.TestCase):
     def test_no_other_module_writes_to_the_list_of_boxes_not_seen_empty(self):
         shell = os.path.join(os.path.dirname(os.path.dirname(HERE)), "shuttle", "shell")
