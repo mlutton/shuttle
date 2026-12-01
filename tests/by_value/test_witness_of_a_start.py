@@ -1,8 +1,8 @@
 """By value, on the simulated world: a scope nothing showed to start reads as never started, where a
 scope that was shown to start and then vanished reads as ended. It crosses the module (`Scopes`)
 and the real steps with a scope that was never made, and with a scope seen to start in each way
-the module knows (a start report, the return of a command run to its end, a read that found the
-unit active). A test whose name starts with `unchanged` pins what the sites did before.
+the module knows (a start report, a read that found the unit active or loaded) and with a command run to its
+end that returned, which shows nothing. A test whose name starts with `unchanged` pins what the sites did before.
 """
 
 import importlib
@@ -10,7 +10,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary, parts, place
+from shuttle.core import boundary, parts, place, scope_names
 from shuttle.core.shapes import FreezeAnswer
 from shuttle.shell import gates, run, scoped_run
 
@@ -21,36 +21,6 @@ tcc = importlib.import_module("by_value.test_closing_call")
 
 REQUEST = "sw"
 PART = "0123456789abcdef0123456789abcdef"
-CAP = 64 * 1024 * 1024
-KILLED = {"LoadState": "loaded", "ActiveState": "failed", "Result": "oom-kill"}
-STOP_STEP = "stop_everything_and_confirm_empty"
-
-
-def verdict_arrives(world, prefix, read=3):
-    """The `read`th look at a scope whose unit name starts with `prefix` finds the manager has
-    ended it for the kernel's kill: the verdict arrives after the process has gone."""
-    seen = {"reads": 0}
-
-    def on_show():
-        _, args, _ = world.log[-1]
-        if args[0].startswith(prefix):
-            seen["reads"] += 1
-            if seen["reads"] == read:
-                world.units[args[0]] = dict(KILLED)
-
-    world.on_call("boundary.show", on_show, nth=None)
-
-
-def boundary_calls(world, prefix, suffix=""):
-    """The operations on a unit whose name starts with `prefix` and ends with `suffix`, in order."""
-    return [
-        operation
-        for operation, args, _ in world.log
-        if operation.startswith("boundary.")
-        and args
-        and str(args[0]).startswith(prefix)
-        and str(args[0]).endswith(suffix)
-    ]
 
 
 class AScope(unittest.TestCase):
@@ -163,17 +133,46 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         self.assertEqual((ended.seen_to_start, ended.why), (None, boundary.ENDED))
         self.assertIsInstance(ended.report_error, OSError)
 
-    def test_a_command_run_to_its_end_that_returned_is_witnessed_and_one_that_raised_is_not(self):
+    def test_a_command_run_to_its_end_that_returned_cannot_tell_and_one_that_raised_never_started(
+        self,
+    ):
         scope = self.scopes.begin("freeze")
         self.scopes.start(scope, lambda name: "the answer", a_process=False)
         ended = self.scopes.finish(scope)
-        self.assertEqual((ended.seen_to_start, ended.why), (True, boundary.ENDED))
+        self.assertEqual((ended.seen_to_start, ended.why), (None, boundary.ENDED))
         self.setUp()
         scope = self.scopes.begin("freeze")
         with self.assertRaises(FileNotFoundError):
             self.scopes.start(scope, self.launch("no-such-tool"), a_process=False)
         ended = self.scopes.finish(scope)
         self.assertEqual((ended.seen_to_start, ended.why), (False, boundary.NEVER_STARTED))
+
+    def test_the_read_after_the_stop_that_found_the_unit_loaded_is_a_witness(self):
+        # the report says nothing and nothing was read before the stop; the unit the stop left
+        # failed is loaded, which shows it existed (a scope that ended and was collected would not)
+        scope, process = self.begun(
+            program={"fails_to_start": True, "exit_code": 1},
+            start_reported=boundary.executor_started,
+        )
+        unit = boundary.unit_of(scope_names.scope_name("executor", REQUEST, PART))
+        failed = {"LoadState": "loaded", "ActiveState": "failed", "Result": "exit-code"}
+        self.world.on_call("boundary.stop", lambda: self.world.units.update({unit: failed}), nth=1)
+        self.ops.processes.wait(process, 0)
+        ended = self.scopes.finish(scope)
+        self.assertEqual(
+            (ended.start_reported, ended.seen_to_start, ended.why), (False, True, boundary.ENDED)
+        )
+
+    def test_an_oserror_in_a_settle_read_ends_the_reads_quietly_and_the_stop_goes_on(self):
+        scope, process = self.begun(capped=True, program={"exit_code": 0})
+        self.ops.processes.wait(process, 0)
+        self.world.will_raise("boundary.show", OSError("no bus"), nth=2)
+        ended = self.scopes.finish(scope)  # raises nothing
+        self.assertEqual(len(self.world.calls("boundary.stop")), 1)
+        self.assertEqual(
+            len(self.world.calls("boundary.show")), 3
+        )  # read, failed read, after the stop
+        self.assertEqual((ended.empty, ended.why), (True, boundary.ENDED))
 
     def test_a_scope_finished_with_nothing_started_has_nothing_showing_a_start(self):
         scope = self.scopes.begin("executor", start_reported=boundary.executor_started)
@@ -232,7 +231,7 @@ class WhatTheSitesRecordForAScopeThatWasNeverMade(unittest.TestCase):
         self.assertEqual(parts.how_a_call_ended("exited", 0, False), "failed")
         self.assertEqual(parts.how_a_call_ended("exited", 0), "by_itself")
 
-    def test_a_freeze_whose_command_could_not_be_started_is_still_said_to_be_that(self):
+    def test_unchanged_a_freeze_whose_command_could_not_be_started_is_said_to_be_that(self):
         world = scenes.scene()
         world.will_raise("git.freeze", FileNotFoundError("systemd-run"), nth=None)
         state = {}

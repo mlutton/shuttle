@@ -450,8 +450,8 @@ def why_ended(
     """Why the scope ended, from its properties after it was stopped: "timed_out",
     "over_its_memory_cap", "ended", "never_started" or "cannot_tell". None means the properties
     could not be read. `capped` says the scope was started with a memory cap. `witnessed` says
-    something showed that the scope's thing started (a start report, the answer of a command run
-    to its end, or a read that found the unit loaded or active: `shows_a_start`).
+    something showed that the scope's thing started (a start report, or a read that found the unit
+    loaded or active: `shows_a_start`); a caller that has no way to tell passes True.
 
     Only the scope's own timer reads as "timed_out", and only the scope's own result "oom-kill"
     on a scope that was given a cap reads as "over_its_memory_cap": the program's exit, bubblewrap's
