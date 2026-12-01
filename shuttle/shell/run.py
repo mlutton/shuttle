@@ -399,10 +399,10 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
         step(state)
     except BaseException as error:
         facts.update(decisions.facts_after_error(name))
-        if name == "stop_everything_and_confirm_empty":  # it could not see the box empty
-            state.setdefault("boxes_not_empty", []).append("instruction")
         failed = decisions.failed_step_after_error(name)
-        if failed:
+        if name == "stop_everything_and_confirm_empty":  # it could not see the box empty
+            box_not_empty.end_the_run(state, "instruction", type(error).__name__)
+        elif failed:
             state["problems"][failed] = "the step {} failed ({}); nothing more can be said".format(
                 name.replace("_", " "),
                 type(error).__name__,
@@ -494,18 +494,14 @@ def _clean_up(state: RunState) -> None:
     if scope is not None and "stop" not in state["facts"]:  # the stop step did not run or finish
         try:
             # through the run's record: a stop step that failed part-way has kept what it read
-            ended = state["scopes"].finish(scope)
+            ended = box_not_empty.finish(state, scope, "instruction")
             late = ended.late_read_error
             if late is not None and not isinstance(late, Exception):
                 raise late  # an interrupt or an exit is never dropped; the stop's read stands
-            state["facts"]["stop"] = "confirmed" if ended.empty else "not_confirmed"
+            if ended.empty:
+                state["facts"]["stop"] = "confirmed"
         except BaseException as error:  # the last look at the scope failed
-            state["facts"]["stop"] = "not_confirmed"
-            state["problems"].setdefault(
-                "stop_not_confirmed",
-                f"the last check on the boundary failed ({type(error).__name__}); "
-                "it cannot be said to have emptied",
-            )
+            box_not_empty.end_the_run(state, "instruction", type(error).__name__)
     if "run_area" in state:  # the tear-down did not run, or did not finish
         state["stand_ins"]["teardown"] = tear_down.remove(state)
     if "conclusion" not in state:  # the last step did not run, or did not finish

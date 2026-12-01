@@ -20,7 +20,9 @@ Two kinds of cell no longer have that record on purpose (`now_listed`). A setup 
 call whose box was not seen empty and whose read after the stop failed: the failed read was raised
 before the call's site wrote that its box was not seen empty, so nothing was listed and the run
 recorded that everything was stopped; the site now writes it first, as it does with no failed read.
-A gate whose box was not seen empty: it is listed, and still a failed gate.
+A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
+stop step and the run's clean-up say it in the one sentence for a box not seen empty, and list it
+once (the guard listed it twice when the stop step had already said it).
 """
 
 import importlib
@@ -85,7 +87,14 @@ def now_listed(cell, expected):
     confirmed too, a closing call's run then ends as every box not seen empty ends it, and a
     setup call's run ended before the instruction either way. A gate stays a failed gate: its
     refusal says so in the one sentence, when the gates step gave one."""
-    site, ending, _, _ = cell
+    site, ending, _, raised = cell
+    if site == "instruction":
+        return the_stop_step_says_it_in_the_one_sentence(expected, ending, raised)
+    if site == "clean_up" and ending == "not_seen_empty":
+        got = json.loads(json.dumps(expected))
+        got["state"]["boxes_not_empty"] = ["instruction"]
+        got["state"]["problems"] = sorted({*expected["state"]["problems"], "stop_not_confirmed"})
+        return got
     if ending != "not_seen_empty" or site not in CALL_OF:
         return expected
     call = CALL_OF[site]
@@ -112,6 +121,19 @@ def now_listed(cell, expected):
             "reason_text": boundary.not_seen_empty_line("closing"),
         }
         got["lines"] = [*expected["lines"][:-1], "execution_failed"]
+    return got
+
+
+def the_stop_step_says_it_in_the_one_sentence(expected, ending, raised):
+    """The instruction call's stop step failed on a read after the stop: the guard said only that
+    the step failed, and now says it in the sentence for a box not seen empty, with the kind of
+    error when the stop step had not already said it was not seen empty. The box is listed once."""
+    got = json.loads(json.dumps(expected))
+    unseen = ending == "not_seen_empty"
+    got["ending"]["reason_text"] = boundary.not_seen_empty_line(
+        "instruction", None if unseen else raised
+    )
+    got["state"]["boxes_not_empty"] = ["instruction"]
     return got
 
 
@@ -228,9 +250,14 @@ class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
                 self.check(cell, record_of(cell), now_listed(cell, expected[cell_id(cell)]))
 
     def check(self, cell, got, expected):
-        site, _, _, raised = cell
+        site, ending, _, raised = cell
         if has_a_base_read(cell) or raised not in INTERRUPTS:
             self.assertEqual(got, expected)
+            return
+        if (site, ending) == ("clean_up", "not_seen_empty"):
+            # the run without the fault already records an unconfirmed stop, listed and said, so
+            # the interrupt shows in nothing else
+            self.assertEqual(got["state"]["stop"], "not_confirmed")
             return
         self.assertNotEqual(got, expected)  # the interrupt interrupts
         if site == "gate":
