@@ -24,6 +24,13 @@ second `start` of one scope, or a `start` after its `finish`.
 `finish` is safe to call twice: the first answer is kept, and the state read after the stop is kept
 as soon as it is read, because a scope that failed is forgotten by that read and cannot be read
 again.
+
+A scope begun with a memory cap whose process has exited by itself is read, a bounded number of
+times, until the manager has ended it before it is stopped, so that a kill for the cap is read as
+that and not replaced by the success a stop gives. The module asks the process itself whether it
+has exited (`poll`), so every site and the run's clean-up are treated alike. It is a read after
+the process has ended, not monitoring during the run. An error from those reads never skips the
+stop: the scope is stopped and read, and the error is raised after.
 """
 
 import contextlib
@@ -82,19 +89,23 @@ class Ended:
     report: str  # what the process wrote to its report, read once; "" when there was none
     # What each read after the stop raised, of any type: the wait for the exit status, and the
     # read of the report. They are kept apart, each with its own error, so one failure never
-    # replaces the other. What the stop's read showed is in the other fields all the same; what
-    # was not read is None or "". What a failure means for its step is the caller's to decide,
-    # but a caller that looks at one error must not drop one that is not an `Exception` (an
-    # interrupt or an exit), whichever read it came from: `late_read_error` gives it first.
-    # It raises it, after it has written what the stop's read showed. The one case that stays
-    # by design: a caller that makes its `finish` in a `finally`, with another exception already
-    # on its way, lets that one go on and drops the late error.
+    # replaces the other, and `finish` itself raises neither. What the stop's read showed is in
+    # the other fields all the same; what was not read is None or "". What a failure means for
+    # its step is the caller's to decide, with two rules that hold for the callers that look at
+    # them: a late error that is not an `Exception` (an interrupt or an exit) is never dropped in
+    # favour of an ordinary one, whichever read it came from (`late_read_error` gives it first),
+    # and it is raised after what the stop's read showed has been written (the stop step), or
+    # recorded as an unconfirmed stop by the caller's own guard (the clean-up, which raises it
+    # before writing). A caller that is already handling another exception, in a `finally` or in
+    # the gate's guard, lets that one go on and drops the late errors and the clock's. The gate and
+    # the calls raise the clock's error where the clock was read for a duration, and a late read's
+    # error before it; a caller that reads no duration ignores it.
     wait_error: BaseException | None
     report_error: BaseException | None
     # What the read of the clock for `seconds` raised, made after the answer above was complete,
     # so it never changes what the stop showed. It is a fact for the caller that uses `seconds`
-    # (`the_seconds` raises it); a caller that does not use them (the instruction call's stop step,
-    # the run's clean-up, which never read the clock) does not look at it.
+    # (`the_seconds` raises it, and the gate raises it itself); the instruction call's stop step
+    # and the run's clean-up never read the clock for a duration and do not look at it.
     clock_error: BaseException | None
 
     @property
@@ -135,22 +146,13 @@ class Scopes:
         position: int | None = None,
         capped: bool = False,
         start_reported: Callable[[str], bool] | None = None,
-        # TEMPORARY SWITCH, to be removed: it preserves what the instruction call does today.
-        # Only the instruction call reads a capped scope until it settles before stopping it
-        # (so a stop cannot replace the manager's verdict on a kill with a success); the setup
-        # and closing calls are capped too and do not, and no reason is recorded for that. Every
-        # caller that waits and is capped passes `exited_by_itself` to `finish` (the setup, closing
-        # and instruction calls; a gate is never capped), so removing the switch makes those
-        # settle and nothing else differs. The run's clean-up does not know how the process
-        # ended and passes nothing: a capped scope that only the clean-up finishes is not settled,
-        # with or without the switch.
-        settle_a_capped_scope: bool = False,
     ) -> ScopeId:
         """Make a scope of this run, of `kind` (and `position`, for a gate), and return its
         identifier. Nothing is asked of the world. `capped`: the scope will be started with a
-        memory cap (`why_ended` reads that). `start_reported`: says whether the report text shows
-        the start, which `Ended.start_reported` then tells (the caller decides what a start that
-        was not reported means). A kind or position `scope_name` refuses is a
+        memory cap (`why_ended` reads that, and a capped scope whose process exited by itself is
+        settled before the stop). `start_reported`: says whether the report text shows the start,
+        which `Ended.start_reported` then tells (the caller decides what a start that was not
+        reported means). A kind or position `scope_name` refuses is a
         ValueError, and one this object already began is `OutOfOrder`."""
         name = scope_names.scope_name(kind, self._request_id, self._run_part, position)
         if name in self._names:
@@ -167,7 +169,6 @@ class Scopes:
                 name,
                 capped,
                 start_reported,
-                settle_a_capped_scope,
             ),
         )
         return identifier
@@ -184,14 +185,14 @@ class Scopes:
         on; the exception that goes on is the first."""
         return self._of(scope).start(launch, a_process)
 
-    def finish(self, scope: ScopeId, *, exited_by_itself: bool = False) -> Ended:
+    def finish(self, scope: ScopeId) -> Ended:
         """Stop the scope by name, read it, and say what was seen. A second call returns the
-        first answer. `exited_by_itself`: the caller's wait saw the process exit (rather than a
-        signal), which is when a capped scope is settled first. It does not raise for a failed read
-        of the exit status or the report after the stop, whatever its type (see
+        first answer. A capped scope whose process has exited is read until it settles first, and
+        an error from those reads is raised only after the stop. It does not raise for a failed
+        read of the exit status or the report after the stop, whatever its type (see
         `Ended.late_read_error`). Anything but an identifier this object issued is refused
         (`NotThisRunsScope`) before the world is asked anything."""
-        return self._of(scope).finish(exited_by_itself)
+        return self._of(scope).finish()
 
     def _of(self, scope: object) -> "_OneScope":
         # Found by the object's own address, which no other live object has: the identifiers
@@ -215,14 +216,12 @@ class _OneScope:
         name: str,
         capped: bool,
         start_reported: Callable[[str], bool] | None,
-        settle: bool,
     ) -> None:
         self._world = world
         self._name = name
         self._process: Any = None
         self._capped = capped
         self._start_reported = start_reported
-        self._settle = settle
         self._began_at: float | None = None
         self._started = False
         self._looked = False  # the state after the stop has been read (or could not be)
@@ -252,14 +251,19 @@ class _OneScope:
             self._process = launched
         return launched
 
-    def finish(self, exited_by_itself: bool) -> Ended:
+    def finish(self) -> Ended:
         if self._ended is not None:
             return self._ended
-        world, process = self._world, self._process
         if not self._looked:
-            if self._settle and self._capped and exited_by_itself:
-                self._let_it_settle()
+            before_the_stop = self._settle_when_it_exited()
             self._stop_and_read()
+            if before_the_stop is not None:
+                raise before_the_stop  # the stop is not skipped for it: raised after
+        self._ended = self._answer()
+        return self._ended
+
+    def _answer(self) -> Ended:
+        world, process = self._world, self._process
         code, wait_error, report_error, report = None, None, None, ""
         if process is not None:
             # two reads, each kept or failed on its own: a failed wait for the status does not
@@ -281,7 +285,7 @@ class _OneScope:
                 seconds = world.clock.now() - self._began_at
             except BaseException as error:  # handed back, never dropped: see `Ended`
                 seconds, clock_error = None, error
-        self._ended = Ended(
+        return Ended(
             None if self._start_reported is None else self._reported(report),
             self._stop_sent,
             boundary.scope_is_empty(properties),
@@ -293,7 +297,19 @@ class _OneScope:
             report_error,
             clock_error,
         )
-        return self._ended
+
+    def _settle_when_it_exited(self) -> BaseException | None:
+        """For a capped scope whose process has exited (by itself: nothing here has stopped it),
+        read it until it settles; what that raised, of any type, is handed back so the stop is
+        still made."""
+        if not self._capped or self._process is None:
+            return None
+        try:
+            if self._world.processes.poll(self._process) is not None:
+                self._let_it_settle()
+        except BaseException as error:
+            return error
+        return None
 
     def _reported(self, report: str | None) -> bool:
         return self._start_reported is not None and self._start_reported(report or "")

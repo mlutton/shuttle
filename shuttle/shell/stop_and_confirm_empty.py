@@ -37,9 +37,7 @@ def _executor_status(state: RunState, returncode: int | None) -> None:
 
 def step(state: RunState) -> None:
     facts = state["facts"]
-    ended = state["scopes"].finish(
-        state["boundary_scope"], exited_by_itself=facts.get("wait") == "exited"
-    )
+    ended = state["scopes"].finish(state["boundary_scope"])
     empty = ended.empty
     facts["stop"] = "confirmed" if empty else "not_confirmed"
     if not empty:
