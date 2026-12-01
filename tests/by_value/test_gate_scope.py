@@ -120,10 +120,10 @@ class AFailedReadOfAGatesReportIsNotTheGateAnsweringFailed(unittest.TestCase):
         return world
 
     def test_a_run_fails_its_gates_step_with_the_error_and_the_scope_is_stopped(self):
-        for label, (gates, program) in self.GATES.items():
+        for label, (listed, program) in self.GATES.items():
             for kind, error in self.ERRORS.items():
                 with self.subTest(label, error=kind):
-                    world = self.world(gates, program, error)
+                    world = self.world(listed, program, error)
                     scenes.run_in(world)
                     record = scenes.outcome(world)["receipt"]
                     ending = receipts.flat(record)["ending"]
@@ -139,10 +139,10 @@ class AFailedReadOfAGatesReportIsNotTheGateAnsweringFailed(unittest.TestCase):
                     self.assertNotIn(unit, world.units)
 
     def test_the_check_form_says_it_could_not_be_completed_and_exits_one(self):
-        for label, (gates, program) in self.GATES.items():
+        for label, (listed, program) in self.GATES.items():
             for kind, error in self.ERRORS.items():
                 with self.subTest(label, error=kind):
-                    world = self.world(gates, program, error)
+                    world = self.world(listed, program, error)
                     out, err = io.StringIO(), io.StringIO()
                     code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
                     self.assertEqual(code, 1)
