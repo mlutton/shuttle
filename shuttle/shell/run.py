@@ -288,7 +288,8 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
     ):
         # a run refused by a gate never reaches the step that gathers the anomalies, and still says
         # which box was not seen empty: made from the list alone, since nothing in the area is
-        # looked at while a box may be running (a step that gathers and fails reads cannot tell)
+        # looked at while a box may be running (a step that fails while it gathers leaves a list that reads
+        # cannot tell: see `guarded`)
         state["stand_ins"]["anomalies"] = {
             "anomalies": anomalies.entries({"boxes_not_empty": state["boxes_not_empty"]})
         }
@@ -429,6 +430,10 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
             # the step failed with the box not said to be unseen: it was seen empty first, so the
             # run's record of the box is what it always was (listed, and the step's own line)
             box_not_empty.list_it(state, "instruction")
+        if name == "move_kept_files":
+            # the step that gathers the anomalies did not finish: the list could not be gathered,
+            # which is not "looked, and none" (a step that never ran leaves no entry at all)
+            state["stand_ins"].setdefault("anomalies", {})
         if name == "run_gates" and "gate" in state.get("boxes_not_empty", ()):
             state["problems"]["gates"] += "; " + boundary.not_seen_empty_line("gate")
         if name == "ask_the_setup_call" and {"setup", "setup_freeze"} & set(
