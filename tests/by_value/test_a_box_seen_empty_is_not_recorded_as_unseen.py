@@ -89,9 +89,28 @@ class ABoxSeenEmptyThenAStepFailure(unittest.TestCase):
         self.assertFalse(seen_empty(state))
         self.assertEqual(
             receipts.flat(receipt)["ending"]["reason_text"],
-            boundary.not_seen_empty_line("instruction"),
+            boundary.not_seen_empty_line("instruction", "KeyboardInterrupt"),
         )
         self.assertIs(receipt["ending"]["everything_stopped"]["value"], False)
+
+
+class AWaitThatFailedBeforeABoxNotSeenEmpty(unittest.TestCase):
+    def test_the_sentence_for_the_box_stands_over_the_wait_steps_line(self):
+        # as at the base: the stop step's sentence, which says the place is not to be trusted,
+        # replaces the line the failed wait step left
+        world = scenes.scene()
+        world.on_call(
+            "processes.start",
+            lambda: world.will_raise("boundary.show", OSError("no bus"), nth=None),
+            nth=1,
+        )
+        world.will_raise("processes.poll", OSError("injected"), nth=1)
+        state, receipt = state_after(world)
+        self.assertFalse(seen_empty(state))
+        self.assertEqual(
+            receipts.flat(receipt)["ending"]["reason_text"],
+            boundary.not_seen_empty_line("instruction"),
+        )
 
 
 class OnePlaceWritesTheList(unittest.TestCase):

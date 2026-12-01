@@ -22,10 +22,11 @@ def list_it(state: RunState, site: str) -> None:
 
 def end_the_run(state: RunState, site: str, error: str | None = None) -> None:
     """The site's box was not seen empty and something may still be writing the place: list it and
-    make the run's stop not confirmed, with the one sentence for it (the first sentence stands)."""
+    make the run's stop not confirmed, with the one sentence for it (it replaces the line an
+    earlier failed step left: the sentence says the place is not to be trusted)."""
     list_it(state, site)
     state["facts"]["stop"] = "not_confirmed"
-    state["problems"].setdefault("stop_not_confirmed", boundary.not_seen_empty_line(site, error))
+    state["problems"]["stop_not_confirmed"] = boundary.not_seen_empty_line(site, error)
     confirmation = state["stand_ins"].get("stop_confirmation")
     if isinstance(confirmation, dict):
         confirmation["everything_stopped"] = False
