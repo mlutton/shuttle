@@ -33,6 +33,28 @@ def state_after(world):
     return state, scenes.outcome(world)["receipt"]
 
 
+def state_with_the_stop_step_failing_at_once(world):
+    def failing(state):
+        raise RuntimeError("injected")
+
+    steps = [
+        (name, failing if name == "stop_everything_and_confirm_empty" else step)
+        for name, step in run.STEPS
+    ]
+    state = {
+        "document_path": scenes.DOCUMENT,
+        "out": io.StringIO(),
+        "err": io.StringIO(),
+        "world": world.operations,
+        "facts": {},
+        "stand_ins": {},
+        "problems": {},
+        "signal": None,
+    }
+    run._the_run(steps, state)
+    return state
+
+
 def unreadable_instruction():
     world = scenes.scene()
     world.on_call(
@@ -60,6 +82,15 @@ class AnInstructionBoxUnseenBecauseItsStateCouldNotBeRead(unittest.TestCase):
         world.will_raise("processes.read_report", RuntimeError("x"), nth=1)
         _, receipt = state_after(world)
         self.assertEqual(self.line(receipt), boundary.not_seen_empty_line("instruction"))
+
+    def test_a_stop_step_that_failed_before_it_looked_names_nothing(self):
+        # the step failed before it stopped or looked at the scope: its failure is not why the box
+        # was not seen empty (it was not looked at), so the sentence names no error
+        state = state_with_the_stop_step_failing_at_once(scenes.scene())
+        self.assertEqual(state["boxes_not_empty"], ["instruction"])
+        self.assertEqual(
+            state["problems"]["stop_not_confirmed"], boundary.not_seen_empty_line("instruction")
+        )
 
     def test_unchanged_a_stop_that_raised_is_named(self):
         for name, make in (
