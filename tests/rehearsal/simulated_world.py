@@ -17,6 +17,7 @@ will not end or a signal at an awkward moment is a line in a test:
 It is held to the real operations by the contract cases in contract.py.
 """
 
+import dataclasses
 import datetime
 import fnmatch
 import hashlib
@@ -36,8 +37,10 @@ from shuttle.core.shapes import (
     NotARegularFile,
     Operations,
     ProcessOperations,
+    ScopeMeans,
     SignalOperations,
 )
+from shuttle.shell import scoped_run
 
 HANDLED = ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2", "SIGALRM")
 EPOCH = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
@@ -139,12 +142,11 @@ class SimulatedWorld:
                 **{
                     name: getattr(self, "_" + name)
                     for name in HELD_OPERATIONS
-                    if name in FileOperations._fields
+                    if name in {field.name for field in dataclasses.fields(FileOperations)}
                 },
             ),
             processes=ProcessOperations(
                 find_program=self._find_program,
-                start=self._start,
                 poll=self._poll,
                 wait=self._wait_for_exit,
                 open_report=self._open_report,
@@ -171,11 +173,18 @@ class SimulatedWorld:
             git=GitOperations(
                 look_at_place=self._look_at_place,
                 git_folders=self._git_folders,
-                freeze=self._freeze,
                 ref_tips=self._ref_tips,
                 commits_beyond=self._commits_beyond,
             ),
         )
+        # held apart from the operations, as the real world holds them; the run is handed them
+        # through `scopes_for`
+        self.means = ScopeMeans(start_process=self._start, freeze_folder=self._freeze)
+
+    @property
+    def scopes_for(self):
+        """What `run.run` and `check_form.check` are given in place of the means."""
+        return scoped_run.scopes_for(self.operations, self.means)
 
     # ------------------------------------------------------------ setting the scene
 

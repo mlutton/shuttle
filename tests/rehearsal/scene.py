@@ -55,9 +55,9 @@ def run_in(world, steps=None):
     """(exit code, standard output lines, standard error text) of the run, on the world."""
     out, err = io.StringIO(), io.StringIO()
     if steps is None:
-        code = run.run(DOCUMENT, out, err, world.operations)
+        code = run.run(DOCUMENT, out, err, world.operations, world.scopes_for)
     else:
-        code = run.run_steps(steps, DOCUMENT, out, err, world.operations)
+        code = run.run_steps(steps, DOCUMENT, out, err, world.operations, world.scopes_for)
     return code, out.getvalue().splitlines(), err.getvalue()
 
 
