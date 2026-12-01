@@ -114,7 +114,7 @@ class AWaitThatFailedBeforeABoxNotSeenEmpty(unittest.TestCase):
 
 
 class AScopeTheRunDidNotIssue(unittest.TestCase):
-    def test_was_never_stopped_so_its_box_is_not_seen_empty_and_says_so(self):
+    def test_unchanged_a_scope_never_stopped_is_not_seen_empty_and_says_so(self):
         from shuttle.shell import scoped_run, stop_and_confirm_empty
 
         waiting = importlib.import_module("by_value.test_waiting")
