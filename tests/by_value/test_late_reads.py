@@ -10,8 +10,11 @@ those lists. The expected record of a cell is what Shuttle recorded before the s
 existed for the same fault at the same point (`saved_output/late_reads_at_base.json`, made by
 `python tests/by_value/test_late_reads.py --write` on that code). Two sites have no such read
 before the module (a gate's and the clean-up's wait after the stop): their expected record is
-that of the same run without the fault, and an interrupt or an exit must still interrupt. The two
-freezes make no read after the stop, so they have no cells.
+that of the same run without the fault, and an interrupt or an exit must still interrupt. A
+gate's read of its start report is the other kind: the code before the module made it too, before
+the stop, so a gate's report-read cells have the record of that code for the same fault, and a
+fault there fails the gates step with the error as it did. The two freezes make no read after
+the stop, so they have no cells.
 """
 
 import importlib
@@ -46,20 +49,25 @@ RAISED = {
     "SystemExit": lambda: SystemExit(2),
 }
 INTERRUPTS = ("KeyboardInterrupt", "SystemExit")
-NO_BASE_READ = ("gate", "clean_up")  # no read after the stop before the module
+NO_BASE_READ = ("gate", "clean_up")  # no wait after the stop before the module
 CAPPED = ("setup_call", "closing_call", "instruction", "clean_up")  # a gate is never capped
 FIRST_START = {"gate": 1, "setup_call": 1, "instruction": 1, "clean_up": 1, "closing_call": 3}
 
 
 def cells():
     """Every cell as (site, ending, late read, raised); the combinations that cannot be made (a
-    gate with a cap, a gate's report read, which is made before the stop) are not in it."""
+    gate with a cap) are not in it."""
     for site, ending, late, raised in itertools.product(SITES, ENDINGS, LATE_READS, RAISED):
         if ending == "memory_cap" and site not in CAPPED:
             continue
-        if site == "gate" and late == "report":
-            continue
         yield site, ending, late, raised
+
+
+def has_a_base_read(cell):
+    """The code before the module made the read this cell faults, at the same site: every cell
+    but a gate's or the clean-up's wait (a gate's report was read, before its stop)."""
+    site, _, late, _ = cell
+    return site not in NO_BASE_READ or (site == "gate" and late == "report")
 
 
 def cell_id(cell):
@@ -164,7 +172,7 @@ def record_of(cell, inject=True):
 
 class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
     def test_the_table_has_the_cells_it_was_made_for(self):
-        self.assertEqual(len(list(cells())), 12 + 4 * (4 * 2 * 4))
+        self.assertEqual(len(list(cells())), 3 * 2 * 4 + 4 * (4 * 2 * 4))
 
     def test_every_cell_records_what_the_code_before_the_module_recorded(self):
         with open(SAVED, encoding="utf-8") as f:
@@ -176,7 +184,7 @@ class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
 
     def check(self, cell, got, expected):
         site, _, _, raised = cell
-        if site not in NO_BASE_READ or raised not in INTERRUPTS:
+        if has_a_base_read(cell) or raised not in INTERRUPTS:
             self.assertEqual(got, expected)
             return
         self.assertNotEqual(got, expected)  # the interrupt interrupts
@@ -188,8 +196,8 @@ class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
 
 def write():
     """Make the saved records: run on the code before the scope module, where a gate's and the
-    clean-up's reads after the stop do not exist, so those cells are made without the fault."""
-    saved = {cell_id(c): record_of(c, inject=c[0] not in NO_BASE_READ) for c in cells()}
+    clean-up's waits after the stop do not exist, so those cells are made without the fault."""
+    saved = {cell_id(c): record_of(c, inject=has_a_base_read(c)) for c in cells()}
     with open(SAVED, "w", encoding="utf-8") as f:
         f.write("{\n")
         f.write(
