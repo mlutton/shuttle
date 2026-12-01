@@ -26,7 +26,10 @@ class TheFixedListOfKinds(unittest.TestCase):
                 "entries_left_out": "count",
             },
         )
-        self.assertEqual(fixed.ANOMALY_CALLS, ("setup", "instruction", "closing"))
+        self.assertEqual(
+            fixed.ANOMALY_CALLS,
+            ("gate", "setup", "setup_freeze", "instruction", "freeze", "closing"),
+        )
 
     def test_every_entry_made_has_a_kind_from_the_list_and_only_its_fact(self):
         every = entries(

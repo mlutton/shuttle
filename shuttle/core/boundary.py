@@ -616,8 +616,11 @@ def program_not_started_line(program: str | None) -> str:
 # What each site that runs a scope calls its box in the one sentence below. The keys are the
 # entries the receipt's anomalies list can name (`fixed.ANOMALY_CALLS`).
 _SITE_WORDS = {
+    "gate": "a gate's boundary",
     "setup": "the setup call's boundary",
+    "setup_freeze": "the boundary of the freeze after the setup call",
     "instruction": "the instruction call's boundary",
+    "freeze": "the closing freeze's boundary",
     "closing": "the closing call's boundary",
 }
 
