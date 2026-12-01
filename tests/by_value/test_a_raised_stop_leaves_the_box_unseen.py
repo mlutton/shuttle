@@ -21,6 +21,7 @@ simulated = importlib.import_module("rehearsal.simulated_world")
 scenes = importlib.import_module("rehearsal.scene")
 receipts = importlib.import_module("rehearsal.receipts")
 tcc = importlib.import_module("by_value.test_closing_call")
+box_calls = importlib.import_module("by_value.box_calls")
 
 REQUEST = "sw"
 PART = "0123456789abcdef0123456789abcdef"
@@ -46,12 +47,7 @@ class AScope(unittest.TestCase):
     def begun(self, kind="closing"):
         self.world.program("tool")
         scope = self.scopes.begin(kind)
-
-        def launch(name):
-            report = self.ops.processes.open_report()
-            return self.ops.processes.start(boundary.scoped_argv(name, 5, ["tool"]), {}, report)
-
-        self.scopes.start(scope, launch)
+        self.scopes.start(scope, box_calls.opened(self.ops))
         return scope
 
 

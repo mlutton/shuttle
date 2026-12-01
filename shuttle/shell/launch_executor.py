@@ -6,9 +6,9 @@ time limit and the memory cap; nothing here times or measures the executor. The 
 """
 
 from collections.abc import Sequence
-from typing import Any
 
 from shuttle.core import boundary, decisions, fixed, notice, parts, run_area
+from shuttle.core.scope_runs import BoxCall
 from shuttle.core.shapes import LaunchSpec, Operations, RunState
 from shuttle.shell import (
     kinds,
@@ -159,34 +159,24 @@ def step(state: RunState) -> None:
     report = world.processes.open_report()
     state["memory_limit_bytes"] = raw.get("memory_limit_bytes")
     scopes = state["scopes"]
-    scope = scopes.begin(
-        "executor",
-        capped=state["memory_limit_bytes"] is not None,
-        start_reported=boundary.executor_started,
-    )
-
-    def start(name: str) -> Any:
-        argv = boundary.launch_argv(
-            name,
-            float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
-            spec["argv"],
-            names,
-            reach,
-            report,
-            state["memory_limit_bytes"],
-        )
-        files, _ = the_driver.instruction_files(state)
-        return world.processes.start(
-            argv,
-            environment,
-            report,
-            instruction_file,
-            files.get("standard_output"),
-            files.get("standard_error"),
-        )
-
+    scope = scopes.begin("executor")
     try:
-        state["boundary_process"] = scopes.start(scope, start)
+        files, _ = the_driver.instruction_files(state)
+        state["boundary_process"] = scopes.start(
+            scope,
+            BoxCall(
+                float(raw["time_limit_seconds"]) - state.get("setup_seconds", 0.0),
+                tuple(spec["argv"]),
+                tuple(names),
+                reach,
+                state["memory_limit_bytes"],
+                environment,
+                report,
+                instruction_file,
+                files.get("standard_output"),
+                files.get("standard_error"),
+            ),
+        )
     finally:  # read after a start that failed too: the receipt stamps it
         started_at, clock_start = scopes.start_times(scope)
         if started_at is not None:

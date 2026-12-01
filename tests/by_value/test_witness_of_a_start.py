@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
 scenes = importlib.import_module("rehearsal.scene")
 tcc = importlib.import_module("by_value.test_closing_call")
+box_calls = importlib.import_module("by_value.box_calls")
 
 REQUEST = "sw"
 PART = "0123456789abcdef0123456789abcdef"
@@ -35,17 +36,13 @@ class AScope(unittest.TestCase):
         self.ops = self.world.operations
         self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
 
-    def launch(self, command="tool"):
-        def launch(name):
-            report = self.ops.processes.open_report()
-            return self.ops.processes.start(boundary.scoped_argv(name, 5, [command]), {}, report)
-
-        return launch
-
-    def begun(self, kind="executor", position=None, program=None, **options):
+    def begun(self, kind="executor", position=None, program=None, capped=False):
         self.world.program("tool", **(program or {}))
-        scope = self.scopes.begin(kind, position=position, **options)
-        run = GateRun(5, ("tool",), {}) if kind == "gate" else self.launch()
+        scope = self.scopes.begin(kind, position=position)
+        if kind == "gate":
+            run = GateRun(5, ("tool",), {})
+        else:
+            run = box_calls.opened(self.ops, capped=capped)
         process = self.scopes.start(scope, run)
         return scope, process
 
@@ -56,7 +53,6 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
             "gate",
             0,
             program={"scope_never_made": True, "exit_code": 1},
-            start_reported=boundary.gate_started,
         )
         self.ops.processes.wait(process, 0)
         ended = self.scopes.finish(scope)
@@ -68,7 +64,6 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
     def test_an_instruction_scope_that_was_never_made(self):
         scope, process = self.begun(
             program={"scope_never_made": True, "exit_code": 1},
-            start_reported=boundary.executor_started,
         )
         self.ops.processes.wait(process, 0)
         ended = self.scopes.finish(scope)
@@ -80,16 +75,13 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         scope, process = self.begun(
             capped=True,
             program={"scope_never_made": True, "exit_code": 1},
-            start_reported=boundary.executor_started,
         )
         self.ops.processes.wait(process, 0)
         ended = self.scopes.finish(scope)
         self.assertEqual((ended.seen_to_start, ended.why), (False, boundary.NEVER_STARTED))
 
     def test_a_scope_that_started_and_then_vanished_reads_as_ended(self):
-        scope, process = self.begun(
-            program={"exit_code": 0}, start_reported=boundary.executor_started
-        )
+        scope, process = self.begun(program={"exit_code": 0})
         self.ops.processes.wait(process, 0)
         ended = self.scopes.finish(scope)
         self.assertEqual(
@@ -100,7 +92,6 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         scope, process = self.begun(
             capped=True,
             program={"fails_to_start": True, "exit_code": 1},
-            start_reported=boundary.executor_started,
         )
         self.ops.processes.wait(process, 0)
         ended = self.scopes.finish(scope)
@@ -109,30 +100,21 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         )
 
     def test_a_scope_ended_by_its_limit_is_never_read_as_never_started(self):
-        scope, process = self.begun(
-            program={"times_out": True}, start_reported=boundary.executor_started
-        )
+        scope, process = self.begun(program={"times_out": True})
         self.ops.processes.wait(process, 0)
         ended = self.scopes.finish(scope)
         self.assertEqual((ended.seen_to_start, ended.why), (True, boundary.TIMED_OUT))
 
     def test_a_start_that_raised_leaves_a_scope_nothing_showed(self):
-        scope = self.scopes.begin("executor", start_reported=boundary.executor_started)
+        scope = self.scopes.begin("executor")
         with self.assertRaises(FileNotFoundError):
-            self.scopes.start(scope, self.launch("no-such-tool"))
+            self.scopes.start(scope, box_calls.opened(self.ops, "no-such-tool"))
         ended = self.scopes.finish(scope)
         self.assertEqual((ended.seen_to_start, ended.why), (False, boundary.NEVER_STARTED))
-
-    def test_a_scope_with_no_way_to_tell_is_not_told_it_never_started(self):
-        scope, process = self.begun(program={"scope_never_made": True, "exit_code": 1})
-        self.ops.processes.wait(process, 0)
-        ended = self.scopes.finish(scope)
-        self.assertEqual((ended.seen_to_start, ended.why), (None, boundary.ENDED))
 
     def test_a_report_that_could_not_be_read_is_not_an_absence(self):
         scope, process = self.begun(
             program={"scope_never_made": True, "exit_code": 1},
-            start_reported=boundary.executor_started,
         )
         self.ops.processes.wait(process, 0)
         self.world.will_raise("processes.read_report", OSError("injected"), nth=None)
@@ -159,7 +141,6 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         # failed is loaded, which shows it existed (a scope that ended and was collected would not)
         scope, process = self.begun(
             program={"fails_to_start": True, "exit_code": 1},
-            start_reported=boundary.executor_started,
         )
         unit = boundary.unit_of(scope_names.scope_name("executor", REQUEST, PART))
         failed = {"LoadState": "loaded", "ActiveState": "failed", "Result": "exit-code"}
@@ -182,7 +163,7 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         self.assertEqual((ended.empty, ended.why), (True, boundary.ENDED))
 
     def test_a_scope_finished_with_nothing_started_has_nothing_showing_a_start(self):
-        scope = self.scopes.begin("executor", start_reported=boundary.executor_started)
+        scope = self.scopes.begin("executor")
         self.assertEqual(self.scopes.finish(scope).why, boundary.NEVER_STARTED)
 
 

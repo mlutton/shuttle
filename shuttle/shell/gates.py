@@ -39,7 +39,7 @@ def ask_gate(
     `not_seen_empty` is called once when the gate's box was not seen empty, whether the gate gave
     an answer or an exception leaves instead (its stop raised, or a read after it). A gate not
     seen empty answers failed; that is all it changes about the gate."""
-    scope = scopes.begin("gate", position=position, start_reported=boundary.gate_started)
+    scope = scopes.begin("gate", position=position)
     try:
         answer = _answer_of(world, scopes, scope, gate, environment)
     except BaseException:

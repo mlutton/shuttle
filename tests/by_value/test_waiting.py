@@ -17,6 +17,7 @@ from shuttle.shell import run, scoped_run, stop_and_confirm_empty, wait_for_the_
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
+box_calls = importlib.import_module("by_value.box_calls")
 
 REACH: boundary.Reach = {
     "place": "/place",
@@ -339,15 +340,8 @@ def a_state(world, capped=False, **program):
     world.program("tool", **program)
     ops = world.operations
     scopes = scoped_run.Scopes(ops, "w-req", "w-part")
-    scope = scopes.begin("executor", capped=capped)
-
-    def start(name):
-        report = ops.processes.open_report()
-        return ops.processes.start(
-            ["systemd-run", f"--unit={name}", "bwrap", "--", "tool"], {}, report
-        )
-
-    process = scopes.start(scope, start)
+    scope = scopes.begin("executor")
+    process = scopes.start(scope, box_calls.opened(ops, capped=capped))
     return {
         "world": ops,
         "facts": {},
