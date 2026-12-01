@@ -39,7 +39,11 @@ def finish(state: RunState, scope: scoped_run.ScopeId, site: str) -> scoped_run.
     try:
         ended = scopes.finish(scope)
     except BaseException as error:
-        if scopes.not_seen_empty(scope):
+        try:
+            unseen = scopes.not_seen_empty(scope)
+        except scoped_run.ScopeMisuse:  # a scope the run did not issue was never stopped
+            unseen = True
+        if unseen:
             end_the_run(state, site, type(error).__name__)
         raise
     if not ended.empty:

@@ -89,7 +89,7 @@ class ABoxSeenEmptyThenAStepFailure(unittest.TestCase):
         self.assertFalse(seen_empty(state))
         self.assertEqual(
             receipts.flat(receipt)["ending"]["reason_text"],
-            boundary.not_seen_empty_line("instruction", "KeyboardInterrupt"),
+            boundary.not_seen_empty_line("instruction"),
         )
         self.assertIs(receipt["ending"]["everything_stopped"]["value"], False)
 

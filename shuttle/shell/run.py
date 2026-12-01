@@ -407,6 +407,13 @@ def _instruction_box_not_seen_empty(state: RunState) -> bool:
         return True
 
 
+def _list_the_instruction_box(state: RunState) -> None:
+    """List the instruction call's box as not seen empty, with no error named, unless the stop step
+    already listed it (naming the error when the stop or the look raised)."""
+    if "instruction" not in state.get("boxes_not_empty", ()):
+        box_not_empty.end_the_run(state, "instruction")
+
+
 def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> None:
     """Run one step. An error becomes a fact; it never escapes."""
     facts = state["facts"]
@@ -416,7 +423,9 @@ def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> Non
         facts.update(decisions.facts_after_error(name))
         failed = decisions.failed_step_after_error(name)
         if name == "stop_everything_and_confirm_empty" and _instruction_box_not_seen_empty(state):
-            box_not_empty.end_the_run(state, "instruction", type(error).__name__)
+            # the stop step names an error itself when the stop or the look raised; an error that
+            # came after (a clock, a read) is not why the box was not seen empty
+            _list_the_instruction_box(state)
         elif failed:
             state["problems"][failed] = "the step {} failed ({}); nothing more can be said".format(
                 name.replace("_", " "),
@@ -533,7 +542,7 @@ def _clean_up(state: RunState) -> None:
                 state["facts"]["stop"] = "confirmed"
         except BaseException as error:  # the last look at the scope failed
             if _instruction_box_not_seen_empty(state):
-                box_not_empty.end_the_run(state, "instruction", type(error).__name__)
+                _list_the_instruction_box(state)
             else:  # the box was read settled and an interrupt came after: not confirmed, as ever
                 state["facts"]["stop"] = "not_confirmed"
                 state["problems"].setdefault(

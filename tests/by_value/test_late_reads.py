@@ -22,7 +22,7 @@ before the call's site wrote that its box was not seen empty, so nothing was lis
 recorded that everything was stopped; the site now writes it first, as it does with no failed read,
 and a setup call's run ends as stop not confirmed where its step had failed.
 A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
-box not seen empty (8 cells): the guard writes the sentence, with the kind of error, and the box is listed once (the
+box not seen empty (8 cells): the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
 guard listed it twice). The clean-up's not-seen-empty cells list it. A box seen empty keeps the
 record it always had, whatever read failed after the stop.
 """
@@ -130,10 +130,10 @@ def now_listed(cell, expected):
 
 def the_stop_step_says_it_in_the_one_sentence(expected, ending, raised):
     """The instruction call's box was not seen empty and the stop step then failed on a read: the
-    guard said only that the step failed, and now says it in the sentence, with the kind of error,
-    and the box is listed once (the guard listed it twice). Cells whose box was seen empty are not changed."""
+    guard said only that the step failed, and now the stop step's own sentence stands, naming no
+    error (the late read is not why the box was not seen empty), and the box is listed once (the guard listed it twice). Cells whose box was seen empty are not changed."""
     got = json.loads(json.dumps(expected))
-    got["ending"]["reason_text"] = boundary.not_seen_empty_line("instruction", raised)
+    got["ending"]["reason_text"] = boundary.not_seen_empty_line("instruction")
     got["state"]["boxes_not_empty"] = ["instruction"]
     return got
 
