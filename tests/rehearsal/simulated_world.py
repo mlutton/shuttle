@@ -314,8 +314,8 @@ class SimulatedWorld:
         does not say which. The box's tool is ended too, and reports no end for the program; with
         a non-zero `exit_code` it saw the program killed first and ended as that number. With
         `scope_never_made` the scope's tool ends with `exit_code` having made no scope: no unit is
-        ever there to look at and nothing is reported (`fails_to_start` reports nothing too, but
-        its scope is made); it refuses a child that hangs, times out, is killed or cannot exec,
+        ever there to look at, nothing is reported and no file is written (`fails_to_start`
+        reports nothing too, but its scope is made and the tool's files are written); it refuses a child that hangs, times out, is killed or cannot exec,
         because there is no scope for it to be in. `report` is the text a child writes
         to the report it was given.
         `output` is the text it writes to its standard output when that is a file it was given
@@ -736,7 +736,10 @@ class SimulatedWorld:
                     raise FileNotFoundError(name)
 
     def _make_files(self, behaviour, output_to, error_to=None):
-        """What a child leaves as it starts: the files it creates and its standard output."""
+        """What a child leaves as it starts: the files it creates and its standard output. A child
+        whose scope was never made ran nothing and leaves nothing."""
+        if behaviour["scope_never_made"]:
+            return
         for name in behaviour["creates"]:
             self.files[name] = bytearray(b"1")
         for name, text in behaviour["writes"].items():
