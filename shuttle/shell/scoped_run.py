@@ -15,7 +15,9 @@ position it always had: the gate's report is opened and the freeze's place resol
 clock was read and before the start. Temporary, until the calls that start a tool in the box
 (the instruction, setup and closing calls) are runs too: those sites still hand `start` a `launch`
 function, given the scope's name, that builds the command and makes the start itself, and `begin`
-still takes their `capped` and `start_reported`. The site waits in its own way and asks `finish`,
+still takes their `capped` and `start_reported` (the gate site passes `start_reported` too, for
+the gate's own start line). `start` takes a function for the scopes of those calls only, never for
+a gate's or a freeze's. The site waits in its own way and asks `finish`,
 with the identifier, what the scope showed.
 
 The module returns facts and decides nothing: what an unconfirmed stop means, what a limit means
@@ -228,11 +230,13 @@ class Scopes:
         failed from a scope that was never made. A run whose kind the scope does not take is
         `WrongRun`, before the world is asked anything.
 
-        Temporary, until the calls that start a tool in the box are runs: a function (`launch`) is
-        given the scope's name, starts the thing and returns what it returns. With `a_process`
-        (the default) that is the process, as for a gate (the caller opens the report: a failure
-        to open it is the caller's, before anything started); without it `launch` is one operation
-        like a freeze's. `a_process` is for a function only, a run being its own word on it.
+        Temporary, until the calls that start a tool in the box are runs: for the scope of one of
+        those calls (kinds `executor`, `setup` and `closing`) a function (`launch`) is given the
+        scope's name, starts the thing and returns what it returns. For a gate's, a freeze's or a
+        setup freeze's scope a function is `WrongRun`, as is any other value that is not a run.
+        With `a_process` (the default) the function returns the process (the caller opens the
+        report: a failure to open it is the caller's, before anything started); without it the
+        function is one operation that returns only when the thing is done. `a_process` is for a function only, a run being its own word on it.
 
         For a scope of kind `executor` the two reads of the clock that stamp its start are made
         here, after the clock was read for the scope and before anything is started, and are given
@@ -252,6 +256,11 @@ class Scopes:
                 raise WrongRun(f"{type(run).__name__} says by its type whether it is a process")
         elif not callable(run):
             raise WrongRun(f"{run!r} is not a run, and not a function to start one with")
+        elif scope.kind in ("gate", "freeze", "setup_freeze"):
+            raise WrongRun(
+                f"a scope of kind {scope.kind!r} is started with its run, not with a function; "
+                "nothing was asked of the world"
+            )
         return one.start(run, True if a_process is None else a_process)
 
     def start_times(self, scope: ScopeId) -> tuple[str | None, float | None]:

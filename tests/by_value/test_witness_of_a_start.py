@@ -5,12 +5,14 @@ the module knows (a start report, a read that found the unit active or loaded) a
 end that returned, which shows nothing. A test whose name starts with `unchanged` pins what the sites did before.
 """
 
+import dataclasses
 import importlib
 import os
 import sys
 import unittest
 
 from shuttle.core import boundary, parts, place, scope_names
+from shuttle.core.scope_runs import FreezeRun, GateRun
 from shuttle.core.shapes import FreezeAnswer
 from shuttle.shell import gates, run, scoped_run
 
@@ -21,6 +23,10 @@ tcc = importlib.import_module("by_value.test_closing_call")
 
 REQUEST = "sw"
 PART = "0123456789abcdef0123456789abcdef"
+
+
+def a_freeze(**changes):
+    return dataclasses.replace(FreezeRun(30, "/place", "a" * 40, "req-1", {}), **changes)
 
 
 class AScope(unittest.TestCase):
@@ -39,7 +45,8 @@ class AScope(unittest.TestCase):
     def begun(self, kind="executor", position=None, program=None, **options):
         self.world.program("tool", **(program or {}))
         scope = self.scopes.begin(kind, position=position, **options)
-        process = self.scopes.start(scope, self.launch())
+        run = GateRun(5, ("tool",), {}) if kind == "gate" else self.launch()
+        process = self.scopes.start(scope, run)
         return scope, process
 
 
@@ -137,13 +144,13 @@ class AScopeNothingShowedToStartReadsAsNeverStarted(AScope):
         self,
     ):
         scope = self.scopes.begin("freeze")
-        self.scopes.start(scope, lambda name: "the answer", a_process=False)
+        self.scopes.start(scope, a_freeze())
         ended = self.scopes.finish(scope)
         self.assertEqual((ended.seen_to_start, ended.why), (None, boundary.ENDED))
         self.setUp()
         scope = self.scopes.begin("freeze")
-        with self.assertRaises(FileNotFoundError):
-            self.scopes.start(scope, self.launch("no-such-tool"), a_process=False)
+        with self.assertRaises(ValueError):  # the command could not be built: nothing was started
+            self.scopes.start(scope, a_freeze(opening="not a commit"))
         ended = self.scopes.finish(scope)
         self.assertEqual((ended.seen_to_start, ended.why), (False, boundary.NEVER_STARTED))
 

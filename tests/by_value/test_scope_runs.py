@@ -1,11 +1,12 @@
 """By value, on the simulated world: the scope module starts a gate and a freeze itself, from a
 `GateRun` or a `FreezeRun` (shuttle.core.scope_runs), and gives the executor's start times.
 
-What is pinned: the command `scope_command` builds for each kind of run, the world calls the module
-makes for each and their order (the same as when the site's own function made them), a run of the
-wrong kind for the scope refused before the world is asked anything, and the two clock reads of the
-executor's scope kept where they always were. A test whose name starts with `unchanged` pins what
-the sites did before the module started the process.
+What is pinned: the command `scope_command` builds for each kind of run; the world calls the module
+makes for a gate and for a freeze, and their order, which is the order the sites' own functions made
+them in before the module started the process; a run of the wrong kind for the scope, a function for
+a scope that has a run, and a value that is neither, each refused before the world is asked
+anything; the executor's two clock reads kept where they always were; and, through a whole run,
+that the receipt still carries the start stamp of an instruction call whose start failed.
 """
 
 import dataclasses
@@ -15,12 +16,14 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary, place, scope_names, scope_runs
+from shuttle.core import boundary, place, scope_names
 from shuttle.core.scope_runs import FreezeRun, GateRun, scope_command
 from shuttle.shell import scoped_run
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
+scenes = importlib.import_module("rehearsal.scene")
+receipts = importlib.import_module("rehearsal.receipts")
 
 REQUEST = "sr"
 PART = "0123456789abcdef0123456789abcdef"
@@ -73,10 +76,6 @@ class ScopeCommandByValue(unittest.TestCase):
                 self.assertRaises(dataclasses.FrozenInstanceError),
             ):
                 run.limit_seconds = 1  # type: ignore[misc]
-
-    def test_the_module_names_no_other_kind_of_run_yet(self):
-        # temporary until the box calls move: they are started with a launch function
-        self.assertFalse(hasattr(scope_runs, "BoxCall"))
 
 
 class AScopeInTheWorld(unittest.TestCase):
@@ -163,7 +162,10 @@ class AFreezeIsStartedByTheModule(AScopeInTheWorld):
         scope = self.freeze_scope()
         self.scopes.start(scope, a_freeze())
         ended = self.scopes.finish(scope)
-        self.assertEqual((ended.returncode, ended.report, ended.seen_to_start), (None, "", None))
+        self.assertEqual((ended.returncode, ended.report), (None, ""))
+        self.assertIs(ended.seen_to_start, None)
+        self.assertIsNone(ended.wait_error)
+        self.assertEqual(self.world.calls("processes.wait"), [])  # nothing was waited for
 
     def test_a_bad_opening_commit_is_a_valueerror_after_the_place_was_resolved(self):
         scope = self.freeze_scope()
@@ -172,7 +174,7 @@ class AFreezeIsStartedByTheModule(AScopeInTheWorld):
         self.assertEqual(self.operations()[:2], ["clock.now", "boundary.resolve"])
         self.assertEqual(self.world.calls("git.freeze"), [])
         self.assertEqual(len(self.world.calls("boundary.stop")), 1)
-        self.assertFalse(self.scopes.finish(scope).seen_to_start)  # could not be started
+        self.assertIs(self.scopes.finish(scope).seen_to_start, False)  # could not be started
 
     def test_a_fault_at_each_call_stops_the_scope_by_name_and_goes_on(self):
         for operation, make in itertools.product(("boundary.resolve", "git.freeze"), ERRORS):
@@ -227,6 +229,50 @@ class ARunOfTheWrongKindIsRefusedBeforeTheWorldIsAsked(AScopeInTheWorld):
         with self.assertRaises(scoped_run.NotThisRunsScope):
             self.scopes.start("not an identifier", a_gate())
         self.assertEqual(self.world.log, [])
+
+
+class ScopesThatHaveARunTakeNoFunction(AScopeInTheWorld):
+    """Temporary, until the box calls are runs: a function is still taken by the scopes of the
+    box calls, and by no other."""
+
+    def test_a_function_is_refused_for_a_gate_and_the_freezes_before_the_world_is_asked(self):
+        for kind in ("gate", "freeze", "setup_freeze"):
+            with self.subTest(kind):
+                self.setUp()
+                scope = self.scopes.begin(kind, position=0 if kind == "gate" else None)
+                ran = []
+                with self.assertRaises(scoped_run.WrongRun):
+                    self.scopes.start(scope, ran.append)
+                self.assertEqual((ran, self.world.log), ([], []))
+
+    def test_unchanged_a_function_is_still_taken_for_each_box_call(self):
+        for kind in ("executor", "setup", "closing"):
+            with self.subTest(kind):
+                self.setUp()
+                scope = self.scopes.begin(kind)
+                self.assertEqual(self.scopes.start(scope, lambda name: "answer"), "answer")
+
+    def test_a_value_that_is_neither_a_run_nor_a_function_is_refused_before_the_world_is_asked(
+        self,
+    ):
+        kinds = ("executor", "gate", "freeze")
+        for kind, value in itertools.product(kinds, (None, 42, "a command", ("tool",))):
+            with self.subTest(kind=kind, value=value):
+                self.setUp()
+                scope = self.scopes.begin(kind, position=0 if kind == "gate" else None)
+                with self.assertRaises(scoped_run.WrongRun):
+                    self.scopes.start(scope, value)
+                self.assertEqual(self.world.log, [])
+
+
+class TheInstructionCallsStampSurvivesAFailedStart(unittest.TestCase):
+    def test_the_receipt_has_the_start_stamp_when_the_start_raised(self):
+        world = scenes.scene()
+        world.will_raise("processes.start", OSError("injected"))
+        scenes.run_in(world)
+        flat = receipts.flat(scenes.outcome(world)["receipt"])
+        self.assertEqual(flat["ending"]["reason"], "launch_failed")
+        self.assertEqual(flat["execution"]["started_at"], "2026-01-01T00:00:00.000+00:00")
 
 
 class TheExecutorsStartTimes(AScopeInTheWorld):
