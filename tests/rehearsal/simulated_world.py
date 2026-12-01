@@ -294,6 +294,7 @@ class SimulatedWorld:
         cannot_exec=False,
         oom_kills=False,
         responds=None,
+        scope_never_made=False,
     ):
         """Say what starting `command` in the boundary makes: a child that exits at once with
         `exit_code`; or, with `hangs`, one that runs until the boundary is stopped; or, with
@@ -311,10 +312,17 @@ class SimulatedWorld:
         with the result "oom-kill", as it does for a scope with a memory cap that is exceeded and
         for a machine out of memory alike: the scope's result is all there is, so the simulation
         does not say which. The box's tool is ended too, and reports no end for the program; with
-        a non-zero `exit_code` it saw the program killed first and ended as that number. `report` is the text a child writes
+        a non-zero `exit_code` it saw the program killed first and ended as that number. With
+        `scope_never_made` the scope's tool ends with `exit_code` having made no scope: no unit is
+        ever there to look at and nothing is reported (`fails_to_start` reports nothing too, but
+        its scope is made); it refuses a child that hangs, times out, is killed or cannot exec,
+        because there is no scope for it to be in. `report` is the text a child writes
         to the report it was given.
         `output` is the text it writes to its standard output when that is a file it was given
         (`output_to`), `error` the same for its standard error (`error_to`); `writes` maps names to the text of files it makes as it starts. `responds` is a function of what the child was given on its standard input (text) and its arguments, which answers with more of the same (`output`, `error`, `writes`), made as it starts: a tool whose answer depends on the text it was sent (a run's setup call, which names the values it will check)."""
+        assert not scope_never_made or not (
+            hangs or times_out or oom_kills or survives_stop or cannot_exec
+        ), "scope_never_made says nothing else: there is no scope for the child to be in"
         assert not cannot_exec or (
             exit_code == 0 and not (hangs or times_out or oom_kills or survives_stop)
         ), "cannot_exec says nothing else: the program never runs, so no exit code and no hang"
@@ -332,6 +340,7 @@ class SimulatedWorld:
             "error": error,
             "writes": dict(writes or {}),
             "responds": responds,
+            "scope_never_made": scope_never_made,
         }
 
     def program_next(self, command, **behaviour):
@@ -768,14 +777,15 @@ class SimulatedWorld:
             child.returncode = 1 if behaviour["cannot_exec"] else behaviour["exit_code"]
         if report is not None:
             if gate:
-                child.report = "" if behaviour["fails_to_start"] else boundary.GATE_STARTED + "\n"
+                failed = behaviour["fails_to_start"] or behaviour["scope_never_made"]
+                child.report = "" if failed else boundary.GATE_STARTED + "\n"
             elif behaviour["report"] is not None:
                 child.report = behaviour["report"]
-            elif not behaviour["fails_to_start"]:
+            elif not (behaviour["fails_to_start"] or behaviour["scope_never_made"]):
                 child.report = '{"child-pid": 2}\n'
                 if not behaviour["hangs"] and not behaviour["cannot_exec"]:
                     child.report += f'{{"exit-code": {behaviour["exit_code"]}}}\n'
-        if unit:
+        if unit and not behaviour["scope_never_made"]:
             self.units[unit] = dict(_STILL_THERE)
         self.children.append(child)
         return child
