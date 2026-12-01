@@ -39,7 +39,9 @@ def make_the_call(
     output goes, where its standard error goes). `label` names the call in the run's list of boxes
     that were not seen empty. A box not seen empty makes the run's stop not confirmed, as the
     instruction call's does. A capped call whose process exited by itself is settled before its
-    stop, as the instruction call is (`shuttle.shell.scoped_run`)."""
+    stop, as the instruction call is (`shuttle.shell.scoped_run`). A call whose scope was never
+    seen to start (no report of the box, no sighting of the unit) did not end by itself, whatever
+    the status its process left."""
     world, raw, facts = state["world"], state["raw"], state["facts"]
     sent, standard_output, standard_error = files
     names = raw.get("environment", [])
@@ -47,7 +49,7 @@ def make_the_call(
     environment = launch_executor.tool_environment(state)
     capped = raw.get("memory_limit_bytes") is not None
     scopes = state["scopes"]
-    scope = scopes.begin(kind, capped=capped)
+    scope = scopes.begin(kind, capped=capped, start_reported=boundary.executor_started)
     report = world.processes.open_report()  # from here only `start` can fail, and it closes it
 
     def start(name: str) -> Any:
@@ -72,7 +74,7 @@ def make_the_call(
     seconds = seen.the_seconds()  # a clock that could not be read fails the step, as it did
     empty = seen.empty
     code = seen.returncode
-    ended = parts.how_a_call_ended(cause, code)
+    ended = parts.how_a_call_ended(cause, code, seen.why != boundary.NEVER_STARTED)
     if not empty:
         ended = "failed"
         state.setdefault("boxes_not_empty", []).append(label)

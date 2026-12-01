@@ -31,6 +31,14 @@ that and not replaced by the success a stop gives. The module asks the process i
 has exited (`poll`), so every site and the run's clean-up are treated alike. It is a read after
 the process has ended, not monitoring during the run. An error from those reads never skips the
 stop: the scope is stopped and read, and the error is raised after.
+
+A scope that ended and was collected reads, to the service manager, the same as a name nothing
+ever made. So `finish` also says whether anything showed that the thing started (`seen_to_start`):
+the start report (what a site's `start_reported` reads from the report), the return of a launch
+that is one command run to its end (a freeze), or a read of the unit that found it loaded or
+active. With no such witness the reason the scope ended reads `never_started`. A site that gave
+no way to tell, or whose report could not be read, is not told it never started: a witness that
+was not looked for is not an absence.
 """
 
 import contextlib
@@ -107,6 +115,11 @@ class Ended:
     # (`the_seconds` raises it, and the gate raises it itself); the instruction call's stop step
     # and the run's clean-up never read the clock for a duration and do not look at it.
     clock_error: BaseException | None
+    # Whether anything showed that the scope's thing started (see the module's docstring): True
+    # or False when the module could look, None when it was given no way to tell or could not
+    # read what it looks at. When False, `why` is `never_started` unless the stop's read showed
+    # something else (a limit, or a scope still there).
+    seen_to_start: bool | None = None
 
     @property
     def late_read_error(self) -> BaseException | None:
@@ -151,8 +164,8 @@ class Scopes:
         identifier. Nothing is asked of the world. `capped`: the scope will be started with a
         memory cap (`why_ended` reads that, and a capped scope whose process exited by itself is
         settled before the stop). `start_reported`: says whether the report text shows the start,
-        which `Ended.start_reported` then tells (the caller decides what a start that was not
-        reported means). A kind or position `scope_name` refuses is a
+        which `Ended.start_reported` then tells and which is a witness of the start (the caller
+        decides what a start that was not reported means). A kind or position `scope_name` refuses is a
         ValueError, and one this object already began is `OutOfOrder`."""
         name = scope_names.scope_name(kind, self._request_id, self._run_part, position)
         if name in self._names:
@@ -178,7 +191,9 @@ class Scopes:
         returns. With `a_process` that is the process, which the scope then holds and `finish`
         waits for and reads the report of (the caller opens the report: a failure to open it is
         the caller's, before anything started). Without it `launch` is one operation that returns
-        only when the thing is done, and its answer is the caller's.
+        only when the thing is done, and its answer is the caller's: that it returned is the
+        witness of its start, since what it returns cannot tell a command that failed from a scope
+        that was never made.
 
         Whatever goes wrong inside `launch`, a signal turned into an exception included, the
         scope is stopped by name and the exception goes on. If that stop or its read fails too, the scope reads as not seen empty from then
@@ -222,6 +237,9 @@ class _OneScope:
         self._process: Any = None
         self._capped = capped
         self._start_reported = start_reported
+        self._a_process: bool | None = None  # what `start` was told; None before it
+        self._launch_returned = False
+        self._seen_to_exist = False  # a read found the unit loaded or active
         self._began_at: float | None = None
         self._started = False
         self._looked = False  # the state after the stop has been read (or could not be)
@@ -236,6 +254,7 @@ class _OneScope:
                 "after it was finished"
             )
         self._started = True
+        self._a_process = a_process
         self._began_at = self._world.clock.now()
         try:
             launched = launch(self._name)
@@ -247,6 +266,7 @@ class _OneScope:
                 # scope that could not be read is never later read as empty
                 self._properties, self._looked = None, True
             raise
+        self._launch_returned = True
         if a_process:
             self._process = launched
         return launched
@@ -285,18 +305,31 @@ class _OneScope:
                 seconds = world.clock.now() - self._began_at
             except BaseException as error:  # handed back, never dropped: see `Ended`
                 seconds, clock_error = None, error
+        seen_to_start = self._seen_to_start(report, report_error)
         return Ended(
             None if self._start_reported is None else self._reported(report),
             self._stop_sent,
             boundary.scope_is_empty(properties),
-            boundary.why_ended(properties, self._capped),
+            boundary.why_ended(properties, self._capped, seen_to_start is not False),
             code,
             seconds,
             report,
             wait_error,
             report_error,
             clock_error,
+            seen_to_start,
         )
+
+    def _seen_to_start(self, report: str, report_error: BaseException | None) -> bool | None:
+        """Whether anything showed the start; None when the module has no way to tell, or could
+        not look (the report was not read), so it claims nothing either way."""
+        if self._seen_to_exist or (self._launch_returned and self._a_process is False):
+            return True
+        if self._start_reported is not None and report_error is None:
+            return self._reported(report)
+        if self._a_process is False:
+            return False  # a command run to its end that did not return: nothing showed it
+        return None
 
     def _settle_when_it_exited(self) -> BaseException | None:
         """For a capped scope whose process has exited (by itself: nothing here has stopped it),
@@ -324,6 +357,7 @@ class _OneScope:
                 properties = self._world.boundary.show(unit, boundary.PROPERTIES)
             except OSError:
                 return
+            self._seen_to_exist = self._seen_to_exist or boundary.shows_a_start(properties)
             if boundary.scope_is_empty(properties):
                 return
 
@@ -340,6 +374,7 @@ class _OneScope:
             self._properties, self._looked = None, True
             return
         self._properties, self._looked = properties, True
+        self._seen_to_exist = self._seen_to_exist or boundary.shows_a_start(properties)
         if properties.get("ActiveState") == "failed":
             with contextlib.suppress(OSError):
                 world.boundary.forget(unit)
