@@ -79,6 +79,7 @@ class Outcome(TypedDict, total=False):
     kind: str
     decision: Decision
     path: str
+    receipt: "Receipt"
     receipt_text: str
     problem: str | None
 

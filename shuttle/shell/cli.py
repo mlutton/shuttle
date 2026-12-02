@@ -2,8 +2,10 @@
        python3 -m shuttle check <input document>
 
 Exit codes of the run form (the check form's are in shuttle/shell/check_form.py):
-  0  an outcome record was written (whatever the ending, "could not start" included)
-  1  no outcome record was written; one line on standard error says why
+  0  a record was written, the ending is ended_by_itself and the executor's exit is 0
+  1  no record was written; one line on standard error says why
+  2  a record was written, but the ending is not ended_by_itself or the executor's exit is not 0
+The code is decided from the written receipt alone, by `shuttle.core.exit_codes`.
 
 This is the one place the real operations are wired in: `entry` hands `main` to the world,
 which gives it the process's arguments and streams, the real set of operations and the means of

@@ -55,6 +55,7 @@ GUARD_FILES = (
     "tests/boundary/test_arguments.py",
     "tests/boundary/test_statement.py",
     "tests/by_value/test_only_the_scope_module_starts_a_scope.py",
+    "tests/by_value/test_run_exit_code.py",
 )
 # The attack lists: table name, file, the variable holding the rows, and (for tables whose rows
 # are tuples) the fields of a row in order.

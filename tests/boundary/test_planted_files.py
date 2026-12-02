@@ -38,6 +38,8 @@ import subprocess
 import sys
 from typing import NamedTuple
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
 session_tool = importlib.import_module("rehearsal.session_tool")
@@ -422,7 +424,14 @@ class TheTrustRule(real_run.RealRun):
             return f.read()
 
     def invariants(self, row, code, lines, stderr):
-        self.assertEqual((code, stderr, lines[-1]), (0, "", row.ending))
+        # Any ending but ended_by_itself is exit 2; an ended_by_itself run exits as the stand-in
+        # tool's own exit code and the receipt decide.
+        expected = (
+            exit_codes.of_receipt(self.outcome()["receipt"])
+            if row.ending == "ended_by_itself"
+            else 2
+        )
+        self.assertEqual((code, stderr, lines[-1]), (expected, "", row.ending))
         receipt = self.outcome()["receipt"]
         self.assertEqual(self.units_left(), [])  # nothing is left running
         self.every_plant_took_effect(row)

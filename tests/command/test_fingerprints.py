@@ -377,7 +377,7 @@ class APlaceThatCannotBeRunOn(FingerprintCase):
                 doc = self.document_for(WRITES_NOTHING_IN_THE_PLACE)
                 doc["place"] = make()
                 code, lines, err = self.run_to_the_end(doc)
-                self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+                self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
                 found = outcome_fields(self)["ending"]
                 self.assertEqual(
                     (found["ending"], found["reason"], found["failed_step"]),
@@ -427,7 +427,7 @@ class AFailedFreeze(FingerprintCase):
             "os.remove(os.path.join(sys.argv[1], '.git'))\n"  # a linked working copy's .git is a file
         )
         code, lines, err = self.run_to_the_end(self.document_for(script))
-        self.assertEqual((code, err, lines[-1]), (0, "", "execution_failed"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "execution_failed"))
         found = outcome_fields(self)
         self.assertEqual(
             tuple(found["ending"][k] for k in ("ending", "reason", "failed_step")),
@@ -455,7 +455,7 @@ class FreezeEdgeCases(FingerprintCase):
         if os.geteuid() == 0:
             self.skipTest("a file mode cannot keep a file from the superuser")
         code, lines, err = self.run_to_the_end(self.document_for(LEAVES_A_FILE_NOBODY_CAN_READ))
-        self.assertEqual((code, err, lines[-1]), (0, "", "execution_failed"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "execution_failed"))
         found = outcome_fields(self)
         self.assertEqual(found["ending"]["reason"], "closing_freeze_failed")
         self.assertEqual(found["execution"]["fingerprint_before"], self.head)
@@ -468,7 +468,7 @@ class FreezeEdgeCases(FingerprintCase):
         folder = os.path.join(self.place, "d")
         self.addCleanup(lambda: os.path.isdir(folder) and os.chmod(folder, 0o700))
         code, lines, err = self.run_to_the_end(self.document_for(LEAVES_A_FOLDER_NOBODY_CAN_ENTER))
-        self.assertEqual((code, err, lines[-1]), (0, "", "execution_failed"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "execution_failed"))
         found = outcome_fields(self)
         self.assertEqual(found["ending"]["reason"], "closing_freeze_failed")
         self.assertEqual(found["execution"]["fingerprint_after"], "cannot tell")
@@ -519,7 +519,7 @@ class AFreezeThatRunsOutOfItsLimit(FingerprintCase):
         doc = self.document_for(WRITES_NOTHING_IN_THE_PLACE)
         doc["freeze_limit_seconds"] = 1e-6  # the scope's shortest limit: it ends the freeze at once
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "execution_failed"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "execution_failed"))
         found = outcome_fields(self)
         self.assertEqual(found["ending"]["reason"], "closing_freeze_failed")
         self.assertIn("limit", found["ending"]["reason_text"])
@@ -548,7 +548,7 @@ class FilterDrivers(FingerprintCase):
 
     def assert_refused_for_a_filter(self, doc, variables=None):
         code, lines, err = self.run_to_the_end(doc, variables=variables)
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         found = outcome_fields(self)["ending"]
         self.assertEqual(
             (found["reason"], found["failed_step"]), ("place_has_filter_attribute", "input_check")

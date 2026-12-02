@@ -80,6 +80,7 @@ class GuardChangesTest(unittest.TestCase):
             "tests/by_value/test_report.py",
             "tests/command/test_report.py",
             "tests/by_value/test_only_the_scope_module_starts_a_scope.py",
+            "tests/by_value/test_run_exit_code.py",
         ]
         self.assertEqual(self.guards_in(*paths), sorted(paths))
 

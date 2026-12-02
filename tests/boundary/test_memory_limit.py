@@ -72,7 +72,7 @@ class AMemoryCapEndsARunThatGrowsWithoutBound(real_run.RealRun):
         temporary = os.path.join(self.root, "temporary")
         os.mkdir(temporary)
         code, lines, err = self.run_to_the_end(doc, variables={"TMPDIR": temporary})
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (2, ""))
         self.assertEqual(lines[-1], "memory_limit")
         receipt = flat(self.outcome()["receipt"])
         ending = receipt["ending"]
@@ -100,7 +100,7 @@ class AMemoryCapEndsARunThatGrowsWithoutBound(real_run.RealRun):
         doc, *_ = self.allocating(CAP)
         head = real_place.git(self.place, "rev-parse", "HEAD")
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "memory_limit"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "memory_limit"))
         saw = flat(self.outcome()["receipt"])["execution"]
         self.assertEqual(saw["fingerprint_before"], head)
         # what it wrote in the place before it was ended is frozen: its progress file
@@ -131,7 +131,7 @@ class AMemoryCapEndsARunThatGrowsWithoutBound(real_run.RealRun):
         doc = self.document(script, limit=1)
         doc["memory_limit_bytes"] = CAP
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "time_limit"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "time_limit"))
         ending = flat(self.outcome()["receipt"])["ending"]
         self.assertEqual((ending["ending"], ending["reason"]), ("time_limit", "time_limit"))
         self.assertEqual(self.units_left(), [])
@@ -147,7 +147,7 @@ class AMemoryCapEndsARunThatGrowsWithoutBound(real_run.RealRun):
         doc["executor"]["settings"] = {"command": script, "arguments": []}
         doc["memory_limit_bytes"] = CAP
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         ending = flat(self.outcome()["receipt"])["ending"]
         self.assertEqual(
             (ending["ending"], ending["reason"], ending["failed_step"]),
@@ -179,7 +179,7 @@ class ANamedCapOnAMachineThatCannotHoldItIsRefused(real_run.RealRun):
     def test_the_run_and_the_check_refuse_with_the_same_line_and_launch_nothing(self):
         folder = self.a_machine_that_cannot_make_a_scope()
         code, lines, err = self.run_to_the_end(self.document_with_a_cap("run-1"), path_first=folder)
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         ending = flat(self.outcome("run-1")["receipt"])["ending"]
         self.assertEqual(
             (ending["ending"], ending["reason"], ending["failed_step"]),

@@ -15,7 +15,7 @@ import types
 import typing
 import unittest
 
-from shuttle.core import decisions, run_area
+from shuttle.core import decisions, exit_codes, run_area
 from shuttle.core.drivers import command, table
 from shuttle.core.shapes import SetupAction
 from shuttle.shell import check_form
@@ -209,7 +209,7 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
 
     def run_it(self, world):
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(scenes.outcome(world)["receipt"]), ""))
         return flat(scenes.outcome(world)["receipt"])
 
     def test_a_tool_the_box_could_not_start_ends_as_could_not_start_like_the_command_driver_does(

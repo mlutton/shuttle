@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from shuttle.core import boundary, fixed, scope_names
+from shuttle.core import boundary, exit_codes, fixed, scope_names
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -221,11 +221,26 @@ class CommandSeam(unittest.TestCase):
 
     def test_the_exit_code_of_the_script_is_recorded_and_does_not_change_the_ending(self):
         done, lines = self.run_command(self.document(exit_code=7))
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(lines[-1], "ended_by_itself")
         receipt = flat(self.read("req-1.outcome.json")["receipt"])
         self.assertEqual(receipt["execution"]["exit_code"], 7)
         self.assertEqual(receipt["ending"]["ending"], "ended_by_itself")
+
+    def test_the_process_exit_code_is_the_one_the_receipt_it_wrote_decides(self):
+        """A command that exits 1 is not a pass: the exit code says so, as the receipt does."""
+        cases = (
+            ("exits 0", self.document(), 0),
+            ("exits 1", self.document(exit_code=1), 2),
+            ("is refused", self.document(surprise=True), 2),
+        )
+        for index, (name, doc, expected) in enumerate(cases):
+            with self.subTest(name):
+                doc["request_id"] = f"req-{index}"
+                done, _ = self.run_command(doc, name=f"input-{index}.json")
+                receipt = self.read(f"req-{index}.outcome.json")["receipt"]
+                self.assertEqual(done.returncode, exit_codes.of_receipt(receipt), done.stderr)
+                self.assertEqual(done.returncode, expected, done.stderr)
 
     def test_a_second_run_with_the_same_request_id_is_refused_and_leaves_the_first_records_untouched(
         self,
@@ -244,7 +259,7 @@ class CommandSeam(unittest.TestCase):
 
     def test_a_document_with_an_unknown_field_is_refused_and_recorded(self):
         done, lines = self.run_command(self.document(surprise=True))
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(
             lines, ["req-1", os.path.join(self.records, "req-1.outcome.json"), "could_not_start"]
         )
@@ -316,7 +331,7 @@ class CommandSeam(unittest.TestCase):
     ):
         text = json.dumps(self.document())[:-1] + f', "surprise": {self.deep_nesting()}}}'
         done, lines = self.run_command(text)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(
             lines[-1], "could_not_start"
         )  # the unknown field "surprise" is refused, and recorded
@@ -352,8 +367,11 @@ class CommandSeam(unittest.TestCase):
             for p in paths
         ]
         results = [(c.communicate(timeout=60), c.returncode) for c in children]
-        codes = sorted(code for _, code in results)
-        self.assertEqual(codes, [0, 1])
+        # The one that claimed the id exits as its own receipt decides (its script exited 0 or 1).
+        winner = next(code for _, code in results if code != 1)
+        receipt = self.read("req-1.outcome.json")["receipt"]
+        self.assertEqual(winner, exit_codes.of_receipt(receipt))
+        self.assertEqual(sorted(code for _, code in results).count(1), 1)
         loser = next(out_err for out_err, code in results if code == 1)
         self.assertIn("already used", loser[1])
         self.assertEqual(
@@ -375,7 +393,7 @@ class CommandSeam(unittest.TestCase):
         doc = self.document()
         doc["executor"]["settings"]["command"] = os.path.join(self.root, "no-such-tool")
         done, lines = self.run_command(doc)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(lines[-1], "could_not_start")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
         self.assertEqual(
@@ -432,7 +450,7 @@ class CommandSeam(unittest.TestCase):
             f.read()  # blocks until the script is running
         proc.send_signal(signal.SIGTERM)
         stdout, stderr = proc.communicate(timeout=30)
-        self.assertEqual(proc.returncode, 0, stderr)
+        self.assertEqual(proc.returncode, 2, stderr)
         self.assertEqual(stdout.splitlines()[-1], "stopped_from_outside")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
         self.assertEqual(
@@ -444,7 +462,7 @@ class CommandSeam(unittest.TestCase):
             flat(self.read("req-1.outcome.json")["receipt"])["ending"]["everything_stopped"], True
         )
 
-    def test_the_reader_of_standard_output_going_away_before_the_end_still_exits_zero_with_the_record_written(
+    def test_the_reader_of_standard_output_going_away_before_the_end_still_exits_as_its_record_decides_with_the_record_written(
         self,
     ):
         """The one real-process test of a closed reader: the exit code 120 comes from the
@@ -457,7 +475,7 @@ class CommandSeam(unittest.TestCase):
         proc.stdout.close()  # the reader goes away
         proc.send_signal(signal.SIGTERM)
         _, stderr = proc.communicate(timeout=30)
-        self.assertEqual(proc.returncode, 0, stderr)
+        self.assertEqual(proc.returncode, 2, stderr)
         self.assertIn("could not be printed", stderr)
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]["ending"]
         self.assertEqual(ending, "stopped_from_outside")
@@ -466,7 +484,7 @@ class CommandSeam(unittest.TestCase):
         doc = self.document()
         del doc["time_limit_seconds"]
         done, lines = self.run_command(doc)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(lines[-1], "could_not_start")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
         self.assertEqual(
@@ -479,7 +497,7 @@ class CommandSeam(unittest.TestCase):
         doc = self.document()
         doc["executor"]["settings"]["arguments"].append("a\u0000b")
         done, lines = self.run_command(doc)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(done.stderr, "")
         self.assertEqual(lines[-1], "could_not_start")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
@@ -559,7 +577,7 @@ class CommandSeam(unittest.TestCase):
     def test_a_named_variable_the_caller_does_not_have_is_refused(self):
         env = {k: v for k, v in os.environ.items() if k != "SHUTTLE_TEST_ABSENT"}
         done, lines = self.run_command(self.document(environment=["SHUTTLE_TEST_ABSENT"]), env=env)
-        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(lines[-1], "could_not_start")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
         self.assertEqual(

@@ -246,7 +246,7 @@ class AnEmptyHostNameInARealRun(unittest.TestCase):
         world = scenes.scene(exit_code=7)
         world.host = ""
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, lines[-1], err), (0, "ended_by_itself", ""))
+        self.assertEqual((code, lines[-1], err), (2, "ended_by_itself", ""))
         receipt = scenes.outcome(world)["receipt"]
         self.assertEqual(receipt["execution"]["host"], {"state": "none", "value": None})
         self.assertEqual(flat(receipt)["execution"]["exit_code"], 7)
@@ -269,7 +269,7 @@ class TheMinimalReceiptIsNeverSilent(unittest.TestCase):
         steps = [(n, a_driver_with_a_bare_string if n == "observe" else f) for n, f in run.STEPS]
         world = scenes.scene(exit_code=7)
         code, lines, err = scenes.run_in(world, steps)
-        self.assertEqual((code, lines[-1]), (0, "ended_by_itself"))
+        self.assertEqual((code, lines[-1]), (2, "ended_by_itself"))
         (line,) = err.splitlines()
         self.assertIn("executor_driver", line)
         self.assertIn("model", line)
@@ -281,7 +281,7 @@ class TheMinimalReceiptIsNeverSilent(unittest.TestCase):
         world = scenes.scene()
         world.will_raise("identity.host_name", RuntimeError("injected"))
         code, _, err = scenes.run_in(world)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
         (line,) = err.splitlines()
         self.assertIn("RuntimeError", line)
 

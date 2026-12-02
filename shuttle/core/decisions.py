@@ -6,7 +6,7 @@ Nothing here touches a file, the clock, the environment or a process.
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, cast
 
-from shuttle.core import boundary, fixed, pairs, parts, refusals, tokens
+from shuttle.core import boundary, exit_codes, fixed, pairs, parts, refusals, tokens
 from shuttle.core.drivers import table
 from shuttle.core.shapes import (
     Conclusion,
@@ -380,12 +380,17 @@ def conclude(outcome: Outcome) -> Conclusion:
     """What the command prints and returns, from how the last step went.
 
     outcome: {"kind": "written" | "write_failed" | "not_recorded" | "unreadable",
-    "decision", "path", "receipt_text", "problem"}.
-    Exit 0 means an outcome record was written, and nothing else.
+    "decision", "path", "receipt", "receipt_text", "problem"}.
+    A written record's exit code is decided from its receipt (`exit_codes.of_receipt`); 1 means no
+    record was written.
     """
     kind = outcome["kind"]
     if kind == "written":
-        return {"stdout": [outcome["path"], outcome["decision"]["ending"]], "stderr": [], "exit": 0}
+        return {
+            "stdout": [outcome["path"], outcome["decision"]["ending"]],
+            "stderr": [],
+            "exit": exit_codes.of_receipt(outcome["receipt"]),
+        }
     if kind == "write_failed":
         return {
             "stdout": [outcome["receipt_text"], outcome["decision"]["ending"]],
@@ -393,7 +398,7 @@ def conclude(outcome: Outcome) -> Conclusion:
                 "shuttle: the outcome record was not written ({}); the receipt is printed below "
                 "and the ending stands".format(outcome["problem"])
             ],
-            "exit": 1,
+            "exit": exit_codes.NO_RECORD,
         }
     if kind == "not_recorded":
         problem = (
@@ -403,13 +408,13 @@ def conclude(outcome: Outcome) -> Conclusion:
         return {
             "stdout": [outcome["decision"]["ending"]],
             "stderr": [f"shuttle: {problem}"],
-            "exit": 1,
+            "exit": exit_codes.NO_RECORD,
         }
     problem = (
         outcome.get("problem")
         or "the input document could not be read far enough to start; nothing was done; fix it and run again"
     )
-    return {"stdout": ["none"], "stderr": [f"shuttle: {problem}"], "exit": 1}
+    return {"stdout": ["none"], "stderr": [f"shuttle: {problem}"], "exit": exit_codes.NO_RECORD}
 
 
 # ------------------------------------------------------------------ the document

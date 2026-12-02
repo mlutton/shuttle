@@ -55,7 +55,7 @@ class AFailureInTheLastLookAtTheChild(unittest.TestCase):
             "processes.poll", RuntimeError("injected"), nth=baseline.counts["processes.poll"]
         )
         code, lines, err = scenes.run_in(world)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, 2, err)
         self.assertEqual(lines[-1], ending_of(world))
         self.assertIn("inj-1.outcome.json", world.names_in(scenes.RECORDS))
 
@@ -157,7 +157,7 @@ class TheOtherSignalsTheCommandCanCatch(unittest.TestCase):
                 )
                 code, lines, err = scenes.run_in(world)
                 self.assertEqual(caught, [True], "the signal's default action would have applied")
-                self.assertEqual(code, 0, err)
+                self.assertEqual(code, 2, err)
                 receipt = flat(scenes.outcome(world)["receipt"])
                 self.assertEqual(
                     (receipt["ending"]["ending"], receipt["ending"]["reason"]),

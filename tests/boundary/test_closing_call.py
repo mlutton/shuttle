@@ -13,6 +13,8 @@ import os
 import signal
 import sys
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
 session_tool = importlib.import_module("rehearsal.session_tool")
@@ -39,7 +41,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
             doc["environment"] = ["STAND_IN_SETUP"]
             variables["STAND_IN_SETUP"] = setup
         code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, variables)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(self.outcome()["receipt"]), ""))
         return lines[-1], self.outcome()["receipt"]
 
     def session_record(self):
@@ -522,7 +524,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
             f.read()  # blocks until the second call is running in its box
         proc.send_signal(signal.SIGTERM)
         stdout, stderr = proc.communicate(timeout=60)
-        self.assertEqual((proc.returncode, stderr), (0, ""))
+        self.assertEqual((proc.returncode, stderr), (2, ""))
         self.assertEqual(stdout.splitlines()[-1], "stopped_from_outside")
         receipt = self.outcome()["receipt"]
         got = flat(receipt)

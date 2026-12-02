@@ -22,6 +22,7 @@ import sys
 import unittest
 
 from shuttle.core import decisions as core
+from shuttle.core import exit_codes
 from shuttle.shell import run
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -116,10 +117,10 @@ def what_a_failed_call_left_behind(world, code, operation):
     if operation != "files.remove" and any(".tmp-" in name for name in names):
         wrong.append("a temporary is left")
     outcomes = [n for n in names if n.endswith(".outcome.json")]
-    if code == 0 and not outcomes:
-        wrong.append("exit 0 and no outcome record")
-    if outcomes and code != 0:
-        wrong.append("an outcome record is in place and the exit code says it is not")
+    if code in (0, 2) and not outcomes:
+        wrong.append("an exit code that says a record was written, and no outcome record")
+    if outcomes and code != exit_codes.of_receipt(scenes.outcome(world)["receipt"]):
+        wrong.append("an outcome record is in place and the exit code is not the one it decides")
     if outcomes and core.check_receipt(scenes.outcome(world)["receipt"]):
         wrong.append("an outcome record that fails the receipt check")
     if outcomes and "inj-1.request.json" not in names:
@@ -195,7 +196,14 @@ class Injection(unittest.TestCase):
                 else:
                     steps = replaced(name, boom)
                 code, lines, err = scenes.run_in(world, steps)
-                self.assertEqual(code, 0, err)
+                ending = IF_IT_RAISES[name][0]
+                self.assertEqual(
+                    code,
+                    exit_codes.of_receipt(scenes.outcome(world)["receipt"])
+                    if ending == "ended_by_itself"
+                    else 2,
+                    err,
+                )
                 self.assert_outcome(world, IF_IT_RAISES[name])
                 self.assertEqual(lines[-1], IF_IT_RAISES[name][0])
 
@@ -206,7 +214,7 @@ class Injection(unittest.TestCase):
         world.will_raise("boundary.stop", OSError("injected"))
         world.will_raise("boundary.show", OSError("injected"))
         code, lines, err = scenes.run_in(world)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, 2, err)
         self.assertEqual(self.ending_of(world), (EF, "stop_not_confirmed", "stop_not_confirmed"))
         self.assertFalse(world.every_child_has_ended())
 
@@ -234,14 +242,21 @@ class Injection(unittest.TestCase):
 
                     steps = replaced(name, signalled)
                 code, lines, err = scenes.run_in(world, steps)
-                self.assertEqual(code, 0, err)
+                ending = IF_SIGNALLED[name][0]
+                self.assertEqual(
+                    code,
+                    exit_codes.of_receipt(scenes.outcome(world)["receipt"])
+                    if ending == "ended_by_itself"
+                    else 2,
+                    err,
+                )
                 self.assertEqual(self.ending_of(world), IF_SIGNALLED[name])
 
     def test_building_the_receipt_failing_writes_a_minimal_receipt_with_the_same_ending(self):
         world = scenes.scene()
         world.will_raise("identity.host_name", RuntimeError("injected"))
         code, lines, err = scenes.run_in(world)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, 2, err)
         receipt = flat(scenes.outcome(world)["receipt"])
         self.assertEqual(receipt["ending"]["ending"], "ended_by_itself")
         self.assertEqual(receipt["execution"]["exit_code"], "cannot tell")

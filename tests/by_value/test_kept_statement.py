@@ -222,7 +222,7 @@ class TheStatementLocationOfAKindThatExpectsNone(unittest.TestCase):
     def test_a_location_given_to_such_a_kind_is_refused_at_the_input_check(self):
         world = scenes.scene(scenes.document(statement_location=LOCATION))
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, lines[-1]), (0, "could_not_start"), err)
+        self.assertEqual((code, lines[-1]), (2, "could_not_start"), err)
         ending = flat(scenes.outcome(world)["receipt"])["ending"]
         self.assertEqual(
             (ending["reason"], ending["failed_step"]), ("unknown_field", "input_check")

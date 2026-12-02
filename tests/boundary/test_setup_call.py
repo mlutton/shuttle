@@ -16,6 +16,8 @@ import os
 import signal
 import sys
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
 session_tool = importlib.import_module("rehearsal.session_tool")
@@ -39,7 +41,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
             doc["environment"] = ["STAND_IN_SETUP"]
             variables["STAND_IN_SETUP"] = setup
         code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, variables)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(self.outcome()["receipt"]), ""))
         return doc, lines[-1], self.outcome()["receipt"]
 
     def kept(self, name):
@@ -204,7 +206,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
             f.read()  # blocks until the setup call has left its files and is waiting
         proc.send_signal(signal.SIGTERM)
         stdout, stderr = proc.communicate(timeout=60)
-        self.assertEqual((proc.returncode, stderr), (0, ""))
+        self.assertEqual((proc.returncode, stderr), (2, ""))
         self.assertEqual(stdout.splitlines()[-1], "could_not_start")
         receipt = self.outcome()["receipt"]
         self.assertEqual(flat(receipt)["ending"]["reason"], "stopped")
@@ -325,7 +327,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         code, lines, err = self.run_a_stand_in_tool(
             doc, session_tool.SCRIPT, {"HOME": self.home, "STAND_IN_SETUP": "setup-sleep 600"}
         )
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (2, ""))  # the ending is could_not_start
         receipt = self.outcome()["receipt"]
         got = self.ended_before_the_instruction(lines[-1], receipt, "setup_limit_passed")
         self.assertEqual(receipt["execution"]["setup_part"]["value"]["ended"], "limit_passed")

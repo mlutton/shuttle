@@ -13,7 +13,7 @@ conclusion is decided there. Each step runs under `guarded` only to name the ste
 an error becomes a fact for the decisions. A signal only sets a fact (the handlers never raise),
 and the wait polls for it. The ending is decided by a total function, the receipt falls back to a
 minimal one, and a record that cannot be written is printed instead. A print that fails changes
-neither the ending nor the exit code, which says only whether the record was written.
+neither the ending nor the exit code, which is decided from the receipt that was written.
 """
 
 import contextlib
@@ -366,7 +366,9 @@ def conclude_run(state: RunState) -> Conclusion:
                 "receipt_text": json.dumps(receipt, indent=2, default=str),
             }
         )
-    return decisions.conclude({"kind": "written", "decision": decision, "path": path})
+    return decisions.conclude(
+        {"kind": "written", "decision": decision, "path": path, "receipt": receipt}
+    )
 
 
 def step_write_outcome_record(state: RunState) -> None:
@@ -566,7 +568,7 @@ def _clean_up(state: RunState) -> None:
 
 
 def _print_the_conclusion(state: RunState) -> int:
-    """Print the conclusion. The exit code says whether the record was written, never whether the print worked."""
+    """Print the conclusion. The exit code is decided from the record, never by whether the print worked."""
     conclusion = state["conclusion"]
     try:
         for line in conclusion["stdout"]:
@@ -576,7 +578,7 @@ def _print_the_conclusion(state: RunState) -> int:
         with contextlib.suppress(Exception):
             state["err"].write(
                 f"shuttle: the result could not be printed ({type(error).__name__}); "
-                "the exit code still says whether the outcome record was written\n"
+                "the exit code still comes from the outcome record\n"
             )
     with contextlib.suppress(OSError, ValueError):
         for line in conclusion["stderr"]:
