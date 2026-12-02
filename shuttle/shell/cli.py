@@ -16,7 +16,6 @@ from typing import TextIO
 from shuttle.core import decisions
 from shuttle.core.shapes import Operations, ScopeMeans
 from shuttle.shell import check_form, run, scoped_run
-from shuttle.world import real
 
 
 def main(
@@ -34,4 +33,8 @@ def main(
 
 def entry() -> None:
     """What `python3 -m shuttle` runs: the command line, with the process's own edge."""
+    # Imported here, not at the top, so that no module of the shell holds the world's entry (and
+    # with it the means) as an attribute for another module to read.
+    from shuttle.world import real
+
     real.start(main)

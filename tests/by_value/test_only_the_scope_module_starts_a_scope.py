@@ -1,42 +1,59 @@
-"""Only the scope module can start a scoped process or freeze a folder, because nothing else holds
-the means to.
+"""Only the scope module can start a scoped process or freeze a folder, because nothing else is
+handed the means to.
 
 The means are `ScopeMeans.start_process` and `ScopeMeans.freeze_folder` (`shuttle.core.shapes`).
 They are not in the world's `Operations`, which the rest of the shell receives: the record has no
-field for either, so there is nothing to read, by position, by name or as text. The command line
-(`shuttle/shell/cli.py`) is handed them with the world and hands them, once, to
-`scoped_run.scopes_for`; the shell gets from it a function that makes a run's `Scopes`, and only
-`Scopes` holds the means. This test holds the three things that keep it so:
+field for either. `shuttle/world/real.py` builds them; `main` in `shuttle/shell/cli.py` is handed
+them with the world and gives them, once, to `scoped_run.scopes_for`; the shell gets from it a
+function that makes a run's `Scopes`, and only `Scopes` holds the means.
+
+Shuttle runs in one Python process, and Python can reach any object that a running function can
+see (its globals, the call stack, an object's private attributes). So the guard has two halves: the
+means are held by one object, and the tools that reach into a process are banned outside the two
+places that are trusted. This test holds four things:
 
 1. The shape. Every record of the world is a frozen dataclass with slots, so it cannot be
    indexed, iterated, unpacked or matched by position; no field of one is named for, or typed
-   as, a means; and the real world and the simulated one hold neither at run time.
-2. One import rule, read from the source with `ast`. Outside `shuttle/world/`, a file under
-   `shuttle/` imports no module of `shuttle.world` (the ones that hold the means are
-   `shuttle.world.processes`, `.git` and `.real`), except that `shuttle/shell/cli.py` imports
-   `real` by the one statement `from shuttle.world import real`, and uses `real` only as
-   `real.start` and the `means` it is handed only as an argument of `scopes_for`; and no file
-   outside `shuttle/world/` imports `subprocess`. "Imports" means an import statement in any
-   form, or text that is exactly a module's name (`importlib.import_module("subprocess")`,
-   `__import__("shuttle.world.git")`).
-3. A table of attempts. Each row is a form that got through the earlier attempt's check or that
-   it refused wrongly, with what must now stop it (the import rule, the type checker, or an
-   error at run time) or let it through, and the known gaps with their reasons.
+   as, a means; and no value the real world or the simulated one holds, followed through its
+   records, is a means or the name of one.
+2. The import rule, read from the source with `ast`. Outside `shuttle/world/`, a file under
+   `shuttle/` imports no module of `shuttle.world` and no `subprocess`, in any import form, or as
+   text that is exactly a module's name (`importlib.import_module("subprocess")`,
+   `__import__("shuttle.world.git")`); and only `shuttle/__main__.py` imports
+   `shuttle.shell.cli`. The one exception is the line `from shuttle.world import real` inside
+   the function `entry` of the command line, which is not at the top so that no module holds
+   `real` as an attribute.
+3. The ban on introspection, over every file under `shuttle/` except `shuttle/world/` and
+   `shuttle/shell/scoped_run.py`. A file there uses none of `getattr`, `setattr`, `delattr`,
+   `hasattr`, `vars`, `globals`, `locals`, `dir`, nor the name `shuttle` (the package, whose
+   attributes are its submodules), nor a star import; reads no attribute and matches no class
+   pattern keyword whose name starts with `_` (but `__name__` and `__init__`); and none of the
+   frame and generator attributes (`gi_frame`, `cr_frame`, `ag_frame`, `tb_frame`, `f_back`,
+   `f_locals`, `f_globals`, `f_builtins`, `f_code`, `gi_code`, `cr_code`, `ag_code`,
+   `gi_yieldfrom`, `cr_await`, `ag_await`). A local variable called `dir` or `vars` is refused
+   too. Modules that give a frame or a namespace (`inspect`, `gc`, `ctypes`, `sys`, `importlib`,
+   `types`, `builtins`, `traceback`, `threading`, `operator`, `os`, `copy`, `pickle`) are not on
+   the import allow-lists that `test_rules.py` holds the core and the shell to, and a test here
+   says so.
+4. The command line, judged by value and not by name. `real` is used once, as `real.start(f)`;
+   the one parameter annotated `ScopeMeans` is a parameter of that function `f`; it is used once,
+   as the second argument of `scoped_run.scopes_for(world, <it>)`; no import is renamed.
 
-The known gaps, each a row that this rule lets through (a row closed by another guard says so):
-- a module's name made from pieces (`__import__("sub" + "process")`), which the allow-lists of
-  `test_rules.py` refuse in the core and the shell, as they refuse `importlib`, `sys` and `gc`
-  (a name written out whole, as in `sys.modules["shuttle.world.processes"]`, is refused here);
-- a deliberate reach into the scope module's private attribute, or into the closure of the
-  function `scopes_for` made, from a file that holds a `Scopes` or that function;
-- a field added to a world record that starts a process under another name and another type,
-  and anything added to a file under `shuttle/world/` or to the scope module, which are trusted
-  and read in review;
-- everything outside `shuttle/`: `checks/` and the tests start processes.
+A table of attempts, in this file, holds each form that got through an earlier check or was
+refused wrongly, with the rule that stops it (the import rule, the ban on introspection, the
+command line rule, the type checker, or an error at run time), and the known gaps. The rows
+marked for the type checker are run through mypy by `TheTypeChecker`, in this file, in process.
+
+The remaining gaps, each a row of the table marked "known gap" with its reason:
+- the trusted files: code added to `shuttle/world/` or to the scope module, which are read in
+  review, and a field added to a world record that starts a process under a third name and type;
+- everything outside `shuttle/`: `checks/` and the tests start processes;
+- a module name made at run time (`__import__("sub" + "process")`, `importlib` with a name
+  built), which this rule does not see and `test_rules.py` refuses, as `__import__` is a
+  forbidden name and `importlib` is not allowed in the core or the shell.
 
 `problems` is the checking logic: a path and its source in, a list of problems out. These tests
-start no process and write only a temporary folder. The rows marked for the type checker are run through mypy by
-`TheTypeChecker`, in this file, in process.
+start no process and write only a temporary folder.
 """
 
 import ast
@@ -65,59 +82,205 @@ from shuttle.world import real  # noqa: E402
 
 WORLD_FOLDER = "shuttle/world/"
 COMMAND_LINE = "shuttle/shell/cli.py"
-THE_ONE_IMPORT = ("shuttle.world", "real")  # `from shuttle.world import real`, nothing else
+ENTRY_FILE = "shuttle/__main__.py"
+SCOPE_MODULE = "shuttle/shell/scoped_run.py"
 MEANS_OF_A_SCOPE = ("start_process", "freeze_folder")
 NAMES_OF_THE_MEANS = frozenset({"start", "freeze", *MEANS_OF_A_SCOPE})
 A_MODULE_NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*")
 
+# What reads an attribute, or the whole namespace, of an object by a name made at run time.
+ATTRIBUTE_BUILTINS = frozenset(
+    {"getattr", "setattr", "delattr", "hasattr", "vars", "globals", "locals", "dir"}
+)
+# Attributes that reach a frame, and through it every local and global of the call stack.
+FRAME_ATTRIBUTES = frozenset(
+    {
+        "gi_frame", "cr_frame", "ag_frame", "tb_frame", "f_back", "f_locals", "f_globals",
+        "f_builtins", "f_code", "gi_code", "cr_code", "ag_code", "gi_yieldfrom", "cr_await",
+        "ag_await",
+    }
+)  # fmt: skip
+# The only attributes that start with an underscore that a file may read: neither gives a way to
+# anything else (`type(x).__name__`, `super().__init__`).
+HARMLESS_UNDERSCORE = frozenset({"__name__", "__init__"})
 
-def refused_module(name):
-    """Why a module of this name, or text that is exactly such a name, may not be reached from a
-    file outside `shuttle/world/`; None when it may."""
+
+def refused_module(name, from_text):
+    """Why a module of this name may not be reached from a file outside `shuttle/world/`; None
+    when it may. `from_text` is whether the name is a text in the source and not an import."""
+    how = "is the exact text of" if from_text else "imports"
     if name == "subprocess" or name.startswith("subprocess."):
-        return "subprocess is imported only under shuttle/world/"
+        return f"this {how} `subprocess`, which only shuttle/world/ may import"
     if name == "shuttle.world" or name.startswith("shuttle.world."):
         return (
-            f"{name} is a world module: only shuttle/world/ may reach it, and "
-            "shuttle/shell/cli.py only by `from shuttle.world import real`; the means to start "
-            "a scope are held by the world's own modules and handed to the scope module once"
+            f"this {how} `{name}`: only shuttle/world/ may reach a world module, and the one "
+            "line `from shuttle.world import real` in the function `entry` of the command line"
+        )
+    if (name == "shuttle.shell.cli" or name.startswith("shuttle.shell.cli.")) and not from_text:
+        return f"this imports `{name}`: only shuttle/__main__.py imports the command line"
+    if name == "shuttle.shell.cli" and from_text:
+        return (
+            f"this is the exact text of `{name}`: only shuttle/__main__.py imports the command line"
         )
     return None
 
 
-def _is_the_one_import(node):
-    return (
-        isinstance(node, ast.ImportFrom)
-        and node.level == 0
-        and (node.module, [(a.name, a.asname) for a in node.names])
-        == (THE_ONE_IMPORT[0], [("real", None)])
-    )
-
-
-def _command_line_problems(tree):
-    """`real` is used only as `real.start`, and the `means` main is handed only as an argument of
-    `scopes_for`: nothing else in the command line can reach or pass on the means."""
-    problems = []
-    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+def introspection_problems(path, tree):
+    """No introspection outside the world and the scope module: it reaches what a file was not
+    handed (a function's globals, the stack's frames, an object's private attributes)."""
+    found = []
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Name) or not isinstance(node.ctx, ast.Load):
-            continue
-        parent = parents.get(node)
-        if node.id == "real" and not (isinstance(parent, ast.Attribute) and parent.attr == "start"):
-            problems.append(
-                f"{COMMAND_LINE} line {node.lineno} uses `real` other than as `real.start`"
+        line = getattr(node, "lineno", 0)
+        if isinstance(node, ast.Name) and node.id in ATTRIBUTE_BUILTINS | {"shuttle"}:
+            found.append(
+                f"{path} line {line}: `{node.id}` is not used outside the world and the scope module"
             )
-        if node.id == "means" and not (
-            isinstance(parent, ast.Call)
-            and node in parent.args
-            and isinstance(parent.func, ast.Attribute)
-            and parent.func.attr == "scopes_for"
+        attributes = []
+        if isinstance(node, ast.Attribute):
+            attributes = [node.attr]
+        elif isinstance(node, ast.MatchClass):
+            attributes = node.kwd_attrs
+        for name in attributes:
+            if name in FRAME_ATTRIBUTES or (
+                name.startswith("_") and name not in HARMLESS_UNDERSCORE
+            ):
+                found.append(
+                    f"{path} line {line}: the attribute `{name}` is not read outside the world and the scope module"
+                )
+        if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+            found.append(f"{path} line {line}: a star import takes every name a module holds")
+    return found
+
+
+def _the_name(node, name):
+    return isinstance(node, ast.Name) and node.id == name
+
+
+def _parents(tree):
+    return {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+
+
+def _real_problems(tree, parents):
+    """`real` is imported inside a function and used once, as the call `real.start(<function>)`.
+    Returns the problems and the name of the function it is given (None when not one)."""
+    here = COMMAND_LINE
+    found = []
+    imports = [
+        n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "shuttle.world"
+    ]
+    if len(imports) != 1 or [a.name for a in imports[0].names] != ["real"] or imports[0].level:
+        found.append(f"{here}: `from shuttle.world import real` is not its one world import")
+    elif not isinstance(parents[imports[0]], ast.FunctionDef):
+        found.append(f"{here}: the world is imported at the top, where every module can read it")
+    uses = [n for n in ast.walk(tree) if _the_name(n, "real")]
+    attribute = parents.get(uses[0]) if len(uses) == 1 else None
+    call = parents.get(attribute)
+    if (
+        isinstance(attribute, ast.Attribute)
+        and attribute.attr == "start"
+        and isinstance(call, ast.Call)
+        and call.func is attribute
+        and len(call.args) == 1
+        and not call.keywords
+        and isinstance(call.args[0], ast.Name)
+    ):
+        return found, call.args[0].id
+    return [*found, f"{here}: `real` is not used exactly once, as `real.start(main)`"], None
+
+
+def _means_problems(tree, parents, entry_function):
+    """One annotation of `ScopeMeans`, on a parameter of the function `real.start` is given,
+    and that parameter used once, as the second argument of `scoped_run.scopes_for`."""
+    here = COMMAND_LINE
+    annotations = [n for n in ast.walk(tree) if _the_name(n, "ScopeMeans")]
+    parameter = parents.get(annotations[0]) if len(annotations) == 1 else None
+    arguments = parents.get(parameter)
+    function = parents.get(arguments)
+    if not (isinstance(parameter, ast.arg) and isinstance(arguments, ast.arguments)):
+        return [f"{here}: `ScopeMeans` is not used exactly once, to annotate a parameter"]
+    defined = [
+        n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == entry_function
+    ]
+    if function not in defined or len(defined) != 1:
+        return [
+            f"{here}: the parameter of `ScopeMeans` is not of the function `real.start` is given"
+        ]
+    found = []
+    worlds = [
+        a.arg
+        for a in arguments.args
+        if isinstance(a.annotation, ast.Name) and a.annotation.id == "Operations"
+    ]
+    inside = [n for n in ast.walk(function) if _the_name(n, parameter.arg)]
+    use = parents.get(inside[0]) if len(inside) == 1 else None
+    nested = [
+        n
+        for n in ast.walk(function)
+        if n is not function and isinstance(n, ast.FunctionDef | ast.Lambda | ast.ClassDef)
+    ]
+    if not (
+        isinstance(use, ast.Call)
+        and isinstance(use.func, ast.Attribute)
+        and use.func.attr == "scopes_for"
+        and _the_name(use.func.value, "scoped_run")
+        and all(isinstance(a, ast.Name) for a in use.args)
+        and [a.id for a in use.args] == [*worlds, parameter.arg]
+        and len(worlds) == 1
+        and not use.keywords
+        and not any(inside[0] in ast.walk(n) for n in nested)
+    ):
+        found.append(
+            f"{here}: the means are not used exactly once, as `scoped_run.scopes_for(world, <means>)`"
+        )
+    if arguments.vararg or arguments.kwarg or arguments.kwonlyargs:
+        found.append(
+            f"{here}: the function that holds the means takes more than its named parameters"
+        )
+    return found
+
+
+def command_line_problems(tree):
+    """The command line holds the means for the length of one function and gives them to one
+    place, judged by value and not by name: the one parameter annotated `ScopeMeans` is the
+    function's that `real.start` is given, it is used once, as the second argument of
+    `scoped_run.scopes_for`, and `real` is imported in `entry` and used once, as `real.start(main)`."""
+    here = COMMAND_LINE
+    parents = _parents(tree)
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import | ast.ImportFrom) and any(a.asname for a in node.names):
+            found.append(f"{here} line {node.lineno}: an import under another name")
+        if isinstance(node, ast.Constant) and node.value in ("ScopeMeans", "real"):
+            found.append(f"{here} line {node.lineno}: `{node.value}` as text")
+        if (
+            isinstance(node, ast.Name)
+            and node.id == "scoped_run"
+            and not isinstance(node.ctx, ast.Load)
         ):
-            problems.append(
-                f"{COMMAND_LINE} line {node.lineno} uses `means` other than as an argument of "
-                "`scopes_for`"
-            )
-    return problems
+            found.append(f"{here} line {node.lineno}: `scoped_run` is rebound")
+    real_found, entry_function = _real_problems(tree, parents)
+    return found + real_found + _means_problems(tree, parents, entry_function)
+
+
+def _names_in(node, relative):
+    """The module names a node imports, or is the exact text of, with whether it is text."""
+    if isinstance(node, ast.Import | ast.ImportFrom):
+        return [(n, False) for n in rules._targets(node, relative)]
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and A_MODULE_NAME.fullmatch(node.value)
+    ):
+        return [(node.value, True)]
+    return []
+
+
+def _is_allowed_there(path, node, name):
+    """The two places a refused name is the file's business: the entry file imports the command
+    line, and the command line's one world import, which `command_line_problems` judges."""
+    return (path == ENTRY_FILE and name == "shuttle.shell.cli") or (
+        path == COMMAND_LINE and isinstance(node, ast.ImportFrom) and name == "shuttle.world.real"
+    )
 
 
 def problems(path, source):
@@ -129,26 +292,15 @@ def problems(path, source):
     except SyntaxError:
         return [f"{path} does not parse, so nothing could be checked: fix the syntax"]
     found = []
-    relative = path.removeprefix("shuttle/")
     for node in ast.walk(tree):
-        names = []
-        if isinstance(node, ast.Import | ast.ImportFrom):
-            if path == COMMAND_LINE and _is_the_one_import(node):
-                continue
-            names = rules._targets(node, relative)
-        elif (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and A_MODULE_NAME.fullmatch(node.value)
-        ):
-            names = [node.value]
-        found += [
-            f"{path} line {node.lineno}: {why}"
-            for name in names
-            if (why := refused_module(name)) is not None
-        ]
+        for name, from_text in _names_in(node, path.removeprefix("shuttle/")):
+            why = None if _is_allowed_there(path, node, name) else refused_module(name, from_text)
+            if why is not None:
+                found.append(f"{path} line {node.lineno}: {why}")
+    if path != SCOPE_MODULE:
+        found += introspection_problems(path, tree)
     if path == COMMAND_LINE:
-        found += _command_line_problems(tree)
+        found += command_line_problems(tree)
     return found
 
 
@@ -165,8 +317,7 @@ def sources():
 
 SITE = "shuttle/shell/planted.py"
 CORE = "shuttle/core/planted.py"
-ENTRY = "shuttle/__main__.py"
-SCOPE_MODULE = "shuttle/shell/scoped_run.py"
+ENTRY = ENTRY_FILE
 IN_THE_WORLD = "shuttle/world/boundary.py"
 
 # ---- Rows of imports and uses, judged by `problems`.
@@ -175,144 +326,496 @@ IN_THE_WORLD = "shuttle/world/boundary.py"
 # column says whether `test_rules.check_module` also refuses the source (the allow-lists and the
 # bans on `importlib` and `__import__` of the core and the shell), so a row says who catches it.
 REFUSED, ALLOWED, GAP = "refused", "allowed", "known gap"
+
+CLI_BASE = """\"\"\"The command line.\"\"\"
+
+from collections.abc import Sequence
+from typing import TextIO
+
+from shuttle.core.shapes import Operations, ScopeMeans
+from shuttle.shell import check_form, run, scoped_run
+
+
+def main(
+    argv: Sequence[str], out: TextIO, err: TextIO, world: Operations, means: ScopeMeans
+) -> int:
+    scopes_for = scoped_run.scopes_for(world, means)
+    return run.run(argv[0], out, err, world, scopes_for)
+
+
+def entry() -> None:
+    from shuttle.world import real
+
+    real.start(main)
+"""
+MAIN_LINE = "    scopes_for = scoped_run.scopes_for(world, means)\n"
+ENTRY_LINE = "    real.start(main)\n"
+SIGNATURE = "world: Operations, means: ScopeMeans"
+
+
+def cli_with(old, new):
+    assert old in CLI_BASE, old
+    return CLI_BASE.replace(old, new)
+
+
+def cli_rows():
+    """Rows for the command line: each is the real shape of the file with one change, so a row is
+    refused for the change and for nothing else."""
+    refused = (
+        (
+            "an import of the processes module's start, aliased",
+            "from shuttle.world.processes import start as go\n" + CLI_BASE,
+        ),
+        (
+            "an import of the git module's freeze, aliased",
+            "from shuttle.world.git import freeze as fz\n" + CLI_BASE,
+        ),
+        (
+            "the processes module imported, aliased",
+            "import shuttle.world.processes as wp\n" + CLI_BASE,
+        ),
+        ("from world import processes", "from shuttle.world import processes\n" + CLI_BASE),
+        ("from world import git", "from shuttle.world import git\n" + CLI_BASE),
+        ("the means imported from real", "from shuttle.world.real import MEANS\n" + CLI_BASE),
+        ("real imported by a plain import", "import shuttle.world.real\n" + CLI_BASE),
+        (
+            "real imported under another name",
+            cli_with("from shuttle.world import real\n", "from shuttle.world import real as r\n"),
+        ),
+        ("the whole world package", "from shuttle import world\n" + CLI_BASE),
+        ("a star import", "from shuttle.world import *\n" + CLI_BASE),
+        (
+            "real imported at the top, where every module can read it",
+            "from shuttle.world import real\n"
+            + cli_with("    from shuttle.world import real\n\n", ""),
+        ),
+        (
+            "a second import of the world in the function",
+            cli_with(ENTRY_LINE, "    from shuttle.world import git\n" + ENTRY_LINE),
+        ),
+        (
+            "real's constant read by position",
+            cli_with(ENTRY_LINE, ENTRY_LINE + "    real.OPERATIONS[1].start(1, 2, 3)\n"),
+        ),
+        (
+            "real's constant unpacked",
+            cli_with(ENTRY_LINE, ENTRY_LINE + "    _, p, *_ = real.OPERATIONS\n"),
+        ),
+        (
+            "the means read off real",
+            cli_with(ENTRY_LINE, ENTRY_LINE + "    real.MEANS.start_process([], {})\n"),
+        ),
+        ("real kept under another name", cli_with(ENTRY_LINE, "    r = real\n" + ENTRY_LINE)),
+        (
+            "real's function globals",
+            cli_with(
+                ENTRY_LINE,
+                ENTRY_LINE + "    real.start.__globals__['MEANS'].start_process([], {})\n",
+            ),
+        ),
+        (
+            "real.start given a lambda that takes the means",
+            cli_with(ENTRY_LINE, "    real.start(lambda a, o, e, w, m: m.start_process([], {}))\n"),
+        ),
+        (
+            "real.start given a function that is not the one with the means",
+            cli_with(ENTRY_LINE, "    real.start(entry)\n"),
+        ),
+        ("real.start given two functions", cli_with(ENTRY_LINE, "    real.start(main, main)\n")),
+        (
+            "the means parameter renamed and used",
+            cli_with(SIGNATURE, "world: Operations, held: ScopeMeans").replace(
+                MAIN_LINE, "    begin = held.start_process\n    begin([], {})\n"
+            ),
+        ),
+        (
+            "the means parameter renamed and passed on",
+            cli_with(SIGNATURE, "world: Operations, held: ScopeMeans")
+            .replace("scoped_run.scopes_for(world, means)", "scoped_run.scopes_for(world, held)")
+            .replace("    return run", "    other(held)\n    return run"),
+        ),
+        ("the means kept", cli_with(MAIN_LINE, MAIN_LINE + "    kept = means\n")),
+        (
+            "the means passed to something else",
+            cli_with(MAIN_LINE, MAIN_LINE + "    other(world, means)\n"),
+        ),
+        ("the means read", cli_with(MAIN_LINE, MAIN_LINE + "    means.start_process([], {})\n")),
+        (
+            "the means given to scopes_for twice",
+            cli_with(MAIN_LINE, MAIN_LINE + "    again = scoped_run.scopes_for(world, means)\n"),
+        ),
+        (
+            "the means given to another receiver's scopes_for",
+            cli_with("scoped_run.scopes_for(world, means)", "other.scopes_for(world, means)"),
+        ),
+        (
+            "the means given to scopes_for inside a lambda",
+            cli_with(
+                "scoped_run.scopes_for(world, means)",
+                "(lambda: scoped_run.scopes_for(world, means))()",
+            ),
+        ),
+        (
+            "the means given as a keyword",
+            cli_with(
+                "scoped_run.scopes_for(world, means)", "scoped_run.scopes_for(world, means=means)"
+            ),
+        ),
+        (
+            "the means given with another world",
+            cli_with("scoped_run.scopes_for(world, means)", "scoped_run.scopes_for(out, means)"),
+        ),
+        (
+            "a second parameter annotated ScopeMeans",
+            cli_with(SIGNATURE, "world: Operations, means: ScopeMeans, more: ScopeMeans"),
+        ),
+        (
+            "the means taken by a second function",
+            CLI_BASE + "\n\ndef other(held: ScopeMeans) -> None:\n    held.start_process([], {})\n",
+        ),
+        ("the means taken without an annotation", cli_with(SIGNATURE, "world: Operations, means")),
+        (
+            "the means taken by star args",
+            cli_with(
+                ", world: Operations, means: ScopeMeans",
+                ", world: Operations, means: ScopeMeans, *rest",
+            ),
+        ),
+        (
+            "ScopeMeans imported under another name",
+            cli_with("Operations, ScopeMeans", "Operations, ScopeMeans as SM").replace(
+                "means: ScopeMeans", "means: SM"
+            ),
+        ),
+        ("the annotation as text", cli_with("means: ScopeMeans", "means: 'ScopeMeans'")),
+        ("scoped_run rebound", cli_with(MAIN_LINE, "    scoped_run = other\n" + MAIN_LINE)),
+    )
+    allowed = (("the command line as it is", CLI_BASE),)
+    return tuple(
+        (f"cli: {label}", COMMAND_LINE, text, REFUSED, False, "") for label, text in refused
+    ) + tuple((f"cli: {label}", COMMAND_LINE, text, ALLOWED, False, "") for label, text in allowed)
+
+
+CLI_ROWS = cli_rows()
+# Introspection and the other ways round, each planted in a file of the shell. `also` is whether
+# test_rules.py refuses it too.
+FRAMES = (
+    "def f(argv, env):\n    try:\n        raise LookupError\n    except LookupError as error:\n"
+    "        frame = error.__traceback__.tb_frame\n    while 'means' not in frame.f_locals:\n"
+    "        frame = frame.f_back\n    return frame.f_locals['means'].start_process(argv, env, None)\n"
+)
+INTROSPECTION_ROWS = tuple(
+    (label, path, source, verdict, also, note)
+    for label, path, source, verdict, also, note in (
+        (
+            "D1 (second review): a world function's globals, start",
+            SITE,
+            "def f(world, argv, env):\n    return world.processes.poll.__globals__['start'](argv, env, None)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D1 (second review): a world function's globals, freeze",
+            SITE,
+            "def f(world, argv, env):\n    return world.git.look_at_place.__globals__['freeze'](argv, env)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D1 (second review): a class pattern's __globals__",
+            SITE,
+            "def f(world, argv, env):\n    match world.processes.poll:\n        case object(__globals__=found):\n            return found['start'](argv, env, None)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        ("D2 (second review): the stack, by a traceback's frame", SITE, FRAMES, REFUSED, False, ""),
+        (
+            "D2 (second review): the stack, by a generator's frame",
+            SITE,
+            "def walk():\n    me = yield None\n    frame = me.gi_frame.f_back\n    while frame is not None and 'means' not in frame.f_locals:\n        frame = frame.f_back\n    yield frame.f_locals['means']\n\n\ndef f(argv, env):\n    walker = walk()\n    next(walker)\n    return walker.send(walker).start_process(argv, env, None)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D3 (second review): the command line module read by another module",
+            SITE,
+            "from shuttle.shell import cli\n\n\ndef f(argv, env):\n    return vars(cli)['real'].MEANS.start_process(argv, env, None)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D3: the command line module imported, no reading",
+            SITE,
+            "from shuttle.shell import cli\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D3: the command line module imported by a plain import",
+            SITE,
+            "import shuttle.shell.cli\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D3: the command line module's name as text",
+            SITE,
+            "NAME = 'shuttle.shell.cli'\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D3: the entry file imports the command line",
+            ENTRY_FILE,
+            "from shuttle.shell import cli\n\ncli.entry()\n",
+            ALLOWED,
+            False,
+            "the one file that does",
+        ),
+        (
+            "the package's attribute chain to the world",
+            SITE,
+            "import shuttle\n\n\ndef f(argv, env):\n    return shuttle.world.processes.start(argv, env, None)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "the shell package's attribute chain to the command line",
+            SITE,
+            "import shuttle\n\nreal = shuttle.shell.cli.real\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D6 (second review): the scope module's private attribute",
+            SITE,
+            "def f(state, argv, env):\n    return state['scopes']._means.start_process(argv, env)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D6 (second review): a private attribute of a scope module's own class by `self`",
+            SITE,
+            "def f(self):\n    return self._means\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "D6 (second review): the closure of scopes_for",
+            SITE,
+            "def f(scopes_for, argv, env):\n    return scopes_for.__closure__[1].cell_contents.start_process(argv, env)\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "a function's code",
+            SITE,
+            "def f(world):\n    return world.processes.poll.__code__\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "an object's class, then its dictionary",
+            SITE,
+            "def f(scopes):\n    return type(scopes).__dict__\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "an instance's dictionary",
+            SITE,
+            "def f(scopes):\n    return scopes.__dict__['_means']\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "a bound method's function",
+            SITE,
+            "def f(world):\n    return world.processes.poll.__func__\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        ("getattr", SITE, "def f(x):\n    return getattr(x, 'a')\n", REFUSED, False, ""),
+        ("setattr", SITE, "def f(x):\n    setattr(x, 'a', 1)\n", REFUSED, False, ""),
+        ("delattr", SITE, "def f(x):\n    delattr(x, 'a')\n", REFUSED, False, ""),
+        ("hasattr", SITE, "def f(x):\n    return hasattr(x, 'a')\n", REFUSED, False, ""),
+        ("vars", SITE, "def f(x):\n    return vars(x)\n", REFUSED, False, ""),
+        ("globals", SITE, "def f():\n    return globals()\n", REFUSED, False, ""),
+        ("locals", SITE, "def f():\n    return locals()\n", REFUSED, False, ""),
+        (
+            "dir",
+            SITE,
+            "def f(x):\n    return dir(x)\n",
+            REFUSED,
+            False,
+            "a local variable called dir is refused too: rename it",
+        ),
+        ("a coroutine's frame", SITE, "def f(c):\n    return c.cr_frame\n", REFUSED, False, ""),
+        (
+            "an async generator's frame",
+            SITE,
+            "def f(g):\n    return g.ag_frame\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        ("a generator's code", SITE, "def f(g):\n    return g.gi_code\n", REFUSED, False, ""),
+        (
+            "a frame's globals",
+            SITE,
+            "def f(frame):\n    return frame.f_globals\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        ("a frame's code", SITE, "def f(frame):\n    return frame.f_code\n", REFUSED, False, ""),
+        (
+            "a generator waiting on another",
+            SITE,
+            "def f(g):\n    return g.gi_yieldfrom\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        (
+            "a class pattern's frame keyword",
+            SITE,
+            "def f(g):\n    match g:\n        case object(gi_frame=x):\n            return x\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        ("a star import of a package", SITE, "from shuttle.shell import *\n", REFUSED, False, ""),
+        (
+            "the same introspection in the core",
+            CORE,
+            "def f(world):\n    return world.processes.poll.__globals__\n",
+            REFUSED,
+            False,
+            "",
+        ),
+        # what stays allowed
+        (
+            "the name of a class",
+            SITE,
+            "def f(error):\n    return type(error).__name__\n",
+            ALLOWED,
+            False,
+            "",
+        ),
+        (
+            "a call of super().__init__",
+            SITE,
+            "class A(Exception):\n    def __init__(self, text):\n        super().__init__(text)\n",
+            ALLOWED,
+            False,
+            "",
+        ),
+        (
+            "a method of the class called by self",
+            SITE,
+            "class A:\n    def go(self):\n        return self.note(1)\n\n    def note(self, x):\n        return x\n",
+            ALLOWED,
+            False,
+            "",
+        ),
+        (
+            "an identifier that merely contains a banned word",
+            SITE,
+            "def f(x):\n    return x.getattr_count, x.locals_seen, x.frame_count\n",
+            ALLOWED,
+            False,
+            "",
+        ),
+        # modules that reach a frame or the namespace, refused by the import allow-lists
+        (
+            "inspect",
+            SITE,
+            "import inspect\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        ("gc", SITE, "import gc\n", ALLOWED, True, "refused by the allow-lists of test_rules.py"),
+        (
+            "ctypes",
+            SITE,
+            "import ctypes\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        ("sys", SITE, "import sys\n", ALLOWED, True, "refused by the allow-lists of test_rules.py"),
+        (
+            "importlib",
+            SITE,
+            "import importlib\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        (
+            "types",
+            SITE,
+            "import types\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        (
+            "builtins",
+            SITE,
+            "import builtins\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        (
+            "traceback",
+            SITE,
+            "import traceback\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        (
+            "threading",
+            SITE,
+            "import threading\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+        (
+            "operator",
+            SITE,
+            "import operator\n",
+            ALLOWED,
+            True,
+            "refused by the allow-lists of test_rules.py",
+        ),
+    )
+)
+
 IMPORT_ROWS = (
-    # D1: the command line imports what holds the means
-    (
-        "cli: from world.processes import start, aliased",
-        COMMAND_LINE,
-        "from shuttle.world.processes import start as go\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: from world.git import freeze, aliased",
-        COMMAND_LINE,
-        "from shuttle.world.git import freeze as fz\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: import the processes module, aliased",
-        COMMAND_LINE,
-        "import shuttle.world.processes as wp\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: from world import processes",
-        COMMAND_LINE,
-        "from shuttle.world import processes\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: from world import git",
-        COMMAND_LINE,
-        "from shuttle.world import git\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: from world.real import the means",
-        COMMAND_LINE,
-        "from shuttle.world.real import MEANS\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: real imported by a plain import",
-        COMMAND_LINE,
-        "import shuttle.world.real\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: real imported under another name",
-        COMMAND_LINE,
-        "from shuttle.world import real as r\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: the whole world package",
-        COMMAND_LINE,
-        "from shuttle import world\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: a star import of the world",
-        COMMAND_LINE,
-        "from shuttle.world import *\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: real's constant read by position",
-        COMMAND_LINE,
-        "from shuttle.world import real\n\n\ndef g(a, e, r):\n    return real.OPERATIONS[1].start(a, e, r)\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: real's constant unpacked",
-        COMMAND_LINE,
-        "from shuttle.world import real\n\n\ndef g(a, e, r):\n    _, p, *_ = real.OPERATIONS\n    return p.start(a, e, r)\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: the means read off real",
-        COMMAND_LINE,
-        "from shuttle.world import real\n\n\ndef g(a, e, r):\n    return real.MEANS.start_process(a, e, r)\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: real kept under another name",
-        COMMAND_LINE,
-        "from shuttle.world import real\n\nr = real\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: the means kept",
-        COMMAND_LINE,
-        "def main(argv, world, means):\n    kept = means\n    return kept\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: the means passed to something else",
-        COMMAND_LINE,
-        "def main(argv, world, means):\n    return other(world, means)\n",
-        REFUSED,
-        False,
-        "",
-    ),
-    (
-        "cli: the means read",
-        COMMAND_LINE,
-        "def main(argv, world, means):\n    return means.start_process(argv, {})\n",
-        REFUSED,
-        False,
-        "",
-    ),
+    *CLI_ROWS,
     # the same imports from any other file
     (
         "shell: from world.processes import start",
@@ -573,22 +1076,6 @@ IMPORT_ROWS = (
         "",
     ),
     (
-        "the command line imports real, and calls real.start",
-        COMMAND_LINE,
-        "from shuttle.world import real\n\n\ndef entry():\n    real.start(main)\n",
-        ALLOWED,
-        False,
-        "",
-    ),
-    (
-        "the command line hands the means to scopes_for",
-        COMMAND_LINE,
-        "def main(argv, world, means):\n    scopes_for = scoped_run.scopes_for(world, means)\n    return scopes_for\n",
-        ALLOWED,
-        False,
-        "",
-    ),
-    (
         "the world folder imports subprocess",
         IN_THE_WORLD,
         "import subprocess\n",
@@ -637,22 +1124,7 @@ IMPORT_ROWS = (
         True,
         "the name is exact text; test_rules.py also refuses `sys` in the core and the shell",
     ),
-    (
-        "the scope module's private attribute read",
-        SITE,
-        "def f(state, argv, env):\n    return state['scopes']._means.start_process(argv, env)\n",
-        GAP,
-        False,
-        "Python has no private attribute: a file that holds a `Scopes` can read it; a deliberate reach, read in review",
-    ),
-    (
-        "the closure of scopes_for read",
-        SITE,
-        "def f(scopes_for, argv, env):\n    return scopes_for.__closure__[1].cell_contents.start_process(argv, env)\n",
-        GAP,
-        False,
-        "a deliberate reach into the function the scope module made; no rule that reads source sees an attribute of a function",
-    ),
+    *INTROSPECTION_ROWS,
     (
         "a helper added to the scope module that starts",
         SCOPE_MODULE,
@@ -668,6 +1140,14 @@ IMPORT_ROWS = (
         GAP,
         False,
         "the world folder is trusted and read in review",
+    ),
+    (
+        "a field added to a world record that starts a process, under another name and type",
+        "shuttle/core/shapes.py",
+        "class ProcessOperations:\n    spawn: Callable[..., Any]\n",
+        GAP,
+        False,
+        "the field would be implemented under shuttle/world/, which is trusted; the shape test names the two means' names and types and cannot know a third; read in review",
     ),
     (
         "a script under checks/ imports subprocess",
@@ -1053,14 +1533,20 @@ class TheImportRule(unittest.TestCase):
         self.assertIn(COMMAND_LINE, files)
         self.assertIn(SCOPE_MODULE, files)
         self.assertIn("shuttle/world/real.py", files)
-        # the scope module is the one file outside the world that names the means' fields
-        users = sorted(
-            path
-            for path, text in files.items()
-            if not path.startswith(WORLD_FOLDER)
-            and any(f".{name}(" in text for name in MEANS_OF_A_SCOPE)
-        )
-        self.assertEqual(users, [SCOPE_MODULE])
+
+    def test_the_modules_that_reach_a_frame_or_a_namespace_cannot_be_imported_in_the_core_or_the_shell(
+        self,
+    ):
+        # The rule bans the introspection builtins and attributes of the language; what else could
+        # give a frame, a namespace or a name's value is a module, and none of these is on the
+        # allow-lists that test_rules.py holds the core and the shell to.
+        listed = rules.CORE_STDLIB_ALLOWED | rules.SHELL_STDLIB_ALLOWED
+        for module in (
+            "inspect", "gc", "ctypes", "sys", "importlib", "types", "builtins", "traceback",
+            "threading", "operator", "os", "subprocess", "weakref", "copy", "pickle", "runpy",
+        ):  # fmt: skip
+            with self.subTest(module=module):
+                self.assertNotIn(module, listed)
 
     def test_a_planted_violation_in_the_tree_as_it_stands_is_found(self):
         tree = sources()

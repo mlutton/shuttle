@@ -442,7 +442,9 @@ class RunState(TypedDict, total=False):
     clock_start: float
     run_part: str
     program: str  # the program the executor was asked to run, as the launch names it
-    scopes_for: Any  # `shuttle.shell.scoped_run.scopes_for`'s function: makes the run's `scopes`
+    scopes_for: Callable[
+        [str, str], Any
+    ]  # makes the run's `scopes` (`shuttle.shell.scoped_run.scopes_for`)
     scopes: Any  # the run's `shuttle.shell.scoped_run.Scopes`: made with the run's identity
     boundary_scope: Any  # the instruction call's identifier in `scopes`, kept once it has started
     boundary_process: Any
