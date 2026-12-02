@@ -21,6 +21,7 @@ FIX_FAILED = "fix: failed; ruff could not finish (its output is on standard erro
 
 STAND_IN = """#!/bin/sh
 # Stand-in for python3. FAIL_STAGE is commits, lint, format, types, tests or real; MISSING is ruff, mypy or coverage.
+# STAND_IN_VERSION is the "major.minor" it says it is (3.12 by default, so the check makes no second pass).
 case "$*" in
   "-m ruff --version")  [ "$MISSING" = ruff ] && { echo "No module named ruff" >&2; exit 1; }; exit 0 ;;
   "-m mypy --version")  [ "$MISSING" = mypy ] && { echo "No module named mypy" >&2; exit 1; }; exit 0 ;;
@@ -32,6 +33,7 @@ case "$*" in
   "-m unittest discover -s tests/by_value"*)  stage=tests; ran=3; skipped=1 ;;
   "-m unittest discover -s tests/command"*)   stage=real; ran=1; skipped=0 ;;
   "-m unittest discover -s tests/boundary"*)  stage=real; ran=2; skipped=2 ;;
+  "-c "*)               echo "${STAND_IN_VERSION:-3.12}"; exit 0 ;;
   *fixmode.py)          echo "fix: stand-in"; exit "${FIX_EXIT:-0}" ;;
   *) echo "unexpected call: $*" >&2; exit 99 ;;
 esac
@@ -238,6 +240,246 @@ class CheckScriptTest(unittest.TestCase):
     def test_a_missing_tool_runs_no_stage(self):
         result = self.check(MISSING="mypy")
         self.assertNotIn("passed", result.stdout)
+
+
+UV = """#!/bin/sh
+# Stand-in for uv: logs each call; "venv" makes the environment's python from STAND_IN_312.
+echo "$*" >> "$UV_LOG"
+[ -n "$UV_FAIL" ] && { echo "uv: no network" >&2; exit 1; }
+case "$1" in
+  venv) for last; do :; done; mkdir -p "$last/bin" && cp "$STAND_IN_312" "$last/bin/python" ;;
+esac
+exit 0
+"""
+
+# Tools the script itself uses, linked into a folder that has no uv.
+SCRIPT_TOOLS = [
+    "sh",
+    "cmp",
+    "cp",
+    "mkdir",
+    "timeout",
+    "mktemp",
+    "sed",
+    "tail",
+    "cat",
+    "rm",
+    "dirname",
+    "basename",
+]
+
+
+class SecondPassTest(unittest.TestCase):
+    """The tests run again on Python 3.12 when python3 is newer; nothing runs twice on 3.12."""
+
+    def setUp(self):
+        skip_when_the_script_would_refuse(self)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = folder.name
+        # What the stand-in says when asked, per interpreter: the first is "python3" (3.14),
+        # the second is the one in the cached environment (3.12, and its failures are its own).
+        self.newer = self.script("newer", STAND_IN)
+        self.py312 = self.script("py312", self.as_312(STAND_IN, "3.12"))
+        self.cache = os.path.join(self.root, "cache")
+        self.home = os.path.join(self.cache, "shuttle-check", "python312")
+        self.uv_log = os.path.join(self.root, "uv.log")
+        self.with_uv = os.path.join(self.root, "with_uv")
+        os.mkdir(self.with_uv)
+        self.script_in(self.with_uv, "uv", UV)
+        self.without_uv = os.path.join(self.root, "without_uv")
+        os.mkdir(self.without_uv)
+        for tool in SCRIPT_TOOLS:
+            os.symlink(shutil.which(tool), os.path.join(self.without_uv, tool))
+
+    def as_312(self, text, version):
+        """The stand-in as the cached environment's python: its own failures, its own version."""
+        return text.replace("FAIL_STAGE", "FAIL_STAGE_312").replace(
+            "${STAND_IN_VERSION:-3.12}", version
+        )
+
+    def script(self, name, text):
+        return self.script_in(self.root, name, text)
+
+    def script_in(self, folder, name, text):
+        path = os.path.join(folder, name)
+        with open(path, "w") as f:
+            f.write(text)
+        os.chmod(path, 0o755)
+        return path
+
+    def environment(self, requirements=None):
+        """Make the cached environment as a finished build leaves it."""
+        os.makedirs(os.path.join(self.home, "bin"))
+        shutil.copy(self.py312, os.path.join(self.home, "bin", "python"))
+        if requirements is None:
+            requirements = os.path.join(REPO, "requirements-dev.txt")
+        shutil.copy(requirements, os.path.join(self.home, "requirements-dev.txt"))
+
+    def check(self, uv=True, **env):
+        folder = self.with_uv if uv else self.without_uv
+        full = {
+            "PATH": folder + os.pathsep + (os.environ["PATH"] if uv else ""),
+            "PYTHON": self.newer,
+            "STAND_IN_VERSION": "3.14",
+            "XDG_CACHE_HOME": self.cache,
+            "UV_LOG": self.uv_log,
+            "STAND_IN_312": self.py312,
+            **env,
+        }
+        return subprocess.run(
+            [SCRIPT], capture_output=True, text=True, env=full, cwd=REPO, timeout=60
+        )
+
+    def uv_calls(self):
+        if not os.path.exists(self.uv_log):
+            return []
+        with open(self.uv_log) as f:
+            return f.read().splitlines()
+
+    def last_line(self, result):
+        return result.stdout.rstrip("\n").split("\n")[-1]
+
+    def test_a_newer_python_runs_the_tests_stage_again_on_3_12_from_the_cached_environment(
+        self,
+    ):
+        self.environment()
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "commits: passed",
+                "lint: passed",
+                "format: passed",
+                "types: passed",
+                "tests: passed",
+                "real: passed",
+                "tests on 3.12: passed",
+                "tests run: 6, skipped: 3",
+                "check: passed",
+            ],
+        )
+
+    def test_unchanged_behaviour_a_warm_environment_does_not_call_uv(self):
+        self.environment()
+        self.check()
+        self.assertEqual(self.uv_calls(), [])
+
+    def test_a_failure_only_on_3_12_fails_the_check_naming_that_pass(self):
+        self.environment()
+        result = self.check(FAIL_STAGE_312="tests")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.last_line(result), "check: failed: tests on 3.12")
+        self.assertIn("tests on 3.12: failed", result.stdout)
+        self.assertIn("tests: tool output", result.stderr)
+
+    def test_the_3_12_pass_has_the_same_time_budget(self):
+        self.environment()
+        result = self.check(FAIL_STAGE_312="tests", FAIL_CODE="124")
+        self.assertEqual(
+            self.last_line(result), "check: failed: tests on 3.12 (timed out after 20 seconds)"
+        )
+
+    def test_unchanged_behaviour_a_failure_on_the_newer_python_stops_before_the_3_12_pass(self):
+        self.environment()
+        result = self.check(FAIL_STAGE="tests")
+        self.assertEqual(self.last_line(result), "check: failed: tests")
+        self.assertNotIn("3.12", result.stdout)
+
+    def test_the_real_stage_is_not_repeated_on_3_12(self):
+        self.environment()
+        record = os.path.join(self.root, "limits")
+        result = self.check(LIMITS_FILE=record, FAIL_STAGE_312="real")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(record) as f:
+            stages = [line.split(":")[0] for line in f.read().splitlines()]
+        self.assertEqual(stages.count("tests"), 2)
+        self.assertEqual(stages.count("real"), 2)
+
+    def test_unchanged_behaviour_on_3_12_itself_nothing_runs_twice_and_uv_is_not_needed(self):
+        record = os.path.join(self.root, "limits")
+        result = self.check(uv=False, STAND_IN_VERSION="3.12", LIMITS_FILE=record)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("3.12", result.stdout)
+        with open(record) as f:
+            stages = [line.split(":")[0] for line in f.read().splitlines()]
+        self.assertEqual(stages.count("tests"), 1)
+        self.assertEqual(stages.count("real"), 2)
+
+    def test_a_missing_environment_is_built_with_uv_from_the_pinned_file_and_then_used(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("tests on 3.12: passed", result.stdout)
+        calls = self.uv_calls()
+        self.assertEqual(len(calls), 2, calls)
+        self.assertEqual(calls[0], f"venv --quiet --clear --python 3.12 {self.home}")
+        self.assertEqual(
+            calls[1],
+            f"pip install --quiet --python {self.home}/bin/python -r requirements-dev.txt",
+        )
+        self.check()
+        self.assertEqual(len(self.uv_calls()), 2)
+
+    def test_an_environment_built_from_another_requirements_file_is_rebuilt(self):
+        old = os.path.join(self.root, "old-requirements.txt")
+        with open(old, "w") as f:
+            f.write("ruff==0.0.1\n")
+        self.environment(old)
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.uv_calls()), 2)
+
+    def test_without_uv_and_without_an_environment_it_fails_saying_so_and_never_skips(self):
+        result = self.check(uv=False)
+        self.assertEqual(result.returncode, 2)
+        last = self.last_line(result)
+        self.assertTrue(last.startswith("check: could not run: Python 3.12 is not available"), last)
+        self.assertIn("uv is not installed", last)
+        self.assertNotIn("check: passed", result.stdout)
+
+    def test_a_build_that_fails_fails_the_check_and_leaves_no_finished_environment(self):
+        result = self.check(UV_FAIL="1")
+        self.assertEqual(result.returncode, 2)
+        last = self.last_line(result)
+        self.assertTrue(last.startswith("check: could not run: Python 3.12 is not available"), last)
+        self.assertIn("building the environment", last)
+        self.assertIn("uv: no network", result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "requirements-dev.txt")))
+        self.assertEqual(len(self.uv_calls()), 1)
+
+    def test_an_environment_whose_python_is_not_3_12_fails_the_check(self):
+        self.environment()
+        self.script_in(os.path.join(self.home, "bin"), "python", self.as_312(STAND_IN, "3.13"))
+        result = self.check()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("does not hold a working Python 3.12", self.last_line(result))
+
+    def test_an_interpreter_that_will_not_say_its_version_fails_the_check(self):
+        mute = STAND_IN.replace('echo "${STAND_IN_VERSION:-3.12}"; exit 0', "exit 1")
+        result = self.check(PYTHON=self.script("mute", mute))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("could not tell which Python version", self.last_line(result))
+
+    def test_the_header_and_the_readme_quote_the_lines_the_script_prints(self):
+        refusal = "check: could not run: Python 3.12 is not available for the second tests pass:"
+        timed_out = "check: failed: tests on 3.12 (timed out after 20 seconds)"
+        building = "python 3.12 environment: building it in"
+        self.environment()
+        printed = [
+            (refusal, self.last_line(self.check(uv=False, XDG_CACHE_HOME=self.root + "/none"))),
+            (timed_out, self.last_line(self.check(FAIL_STAGE_312="tests", FAIL_CODE="124"))),
+            (building, self.check(XDG_CACHE_HOME=self.root + "/empty").stdout),
+        ]
+        with open(SCRIPT) as f:
+            header = f.read().split("\nTESTS_SECONDS=", 1)[0]
+        with open(os.path.join(REPO, "README.md")) as f:
+            readme = f.read()
+        for text, output in printed:
+            with self.subTest(text=text):
+                self.assertIn(text, output)
+                self.assertIn(text, header)
+                self.assertIn(text, readme)
 
 
 GIT_ENV = {
