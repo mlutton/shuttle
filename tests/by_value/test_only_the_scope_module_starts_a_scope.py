@@ -1984,6 +1984,8 @@ class TheSiteRows(unittest.TestCase):
                 ("itertools", itertools),
                 ("Operations", shapes.Operations),
                 ("Any", Any),
+                ("Mapping", collections.abc.Mapping),
+                ("Sequence", collections.abc.Sequence),
             )
         }
         exec(site_function(index, body), namespace)  # noqa: S102
