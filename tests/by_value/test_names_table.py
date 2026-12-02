@@ -299,6 +299,57 @@ class GuardDecisionTest(RowsTest):
 
         self.each("guards.render_summary", HOLDABLE, check)
 
+    def test_is_trusted_is_true_for_any_name_in_a_trusted_place_and_false_for_a_look_alike(self):
+        def check(row):
+            if guards.is_trusted(row["name"]) or guards.is_trusted(
+                guards.TRUSTED_FILES[0] + row["name"]
+            ):
+                return "a look-alike is trusted"
+            if not row["path"] and not guards.is_trusted(f"shuttle/world/{row['name']}"):
+                return "shuttle/world/ + the name is not trusted"
+            return None
+
+        self.each("guards.is_trusted", HOLDABLE, check)
+
+    def test_trusted_changes_lists_each_trusted_name_once_and_whole_and_no_look_alike(self):
+        inputs = [("M", beneath("shuttle/world", row)) for row in HOLDABLE]
+        expected = sorted(beneath("shuttle/world", row) for row in HOLDABLE if not row["path"])
+        got = guards.trusted_changes(inputs)
+        self.assertEqual([path for _, path in got], expected)
+        self.assertEqual(guards.trusted_changes(list(reversed(inputs))), got)
+
+        def check(row):
+            one = guards.trusted_changes([("A", beneath("shuttle/world", row))])
+            want = [] if row["path"] else [("added", beneath("shuttle/world", row))]
+            return None if one == want else f"got {one!r}"
+
+        self.each("guards.trusted_changes", HOLDABLE, check)
+
+    def test_render_trusted_lists_each_name_on_one_line_inside_one_block_of_two_fences(self):
+        changes = [("D", beneath("shuttle/world", row)) for row in HOLDABLE if not row["path"]]
+        text = guards.render_trusted(guards.trusted_changes(changes))
+        lines = text.split("\n")
+        fences = [i for i, line in enumerate(lines) if re.fullmatch(r"`{3,}", line)]
+        fence = lines[fences[0]]
+        closers = [i for i, line in enumerate(lines) if line == fence]
+        self.assertEqual(len(closers), 2, text)
+        body = lines[closers[0] + 1 : closers[1]]
+        sorted_paths = sorted(path for _, path in changes)
+        self.assertEqual(body, [f"{'deleted':<8}{names.escape_name(p)}" for p in sorted_paths])
+        for line in body:
+            self.assertTrue(one_line(line), line)
+        self.assertFalse([line for line in lines if unsafe(line)])
+
+        def check(row):
+            one = guards.render_trusted([("changed", beneath("shuttle/world", row))])
+            parts = one.split("\n")
+            fence = parts[parts.index(next(p for p in parts if p.startswith("`")))]
+            if parts.count(fence) != 2 or any(unsafe(p) for p in parts):
+                return f"fences or controls: {one!r}"
+            return None
+
+        self.each("guards.render_trusted", HOLDABLE, check)
+
 
 class FixModeTest(RowsTest):
     def test_changed_files_lists_each_changed_name_once_whole_and_in_order(self):

@@ -81,8 +81,23 @@ class GuardChangesTest(unittest.TestCase):
             "tests/command/test_report.py",
             "tests/by_value/test_only_the_scope_module_starts_a_scope.py",
             "tests/by_value/test_run_exit_code.py",
+            "tests/boundary/test_reach.py",
+            "tests/boundary/test_planted_files.py",
+            "tests/boundary/sub/a_new_one.py",
         ]
         self.assertEqual(self.guards_in(*paths), sorted(paths))
+
+    def test_the_boundary_tests_are_a_guard_folder_and_a_look_alike_is_not(self):
+        self.assertIn("tests/boundary/", guards.GUARD_FOLDERS)
+        self.assertEqual(
+            self.guards_in("tests/boundaryx/a.py", "tests/boundary.py", "docs/tests/boundary/a.py"),
+            [],
+        )
+
+    def test_no_guard_file_named_by_hand_is_already_in_a_guard_folder(self):
+        for path in guards.GUARD_FILES:
+            with self.subTest(path=path):
+                self.assertFalse(path.startswith(guards.GUARD_FOLDERS))
 
     def test_lookalikes_are_not_guard_files(self):
         self.assertEqual(
@@ -123,6 +138,58 @@ class GuardChangesTest(unittest.TestCase):
         # git diff --no-renames reports a move as a deletion and an addition
         listed = guards.guard_changes([("D", "pyproject.toml"), ("A", "old.toml")])
         self.assertEqual(listed, [("deleted", "pyproject.toml")])
+
+
+class TrustedChangesTest(unittest.TestCase):
+    def listed(self, *paths):
+        return [path for _, path in guards.trusted_changes([("M", p) for p in paths])]
+
+    def test_the_world_and_the_scope_module_are_listed_and_the_rest_of_the_shell_is_not(self):
+        self.assertEqual(
+            self.listed(
+                "shuttle/world/real.py",
+                "shuttle/world/sub/new.py",
+                "shuttle/shell/scoped_run.py",
+                "shuttle/shell/cli.py",
+                "shuttle/core/shapes.py",
+            ),
+            ["shuttle/shell/scoped_run.py", "shuttle/world/real.py", "shuttle/world/sub/new.py"],
+        )
+
+    def test_lookalikes_are_not_listed(self):
+        self.assertEqual(
+            self.listed(
+                "shuttle/worldly/a.py",
+                "shuttle/world.py",
+                "shuttle/shell/scoped_run.py.bak",
+                "shuttle/shell/scoped_runs.py",
+                "docs/shuttle/world/a.py",
+                "x/shuttle/shell/scoped_run.py",
+            ),
+            [],
+        )
+
+    def test_what_happened_is_marked_and_a_guard_file_is_not_listed_here(self):
+        changes = [("A", "shuttle/world/a.py"), ("D", "shuttle/world/b.py"), ("M", "checks/c.sh")]
+        self.assertEqual(
+            guards.trusted_changes(changes),
+            [("added", "shuttle/world/a.py"), ("deleted", "shuttle/world/b.py")],
+        )
+        self.assertEqual(guards.guard_changes(changes), [("changed", "checks/c.sh")])
+
+    def test_nothing_listed_prints_nothing(self):
+        self.assertEqual(guards.render_trusted([]), "")
+
+    def test_the_section_has_its_own_heading_and_one_escaped_line_per_file(self):
+        text = guards.render_trusted(
+            [("changed", "shuttle/shell/scoped_run.py"), ("added", "shuttle/world/bad\udcff.py")]
+        )
+        self.assertIn("## This pull request changes files the scope guard trusts", text)
+        self.assertNotIn("guardrails", text)
+        lines = [line for line in text.splitlines() if line.startswith(("changed", "added"))]
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].endswith("shuttle/shell/scoped_run.py"))
+        text.encode("utf-8")
 
 
 class TheAttackListsAreGuardFilesTest(unittest.TestCase):
