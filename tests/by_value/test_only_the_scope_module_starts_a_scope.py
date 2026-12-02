@@ -51,8 +51,8 @@ What the guard does: it refuses every form in its table, and every reach found i
 review except the gaps below. What it does not claim: it does not hide the means from
 deliberate reflection inside one Python process. The owner ruled on 2026-12-01 to write the gaps
 up and stop (record 0002 has the reason). Each gap is a row of the table marked "known gap":
-- the trusted files: code added to `shuttle/world/` or to the scope module, which are read in
-  review;
+- the trusted files: code added to `shuttle/world/` or to the scope module, which the guard
+  cannot check; a pull request that changes one has it listed for the reviewer, who reads it;
 - a field added to a world record that starts a process under a name and a type the shape test
   does not know, implemented in the world, which is trusted;
 - everything outside `shuttle/`: `checks/` and the tests start processes;
@@ -94,6 +94,9 @@ simulated = importlib.import_module("rehearsal.simulated_world")
 
 from shuttle.core import shapes  # noqa: E402
 from shuttle.world import real  # noqa: E402
+
+sys.path.insert(0, os.path.join(ROOT, "checks"))
+guards = importlib.import_module("guards")
 
 WORLD_FOLDER = "shuttle/world/"
 COMMAND_LINE = "shuttle/shell/cli.py"
@@ -2019,6 +2022,10 @@ class TheImportRule(unittest.TestCase):
     def test_the_tree_holds_the_rule(self):
         found = {path: problems(path, text) for path, text in sources().items()}
         self.assertEqual({p: f for p, f in found.items() if f}, {})
+
+    def test_the_guard_listing_names_the_trusted_files_this_rule_names(self):
+        self.assertEqual(guards.TRUSTED_FOLDERS, (WORLD_FOLDER,))
+        self.assertEqual(guards.TRUSTED_FILES, (SCOPE_MODULE,))
 
     def test_the_files_the_rule_names_are_there(self):
         files = sources()

@@ -1,4 +1,5 @@
-"""Lists the guard files a pull request changes, as a job-summary section.
+"""Lists the guard files a pull request changes, as a job-summary section, and under its own
+heading the files the scope guard trusts.
 
 Usage: guards.py <base commit>   (run inside the pull request's tree)
 Exit codes: 0 listed (or none changed); 1 it could not be produced, whatever the cause
@@ -19,10 +20,19 @@ from typing import Any
 from names import escape_name, fenced
 
 # tests/hostile/ holds the attack lists the rule tests loop (a deleted row is a weaker guard), so
-# it is a guard folder and a file put there needs no listing by hand. The files named below are
+# it is a guard folder and a file put there needs no listing by hand; so is tests/boundary/,
+# whose assertions are what refuse a reach outside the box (loosening one passes a check it
+# should fail). A file in a guard folder is not also named below. The files named below are
 # the tests that are themselves rules, or that loop a table: a test file that imports from
 # `hostile` must be named here (tests/by_value/test_check_helpers.py pins that).
-GUARD_FOLDERS = ("checks/", ".githooks/", ".github/", ".claude/agents/", "tests/hostile/")
+GUARD_FOLDERS = (
+    "checks/",
+    ".githooks/",
+    ".github/",
+    ".claude/agents/",
+    "tests/hostile/",
+    "tests/boundary/",
+)
 GUARD_FILES = (
     "pyproject.toml",
     "tests/ruff.toml",
@@ -42,7 +52,6 @@ GUARD_FILES = (
     "tests/by_value/test_no_codex_in_the_suite.py",
     "tests/by_value/test_a_box_seen_empty_is_not_recorded_as_unseen.py",
     "tests/by_value/test_executor_drivers.py",
-    "tests/boundary/test_planted_files.py",
     "tests/rehearsal/contract.py",
     "tests/command/test_hostile_tables.py",
     "tests/command/test_fix_mode.py",
@@ -52,11 +61,14 @@ GUARD_FILES = (
     "tests/command/test_hook.py",
     "tests/by_value/test_report.py",
     "tests/command/test_report.py",
-    "tests/boundary/test_arguments.py",
-    "tests/boundary/test_statement.py",
     "tests/by_value/test_only_the_scope_module_starts_a_scope.py",
     "tests/by_value/test_run_exit_code.py",
 )
+# Not guardrails, so not in the lists above: the files the scope guard trusts, which it cannot
+# check (tests/by_value/test_only_the_scope_module_starts_a_scope.py names them as a gap). A
+# change to one is read in review, so it is listed under a heading of its own.
+TRUSTED_FOLDERS = ("shuttle/world/",)
+TRUSTED_FILES = ("shuttle/shell/scoped_run.py",)
 # The attack lists: table name, file, the variable holding the rows, and (for tables whose rows
 # are tuples) the fields of a row in order.
 TABLES = {
@@ -86,6 +98,10 @@ def is_guard(path: str) -> bool:
     return path.startswith(GUARD_FOLDERS) or path in GUARD_FILES
 
 
+def is_trusted(path: str) -> bool:
+    return path.startswith(TRUSTED_FOLDERS) or path in TRUSTED_FILES
+
+
 def what_happened(status: str) -> str:
     return {"A": "added", "D": "deleted"}.get(status[:1], "changed")
 
@@ -95,6 +111,29 @@ def guard_changes(changes: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return sorted(
         ((what_happened(status), path) for status, path in changes if is_guard(path)),
         key=lambda change: change[1],
+    )
+
+
+def trusted_changes(changes: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The (what happened, path) of each file the scope guard trusts among the changes, in path
+    order."""
+    return sorted(
+        ((what_happened(status), path) for status, path in changes if is_trusted(path)),
+        key=lambda change: change[1],
+    )
+
+
+def render_trusted(trusted: list[tuple[str, str]]) -> str:
+    """Markdown for trusted_changes, named and escaped as render_summary does; nothing when no
+    such file changed."""
+    if not trusted:
+        return ""
+    lines = [f"{what:<8}{escape_name(path)}" for what, path in trusted]
+    return (
+        "\n## This pull request changes files the scope guard trusts\n\n"
+        "The scope guard cannot check these files, so the reviewer should read them "
+        "(one per line; a backslash or control character in a name is shown as an escape):\n\n"
+        + fenced(lines)
     )
 
 
@@ -321,7 +360,9 @@ def run(base: str) -> int:
         sys.stderr.buffer.write(diff.stderr)
         print(COULD_NOT_LIST)
         return 1
-    sys.stdout.write(render_summary(guard_changes(parse_name_status(diff.stdout))))
+    changes = parse_name_status(diff.stdout)
+    sys.stdout.write(render_summary(guard_changes(changes)))
+    sys.stdout.write(render_trusted(trusted_changes(changes)))
     sys.stdout.write(render_tables(*table_report(read_tables(base), read_tables("HEAD"))))
     return 0
 
