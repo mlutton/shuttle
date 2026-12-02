@@ -33,6 +33,20 @@
 # or, when those lines are not in the output: "tests run: count not found in the test output";
 # when only some are (the tests stage makes one unittest run and the real stage two), the line
 # says the total is too low.
+# When python3 (the interpreter above) is not Python 3.12, the tests stage runs a second time on
+# 3.12, Shuttle's stated minimum, from a cached environment pinned to requirements-dev.txt (below):
+# the hosted jobs run 3.12, and a failure that shows only there (an annotation evaluated when the
+# function is defined, say) would otherwise first be seen after a push. This line comes after
+# "real" and its run is not counted in the "tests run" line, which counts the first pass only:
+#   tests on 3.12: passed   (or: failed)
+# When the 3.12 environment has to be built or rebuilt, one line says so before that stage, on
+# standard output (uv's own output, if it fails, goes to standard error):
+#   python 3.12 environment: building it in <folder>
+# The real stage is not repeated: the hosted jobs run it on 3.12, and a 3.12 installed under the
+# home folder (where uv puts it on a machine without a system 3.12) makes the home folder visible in
+# the box, so tests/boundary/test_reach.py cannot hold there.
+# On 3.12 itself nothing runs twice and uv is not needed. Lint, format, types and commits judge
+# the text, not an interpreter, and run once.
 # Then a last line on standard output:
 #   check: passed
 #   check: failed: <stage>
@@ -40,7 +54,9 @@
 # A tests or real stage ended by its time budget says so, with that budget's number:
 #   check: failed: tests (timed out after 20 seconds)
 #   check: failed: real (timed out after 300 seconds)
+#   check: failed: tests on 3.12 (timed out after 20 seconds)
 #   check: could not run: <tool> is not installed (ruff, mypy or, for the tests, coverage); install the tools with: <command>
+#   check: could not run: Python 3.12 is not available for the second tests pass: <why>; <what would fix it>
 #   check: could not run: the real stage's <file-size|address-space> limit cannot be set, because this shell's own limit is lower; raise it (ulimit -f or -v) or start a shell without it
 #
 # ./checks/all.sh --fix applies what ruff can change mechanically and says what changed:
@@ -61,9 +77,17 @@
 #   0  every stage passed; or, with --fix, it finished (whether or not it changed anything)
 #   1  a stage failed (the last line names it); or, with --fix, ruff could not finish
 #      (a file it could not parse or write, or ruff ending abnormally)
-#   2  the check could not run: a tool is missing, or a limit of the real stage cannot be set
+#   2  the check could not run: a tool is missing, a limit of the real stage cannot be set, or the
+#      Python 3.12 environment cannot be had (uv missing, no network, a build that failed)
 #      (the last line names it and what to do)
 #   3  the argument was not recognised (one line on standard error names the two forms)
+#
+# The 3.12 environment is ${XDG_CACHE_HOME:-$HOME/.cache}/shuttle-check/python312, made with
+# uv from requirements-dev.txt and rebuilt whenever that file differs from the copy kept inside
+# it (the copy is written last, so an interrupted build is rebuilt). The environment is shared by
+# every tree and every check that runs at the same moment: a build or rebuild (not only the first)
+# in one can break a second pass already running in another, and two trees whose requirements-dev.txt
+# differ rebuild it in turn. The result is a false failure or exit 2, or at worst a pass on the other tree's pins.
 #
 # PYTHON names the interpreter that has the tools. By default checks/interpreter.sh picks this
 # tree's .venv/bin/python, else the main working tree's (for a linked worktree), else python3. There are no retries: a failed stage stays failed.
@@ -160,29 +184,34 @@ stage() {
     name=$1
     budget=$2
     shift 2
+    # $on is empty for the first pass and " on 3.12" for the second, whose run is not counted.
+    label="$name$on"
     "$@" >"$output" 2>&1
     code=$?
     if [ "$code" -eq 0 ]; then
-        echo "$name: passed"
-        case "$name" in tests) count_tests 1 ;; real) count_tests 2 ;; esac
+        echo "$label: passed"
+        if [ -z "$on" ]; then
+            case "$name" in tests) count_tests 1 ;; real) count_tests 2 ;; esac
+        fi
         return 0
     fi
-    echo "$name: failed"
+    echo "$label: failed"
     cat "$output" >&2
     case "$name" in
         format) echo "check: failed: format; fix it with: ./checks/all.sh --fix" ;;
         tests | real)
             if [ "$code" -eq 124 ]; then
-                echo "check: failed: $name (timed out after $budget seconds)"
+                echo "check: failed: $label (timed out after $budget seconds)"
             else
-                echo "check: failed: $name"
+                echo "check: failed: $label"
             fi
             ;;
-        *) echo "check: failed: $name" ;;
+        *) echo "check: failed: $label" ;;
     esac
     exit 1
 }
 
+on=
 stage commits 0 "$PYTHON" checks/commitmsgs.py
 stage lint 0 "$PYTHON" -m ruff check .
 stage format 0 "$PYTHON" -m ruff format --check .
@@ -195,10 +224,45 @@ stage types 0 "$PYTHON" -m mypy
 # Raising it must stay well inside the hosted tests job's own limit (.github/workflows/tests.yml),
 # or a hang would end as a job timeout with no stage line.
 # The two folders run in one command, so the one budget covers both.
-stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$PYTHON" -m unittest discover -s tests/by_value -t tests
+# A function so that the folder is named once (a test holds that each folder is in one stage).
+tests_stage() {
+    stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$1" -m unittest discover -s tests/by_value -t tests
+}
+tests_stage "$PYTHON"
 stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c \
     'ulimit -f "$1" && ulimit -v "$2" && "$0" -m unittest discover -s tests/command -t tests && "$0" -m unittest discover -s tests/boundary -t tests' \
     "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB"
+
+# The second pass, on Python 3.12. Every failure to get 3.12 is a refusal, never a skip.
+no312() {
+    echo "check: could not run: Python 3.12 is not available for the second tests pass: $1"
+    exit 2
+}
+# Prints "major.minor" of the interpreter named by $1.
+minor_of() {
+    "$1" -c 'import sys; print("%d.%d" % sys.version_info[:2])'
+}
+mine=$(minor_of "$PYTHON") || no312 "could not tell which Python version $PYTHON is; set PYTHON to a working interpreter"
+if [ "$mine" != 3.12 ]; then
+    cache=${XDG_CACHE_HOME:-}
+    [ -n "$cache" ] || { [ -n "${HOME:-}" ] && cache=$HOME/.cache; }
+    [ -n "$cache" ] || no312 "no cache folder to keep its environment in; set XDG_CACHE_HOME or HOME"
+    py312_home="$cache/shuttle-check/python312"
+    if ! cmp -s requirements-dev.txt "$py312_home/requirements-dev.txt" 2>/dev/null; then
+        command -v uv >/dev/null 2>&1 ||
+            no312 "uv is not installed, and python3 is $mine; install uv (https://docs.astral.sh/uv/) or run the check with a Python 3.12 as python3"
+        echo "python 3.12 environment: building it in $py312_home"
+        { mkdir -p "$cache/shuttle-check" &&
+            uv venv --quiet --clear --python 3.12 "$py312_home" &&
+            uv pip install --quiet --python "$py312_home/bin/python" -r requirements-dev.txt &&
+            cp requirements-dev.txt "$py312_home/requirements-dev.txt"; } >&2 ||
+            no312 "building the environment in $py312_home failed (uv's output is above; it needs network access to fetch Python 3.12 and the pinned tools); fix that and run the check again"
+    fi
+    [ "$(minor_of "$py312_home/bin/python" 2>/dev/null)" = 3.12 ] ||
+        no312 "$py312_home does not hold a working Python 3.12; remove that folder and run the check again"
+    on=" on 3.12"
+    tests_stage "$py312_home/bin/python"
+fi
 if [ "$counted" = yes ]; then
     if [ "$incomplete" = yes ]; then
         echo "tests run: $ran, skipped: $skipped (a test run's count was not found in its output, so the total is too low)"
