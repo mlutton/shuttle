@@ -122,6 +122,25 @@ class GuardFilesTest(TemporaryRepositoryTest):
         self.assertNotIn("# injected.sh", lines)
         self.assertTrue(any(x.endswith("checks/x\\n```\\n# injected.sh") for x in lines))
 
+    def test_the_files_the_scope_guard_trusts_are_listed_under_their_own_heading(self):
+        self.write("shuttle/world/real.py", "x\n")
+        self.write("shuttle/shell/scoped_run.py", "x\n")
+        self.write("shuttle/shell/cli.py", "x\n")
+        out = self.listing()
+        self.assertIn("## This pull request changes files the scope guard trusts", out)
+        lines = out.splitlines()
+        self.assertIn("added   shuttle/world/real.py", lines)
+        self.assertIn("added   shuttle/shell/scoped_run.py", lines)
+        self.assertNotIn("cli.py", out)
+        self.assertIn("No guard files changed in this pull request.", lines)
+
+    def test_a_commit_that_changes_no_trusted_file_prints_no_trusted_section(self):
+        self.write("pyproject.toml", "changed\n")
+        self.write("shuttle/shell/cli.py", "x\n")
+        out = self.listing()
+        self.assertIn("## This pull request changes the guardrails", out)
+        self.assertNotIn("scope guard trusts", out)
+
     def test_no_change_says_so_and_exits_0(self):
         result = self.run_script("guard-files.sh", self.base)
         self.assertEqual(result.returncode, 0)

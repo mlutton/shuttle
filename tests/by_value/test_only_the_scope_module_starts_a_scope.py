@@ -95,6 +95,9 @@ simulated = importlib.import_module("rehearsal.simulated_world")
 from shuttle.core import shapes  # noqa: E402
 from shuttle.world import real  # noqa: E402
 
+sys.path.insert(0, os.path.join(ROOT, "checks"))
+guards = importlib.import_module("guards")
+
 WORLD_FOLDER = "shuttle/world/"
 COMMAND_LINE = "shuttle/shell/cli.py"
 ENTRY_FILE = "shuttle/__main__.py"
@@ -2019,6 +2022,10 @@ class TheImportRule(unittest.TestCase):
     def test_the_tree_holds_the_rule(self):
         found = {path: problems(path, text) for path, text in sources().items()}
         self.assertEqual({p: f for p, f in found.items() if f}, {})
+
+    def test_the_guard_listing_names_the_trusted_files_this_rule_names(self):
+        self.assertEqual(guards.TRUSTED_FOLDERS, (WORLD_FOLDER,))
+        self.assertEqual(guards.TRUSTED_FILES, (SCOPE_MODULE,))
 
     def test_the_files_the_rule_names_are_there(self):
         files = sources()

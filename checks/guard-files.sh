@@ -1,5 +1,7 @@
 #!/bin/sh
-# Lists the guard files a pull request changes, as a job-summary section on standard output.
+# Lists the guard files a pull request changes, and under a heading of its own the files the
+# scope guard trusts (TRUSTED_FOLDERS and TRUSTED_FILES in checks/guards.py), as job-summary
+# sections on standard output.
 # Usage: checks/guard-files.sh <base commit>   (run inside the pull request's tree)
 # Which files are guard files is defined by GUARD_FOLDERS and GUARD_FILES in checks/guards.py.
 # Each is marked changed, added or deleted; a moved file shows as deleted from its old path.
