@@ -651,7 +651,7 @@ class TheSweepInARun(unittest.TestCase):
         stale(world, 9)
         before = everything(world)
         out, err = io.StringIO(), io.StringIO()
-        check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         self.assertEqual(everything(world), before)
         for operation in (
             "files.list_names",

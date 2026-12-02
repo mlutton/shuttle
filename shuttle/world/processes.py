@@ -121,7 +121,6 @@ def wait(process: subprocess.Popen[bytes], seconds: float) -> int | None:
 
 PROCESSES = ProcessOperations(
     find_program=find_program,
-    start=start,
     poll=poll,
     wait=wait,
     open_report=open_report,

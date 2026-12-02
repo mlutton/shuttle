@@ -42,7 +42,7 @@ class AScope(unittest.TestCase):
     def setUp(self):
         self.world = simulated.SimulatedWorld()
         self.ops = self.world.operations
-        self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
+        self.scopes = scoped_run.Scopes(self.ops, self.world.means, REQUEST, PART)
 
     def begun(self, kind="closing"):
         self.world.program("tool")
@@ -104,6 +104,7 @@ def state_after(world):
         "out": io.StringIO(),
         "err": io.StringIO(),
         "world": world.operations,
+        "scopes_for": world.scopes_for,
         "facts": {},
         "stand_ins": {},
         "problems": {},

@@ -37,6 +37,7 @@ def state_after(world, steps=run.STEPS):
         "out": io.StringIO(),
         "err": io.StringIO(),
         "world": world.operations,
+        "scopes_for": world.scopes_for,
         "facts": {},
         "stand_ins": {},
         "problems": {},
@@ -121,7 +122,7 @@ class AScopeTheRunDidNotIssue(unittest.TestCase):
         simulated = importlib.import_module("rehearsal.simulated_world")
         world = simulated.SimulatedWorld()
         state = waiting.a_state(world)
-        elsewhere = scoped_run.Scopes(world.operations, "other", "f" * 32)
+        elsewhere = scoped_run.Scopes(world.operations, world.means, "other", "f" * 32)
         state["boundary_scope"] = elsewhere.begin("executor")
         run.guarded("stop_everything_and_confirm_empty", stop_and_confirm_empty.step, state)
         self.assertEqual(

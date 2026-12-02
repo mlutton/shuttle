@@ -264,7 +264,7 @@ class AnAbsentRequestIdIsGenerated(unittest.TestCase):
 class TheCheckForm(unittest.TestCase):
     def check(self, world):
         out, err = io.StringIO(), io.StringIO()
-        code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        code = check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         return code, out.getvalue().splitlines(), err.getvalue()
 
     def assertTouchedNothing(self, world, before):

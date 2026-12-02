@@ -6,28 +6,35 @@ Exit codes of the run form (the check form's are in shuttle/shell/check_form.py)
   1  no outcome record was written; one line on standard error says why
 
 This is the one place the real operations are wired in: `entry` hands `main` to the world,
-which gives it the process's arguments and streams and the real set of operations.
+which gives it the process's arguments and streams, the real set of operations and the means of
+starting a scope; `main` hands the means to the scope module and to nothing else.
 """
 
 from collections.abc import Sequence
 from typing import TextIO
 
 from shuttle.core import decisions
-from shuttle.core.shapes import Operations
-from shuttle.shell import check_form, run
-from shuttle.world import real
+from shuttle.core.shapes import Operations, ScopeMeans
+from shuttle.shell import check_form, run, scoped_run
 
 
-def main(argv: Sequence[str], out: TextIO, err: TextIO, world: Operations) -> int:
+def main(
+    argv: Sequence[str], out: TextIO, err: TextIO, world: Operations, means: ScopeMeans
+) -> int:
+    scopes_for = scoped_run.scopes_for(world, means)
     parsed = decisions.parse_command_line(argv)
     if "refusal" in parsed:
         err.write(parsed["refusal"] + "\n")
         return 1
     if parsed["form"] == "check":
-        return check_form.check(parsed["document_path"], out, err, world)
-    return run.run(parsed["document_path"], out, err, world)
+        return check_form.check(parsed["document_path"], out, err, world, scopes_for)
+    return run.run(parsed["document_path"], out, err, world, scopes_for)
 
 
 def entry() -> None:
     """What `python3 -m shuttle` runs: the command line, with the process's own edge."""
+    # Imported here, not at the top, so that no module of the shell holds the world's entry (and
+    # with it the means) as an attribute for another module to read.
+    from shuttle.world import real
+
     real.start(main)

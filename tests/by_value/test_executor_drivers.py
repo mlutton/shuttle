@@ -148,7 +148,7 @@ class TheCommandDriverRefusesWhatTheBoxDoesNotEnforce(unittest.TestCase):
     def verdict(self, **standard):
         world = scenes.scene(scenes.document(**standard))
         out, err = io.StringIO(), io.StringIO()
-        check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         scenes.run_in(world)
         return out.getvalue(), flat(scenes.outcome(world)["receipt"])["ending"], world
 
@@ -250,7 +250,7 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
         )
         world.memory_cap = "ignored"
         out, err = io.StringIO(), io.StringIO()
-        check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         self.assertIn("check: refused: memory_cap_unavailable", out.getvalue())
         receipt = self.run_it(world)
         self.assertEqual(
@@ -391,7 +391,7 @@ class TheCheckAndTheRunAgreeOnWhatTheSetupNeeds(unittest.TestCase):
 
     def verdicts(self, world):
         out, err = io.StringIO(), io.StringIO()
-        check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         checked = out.getvalue()
         code, _, _ = scenes.run_in(world)
         return checked, flat(scenes.outcome(world)["receipt"])["ending"], code
@@ -482,7 +482,7 @@ class TheCheckAndTheRunAgreeOnWhatTheSetupNeeds(unittest.TestCase):
 class TheCheckFormWithTheCodexDriver(unittest.TestCase):
     def check(self, world):
         out, err = io.StringIO(), io.StringIO()
-        code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+        code = check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
         return code, "\n".join(out.getvalue().splitlines())
 
     def test_a_tool_and_a_login_that_are_there_pass_and_nothing_is_started(self):

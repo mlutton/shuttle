@@ -7,6 +7,7 @@ until the validation code has looked at it) and what `records.read_record` reads
 """
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Literal, NamedTuple, NotRequired, Protocol, TextIO, TypedDict
 
 type JsonValue = str | int | float | bool | None | list[JsonValue] | dict[str, JsonValue]
@@ -441,6 +442,9 @@ class RunState(TypedDict, total=False):
     clock_start: float
     run_part: str
     program: str  # the program the executor was asked to run, as the launch names it
+    scopes_for: Callable[
+        [str, str], Any
+    ]  # makes the run's `scopes` (`shuttle.shell.scoped_run.scopes_for`)
     scopes: Any  # the run's `shuttle.shell.scoped_run.Scopes`: made with the run's identity
     boundary_scope: Any  # the instruction call's identifier in `scopes`, kept once it has started
     boundary_process: Any
@@ -523,7 +527,8 @@ class NotARegularFile(OSError):
     class, so the shell can tell "not a file" from a look that failed."""
 
 
-class FileOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class FileOperations:
     """Files, by name. Text is UTF-8."""
 
     read: Callable[[str], bytes]  # a regular file, or a link to one; raises OSError
@@ -655,20 +660,32 @@ class Starter(Protocol):
     ) -> Process: ...
 
 
-class ProcessOperations(NamedTuple):
-    """Child processes. The handle is whatever `start` returns."""
+@dataclass(frozen=True, slots=True)
+class ScopeMeans:
+    """The two operations that start a scoped process or freeze a folder, held apart from the
+    world's other operations so that only the scope module, which is handed them once where the
+    world is built, can use them. `Operations` has no field for either."""
 
-    find_program: Callable[
-        [str], str | None
-    ]  # where a command is found and can be run: its absolute path as found (a link is not followed), or None
-    # start: argv, environment, the number `open_report` gave or None, and the name of a file the
-    # child reads as its standard input (None: nothing to read, the null device). The file is
-    # opened before anything starts: FileNotFoundError and nothing started when it is not there.
+    # start_process: argv, environment, the number `open_report` gave or None, and the name of a
+    # file the child reads as its standard input (None: nothing to read, the null device). The file
+    # is opened before anything starts: FileNotFoundError and nothing started when it is not there.
     # `output_to` is a name made new for the child's standard output (None: the null device):
     # FileExistsError, or FileNotFoundError when the folder above it is not there, and nothing
     # started. `error_to` is the same for its standard error (None: the null device); the two
     # names may not be one. OSError, ValueError
-    start: Starter
+    start_process: Starter
+    freeze_folder: Callable[
+        [Sequence[str], Mapping[str, str]], "FreezeAnswer"
+    ]  # (command, environment): run the freeze's command to its end; OSError when it cannot be started
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessOperations:
+    """Child processes. The handle is whatever `ScopeMeans.start_process` returns."""
+
+    find_program: Callable[
+        [str], str | None
+    ]  # where a command is found and can be run: its absolute path as found (a link is not followed), or None
     poll: Callable[[Process], int | None]  # None while running; negative: ended by that signal
     wait: Callable[
         [Process, float], int | None
@@ -681,7 +698,8 @@ class ProcessOperations(NamedTuple):
     ]  # what the child wrote to its report so far (nothing if it had none); never waits
 
 
-class BoundaryOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class BoundaryOperations:
     """The boundary's scope, by its unit name (shuttle.core.boundary.unit_of)."""
 
     show: Callable[
@@ -704,14 +722,16 @@ class BoundaryOperations(NamedTuple):
     # its files not read. The scope is gone afterwards, a failed one forgotten.
 
 
-class ClockOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class ClockOperations:
     """Time: a steady count of seconds for durations, and a stamp for records."""
 
     now: Callable[[], float]  # seconds on a clock that only goes forward
     timestamp: Callable[[], str]  # UTC, ISO 8601, milliseconds, for records
 
 
-class SignalOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class SignalOperations:
     """The signals that ask the run itself to stop."""
 
     install: Callable[
@@ -720,11 +740,13 @@ class SignalOperations(NamedTuple):
     name_of: Callable[[int], str | None]  # a signal number's name, None if there is no such signal
 
 
-class EnvironmentOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class EnvironmentOperations:
     read_variable: Callable[[str], str | None]  # None when the variable is not set
 
 
-class IdentityOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class IdentityOperations:
     host_name: Callable[[], str]
     new_id: Callable[[], str]  # a fresh id: 32 lower-case hex digits, never the same twice
     process_number: Callable[[], int]  # this process's number, as the system gives it
@@ -764,7 +786,8 @@ class FreezeAnswer(NamedTuple):
     output: bytes
 
 
-class GitOperations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class GitOperations:
     """The place's repository. Every call is made with exactly the environment it is given (so
     nothing of the caller's git configuration is read), reads its input from nowhere and never
     asks a question."""
@@ -775,9 +798,6 @@ class GitOperations(NamedTuple):
     git_folders: Callable[
         [str, Mapping[str, str]], list[str]
     ]  # (place, environment): the place's own git folder and the one it shares with the checkout it was made from (the same folder for a plain checkout), absolute with links resolved, without duplicates; none when git cannot say. Looks only
-    freeze: Callable[
-        [Sequence[str], Mapping[str, str]], FreezeAnswer
-    ]  # (command, environment): run the freeze's command to its end; OSError when it cannot be started
     ref_tips: Callable[
         [str, Mapping[str, str]], list[str]
     ]  # (place, environment): the commit each reference of the place leads to (a tag is followed to its commit; one that leads to no commit is left out) and the checked-out one, without duplicates; the references under `refs/shuttle/` are Shuttle's own and are left out. Looks only; OSError when git cannot answer
@@ -786,7 +806,8 @@ class GitOperations(NamedTuple):
     ]  # (place, environment, tips): how many commits are reachable from the checked-out commit or any reference of the place (not those under `refs/shuttle/`) and not from `tips`. Looks only; OSError when git cannot answer, as when a tip is no longer in the repository
 
 
-class Operations(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class Operations:
     """The world, as one set of operations."""
 
     files: FileOperations

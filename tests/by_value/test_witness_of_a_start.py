@@ -34,7 +34,7 @@ class AScope(unittest.TestCase):
     def setUp(self):
         self.world = simulated.SimulatedWorld()
         self.ops = self.world.operations
-        self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
+        self.scopes = scoped_run.Scopes(self.ops, self.world.means, REQUEST, PART)
 
     def begun(self, kind="executor", position=None, program=None, capped=False):
         self.world.program("tool", **(program or {}))
@@ -172,7 +172,7 @@ class WhatTheSitesRecordForAScopeThatWasNeverMade(unittest.TestCase):
         world = simulated.SimulatedWorld()
         world.program("gate", scope_never_made=True, exit_code=0)
         ops = world.operations
-        scopes = scoped_run.Scopes(ops, REQUEST, PART)
+        scopes = scoped_run.Scopes(ops, world.means, REQUEST, PART)
         gate = {"name": "g", "command": "gate", "arguments": [], "limit_seconds": 5}
         self.assertEqual(gates.ask_gate(ops, scopes, gate, {}, 0, lambda: None), "failed")
 

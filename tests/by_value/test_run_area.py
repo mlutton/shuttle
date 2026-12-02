@@ -202,6 +202,7 @@ class ThePlan(unittest.TestCase):
 def a_state(world):
     return {
         "world": world.operations,
+        "scopes_for": world.scopes_for,
         "problems": {},
         "stand_ins": {},
         "facts": {},

@@ -51,7 +51,7 @@ class AScopeInTheWorld(unittest.TestCase):
     def setUp(self):
         self.world = simulated.SimulatedWorld()
         self.ops = self.world.operations
-        self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
+        self.scopes = scoped_run.Scopes(self.ops, self.world.means, REQUEST, PART)
 
     def start(self, command="tool", capped=False):
         """What a box call hands the module: the call, its report opened as a site opens it."""
@@ -129,8 +129,8 @@ class OnlyAScopeThisRunBeganIsFinished(AScopeInTheWorld):
     refused before the world is asked anything, so no stop is sent."""
 
     def stand_ins(self):
-        other_run = scoped_run.Scopes(self.ops, REQUEST, "f" * 32)
-        same_identity = scoped_run.Scopes(self.ops, REQUEST, PART)
+        other_run = scoped_run.Scopes(self.ops, self.world.means, REQUEST, "f" * 32)
+        same_identity = scoped_run.Scopes(self.ops, self.world.means, REQUEST, PART)
         made = {"kind": "executor", "position": None}
         return {
             "an identifier this run did not issue": scoped_run.ScopeId("executor", None),
@@ -169,7 +169,7 @@ class OnlyAScopeThisRunBeganIsFinished(AScopeInTheWorld):
 
     def test_an_identifier_finishes_only_in_the_object_that_issued_it(self):
         mine = self.scopes.begin("executor")
-        other = scoped_run.Scopes(self.ops, REQUEST, "f" * 32)
+        other = scoped_run.Scopes(self.ops, self.world.means, REQUEST, "f" * 32)
         with self.assertRaises(scoped_run.NotThisRunsScope):
             other.finish(mine)
         self.assertEqual(self.world.calls("boundary.stop"), [])
@@ -177,7 +177,10 @@ class OnlyAScopeThisRunBeganIsFinished(AScopeInTheWorld):
 
     def test_two_runs_with_one_request_id_at_once_each_stop_only_their_own(self):
         self.world.program("tool", hangs=True)
-        first, second = self.scopes, scoped_run.Scopes(self.ops, REQUEST, "e" * 32)
+        first, second = (
+            self.scopes,
+            scoped_run.Scopes(self.ops, self.world.means, REQUEST, "e" * 32),
+        )
         mine, theirs = first.begin("executor"), second.begin("executor")
         first.start(mine, self.start())
         second.start(theirs, self.start())
@@ -339,7 +342,9 @@ class FinishTwice(AScopeInTheWorld):
         process = self.begun(scope, times_out=True)
         self.ops.processes.wait(process, 0)
         scope.finish()
-        elsewhere = scoped_run.Scopes(self.ops, REQUEST, PART)  # a record of its own
+        elsewhere = scoped_run.Scopes(
+            self.ops, self.world.means, REQUEST, PART
+        )  # a record of its own
         again = Bound(elsewhere, elsewhere.begin("executor")).finish()
         # nothing showed this scope start, and the name reads as one nothing ever made: not the
         # time limit the first scope showed, and not an exit either
@@ -352,7 +357,7 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
         tool is running, and only the stop by name can end it."""
 
         def start_then_raise():
-            self.ops.processes.start(scope_command(NAME, call), {}, call.report)
+            self.world.means.start_process(scope_command(NAME, call), {}, call.report)
             raise error
 
         self.world.on_call("processes.start", start_then_raise, nth=1)
@@ -362,7 +367,7 @@ class BeginStopsByNameWhenTheStartFails(AScopeInTheWorld):
             with self.subTest(error=type(error).__name__):
                 self.world = simulated.SimulatedWorld()
                 self.ops = self.world.operations
-                self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
+                self.scopes = scoped_run.Scopes(self.ops, self.world.means, REQUEST, PART)
                 self.world.program("tool", hangs=True)
                 scope = self.scope()
                 call = self.start()
@@ -476,6 +481,7 @@ class TheCleanUpFinishesTheInstructionScopeThroughTheRecord(unittest.TestCase):
             "out": io.StringIO(),
             "err": io.StringIO(),
             "world": world.operations,
+            "scopes_for": world.scopes_for,
             "facts": {},
             "stand_ins": {},
             "problems": {},
@@ -496,7 +502,7 @@ class AStepThatMeetsTheRefusalFailsClosed(unittest.TestCase):
         waiting = importlib.import_module("by_value.test_waiting")
         world = simulated.SimulatedWorld()
         state = waiting.a_state(world)
-        elsewhere = scoped_run.Scopes(world.operations, "other", "f" * 32)
+        elsewhere = scoped_run.Scopes(world.operations, world.means, "other", "f" * 32)
         state["boundary_scope"] = elsewhere.begin("executor")
         stops_before = len(world.calls("boundary.stop"))
         run.guarded("stop_everything_and_confirm_empty", stop_and_confirm_empty.step, state)

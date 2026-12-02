@@ -280,13 +280,13 @@ class _Reply:
             return
         kind = event.get("type")
         if kind == "item.completed":
-            self._item(event.get("item"))
+            self.note_item(event.get("item"))
         elif kind == "turn.completed":
             self.done, self.completed = True, self.message
         elif kind in ("turn.failed", "error"):
             self.failed = True
 
-    def _item(self, item: object) -> None:
+    def note_item(self, item: object) -> None:
         if not isinstance(item, dict) or item.get("type") != _AGENT_MESSAGE:
             return
         if self.done:
@@ -443,7 +443,7 @@ class _Events:
         if event is None:
             return
         if kind == "thread.started":
-            self._session_named(event.get("thread_id"))
+            self.note_session_named(event.get("thread_id"))
         elif kind == "turn.completed":
             self.turns += 1
             held_usage = event.get("usage")
@@ -452,7 +452,7 @@ class _Events:
                 added, had = _count(usage.get(key)), self.counts[name]
                 self.counts[name] = None if added is None or had is None else had + added
 
-    def _session_named(self, held: object) -> None:
+    def note_session_named(self, held: object) -> None:
         named = held if isinstance(held, str) and held else None
         self.named += 1
         self.unshaped = self.unshaped or named is None or not is_session_id(named)

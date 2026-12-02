@@ -166,6 +166,7 @@ class SimulatedWorldHoldsTheContract(contract.ContractCases, unittest.TestCase):
     def setUp(self):
         self.simulated = simulated.SimulatedWorld()
         self.world = self.simulated.operations
+        self.means = self.simulated.means
         self.harness = SimulatedHarness(self.simulated)
 
     def test_a_signal_that_is_not_one_of_the_handled_is_not_handed_to_the_handler(self):

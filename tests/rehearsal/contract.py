@@ -1,7 +1,7 @@
 """The cases every set of operations is held to: the real one and the simulated one.
 
 `ContractCases` is a mixin. A test class that mixes it in with unittest.TestCase sets
-`self.world` (an Operations) and `self.harness` (what a case needs that is not an operation:
+`self.world` (an Operations), `self.means` (the world's `ScopeMeans`) and `self.harness` (what a case needs that is not an operation:
 a fresh folder, a listing of it, a program to start, a signal to send). The real half is
 tests/command/test_world_contract.py (a temporary folder, real short-lived child processes);
 the simulated half is tests/by_value/test_world_contract.py. Both must pass every case: a
@@ -765,7 +765,7 @@ class ContractCases:
 
     def start(self, kind, **extra):
         argv = self.harness.argv(kind, **extra)
-        process = self.world.processes.start(argv, self.harness.environment())
+        process = self.means.start_process(argv, self.harness.environment())
         self.addCleanup(self.harness.end, process)
         return process
 
@@ -791,7 +791,7 @@ class ContractCases:
     def test_starting_a_program_that_cannot_be_found_raises_file_not_found(self):
         self.assertRaisesExactly(
             FileNotFoundError,
-            self.world.processes.start,
+            self.means.start_process,
             self.harness.argv("not_a_program"),
             self.harness.environment(),
         )
@@ -801,7 +801,7 @@ class ContractCases:
     ):
         argv = [*self.harness.argv("exits_at_once"), "a\0b"]
         self.assertRaisesExactly(
-            ValueError, self.world.processes.start, argv, self.harness.environment()
+            ValueError, self.means.start_process, argv, self.harness.environment()
         )
 
     def test_a_running_program_polls_none_and_waiting_for_it_gives_none_until_it_is_ended(self):
@@ -834,7 +834,7 @@ class ContractCases:
         processes = self.world.processes
         number = processes.open_report()
         argv = self.harness.argv("writes_to_the_report", fd=number)
-        process = processes.start(argv, self.harness.environment(), number)
+        process = self.means.start_process(argv, self.harness.environment(), number)
         self.addCleanup(self.harness.end, process)
         self.assertTrue(self.ended(process))
         self.assertEqual(processes.read_report(process), "hello\n")
@@ -844,7 +844,7 @@ class ContractCases:
         text = TEXT * 2000
         path = self.fresh("instruction")
         self.world.files.write_new(path, text)
-        process = self.world.processes.start(
+        process = self.means.start_process(
             self.harness.argv("copies_its_input", report=self.fresh("copied")),
             self.harness.environment(),
             None,
@@ -859,7 +859,7 @@ class ContractCases:
     ):
         self.assertRaisesExactly(
             FileNotFoundError,
-            self.world.processes.start,
+            self.means.start_process,
             self.harness.argv("exits_at_once"),
             self.harness.environment(),
             None,
@@ -868,7 +868,7 @@ class ContractCases:
 
     def test_a_child_started_with_an_output_name_writes_its_standard_output_there(self):
         path = self.fresh("output")
-        process = self.world.processes.start(
+        process = self.means.start_process(
             self.harness.argv("prints_hello"), self.harness.environment(), None, None, path
         )
         self.addCleanup(self.harness.end, process)
@@ -887,7 +887,7 @@ class ContractCases:
             with self.subTest(name):
                 self.assertRaisesExactly(
                     error,
-                    self.world.processes.start,
+                    self.means.start_process,
                     self.harness.argv("prints_hello"),
                     self.harness.environment(),
                     None,
@@ -898,7 +898,7 @@ class ContractCases:
 
     def test_a_child_started_with_an_error_name_writes_its_standard_error_there(self):
         output, error = self.fresh("output"), self.fresh("error")
-        process = self.world.processes.start(
+        process = self.means.start_process(
             self.harness.argv("prints_to_error"),
             self.harness.environment(),
             None,
@@ -924,7 +924,7 @@ class ContractCases:
             with self.subTest(name):
                 self.assertRaisesExactly(
                     error,
-                    self.world.processes.start,
+                    self.means.start_process,
                     self.harness.argv("prints_to_error"),
                     self.harness.environment(),
                     None,
@@ -1055,7 +1055,7 @@ class ContractCases:
             opening,
             request_id,
         )
-        return self.world.git.freeze(command, harness.freeze_environment())
+        return self.means.freeze_folder(command, harness.freeze_environment())
 
     def frozen(self, where, opening):
         """(commit, added, changed, deleted) the freeze printed, or the failure."""
@@ -1131,7 +1131,7 @@ class ContractCases:
     def test_a_freeze_whose_command_cannot_be_started_raises_os_error(self):
         self.assertRaisesExactly(
             FileNotFoundError,
-            self.world.git.freeze,
+            self.means.freeze_folder,
             [f"{self.harness.folder()}/no-such-program"],
             {},
         )

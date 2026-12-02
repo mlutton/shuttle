@@ -108,7 +108,7 @@ class AScopeInTheWorld(unittest.TestCase):
     def setUp(self):
         self.world = simulated.SimulatedWorld()
         self.ops = self.world.operations
-        self.scopes = scoped_run.Scopes(self.ops, REQUEST, PART)
+        self.scopes = scoped_run.Scopes(self.ops, self.world.means, REQUEST, PART)
 
     def operations(self):
         return [op for op, _, _ in self.world.log]

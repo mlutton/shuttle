@@ -14,13 +14,15 @@ The names are an interface: a person lists units by them, and the sweep of an ol
 finds scopes by them. A change to a name is a change to that interface.
 """
 
-from typing import Literal, get_args
+from typing import Literal
 
 # The kinds of scope a run makes. `executor` is the instruction call's scope, `setup` and `closing`
 # are the setup call's and the closing call's, `gate` is one gate's, and `freeze` and
 # `setup_freeze` are the closing freeze's and the freeze after the setup call.
 ScopeKind = Literal["executor", "gate", "freeze", "setup_freeze", "setup", "closing"]
-KINDS: tuple[ScopeKind, ...] = get_args(ScopeKind)
+# Written out, not read back from the type: `typing.get_args` is one of the names the package may not
+# use (it evaluates annotations), and a test holds the two together.
+KINDS: tuple[ScopeKind, ...] = ("executor", "gate", "freeze", "setup_freeze", "setup", "closing")
 
 # Every name starts with this, so the pattern can start with it too.
 _START = "shuttle-"

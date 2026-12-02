@@ -98,7 +98,9 @@ class AGatesScopeIsStoppedWhateverHappensBetweenItsStartAndItsAnswer(unittest.Te
                 # the stop fails with another type than the first error in every row
                 failing = KeyError if isinstance(error(), RuntimeError) else RuntimeError
                 world.will_raise("boundary.show", failing("the manager failed"), nth=None)
-                scopes = scoped_run.Scopes(world.operations, scenes.REQUEST_ID, "a" * 32)
+                scopes = scoped_run.Scopes(
+                    world.operations, world.means, scenes.REQUEST_ID, "a" * 32
+                )
                 with self.assertRaises(type(error())) as raised:
                     gates.ask_gate(world.operations, scopes, GATE, {}, 0, lambda: None)
                 self.assertNotIsInstance(raised.exception, failing)
@@ -148,7 +150,9 @@ class AFailedReadOfAGatesReportIsNotTheGateAnsweringFailed(unittest.TestCase):
                 with self.subTest(label, error=kind):
                     world = self.world(listed, program, error)
                     out, err = io.StringIO(), io.StringIO()
-                    code = check_form.check(scenes.DOCUMENT, out, err, world.operations)
+                    code = check_form.check(
+                        scenes.DOCUMENT, out, err, world.operations, world.scopes_for
+                    )
                     self.assertEqual(code, 1)
                     self.assertIn(
                         f"the check could not be completed ({kind})",
@@ -162,7 +166,9 @@ class TheCheckFormMakesItsScopesFromItsOwnFreshPart(unittest.TestCase):
         world = scenes.scene(scenes.document(gates=[GATE]))
         world.program("gate")
         fresh = simulated.SimulatedWorld().operations.identity.new_id()  # what the first call gives
-        check_form.check(scenes.DOCUMENT, io.StringIO(), io.StringIO(), world.operations)
+        check_form.check(
+            scenes.DOCUMENT, io.StringIO(), io.StringIO(), world.operations, world.scopes_for
+        )
         unit = boundary.unit_of(scope_names.scope_name("gate", scenes.REQUEST_ID, fresh, 0))
         self.assertEqual(units_of(world, "boundary.stop"), [unit])
 
