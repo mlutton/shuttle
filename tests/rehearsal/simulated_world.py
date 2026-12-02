@@ -91,6 +91,7 @@ class SimulatedWorld:
         self.started_programs = []  # the program of each start, in order
         self.started = []  # (argv, environment) of every start
         self.children = []  # every child started
+        self.strays = []  # the argv of each child started outside the scope module
         self.counts = {}  # operation -> number of calls so far
         self.log = []  # (operation, arguments, time) of every call, in order
         self._plan = []
@@ -151,6 +152,14 @@ class SimulatedWorld:
                 wait=self._wait_for_exit,
                 open_report=self._open_report,
                 read_report=self._read_report,
+                # wired as soon as the operations have it (the harness comes first in a change
+                # that adds it, and passes without it)
+                **(
+                    {"unscoped_children": self._unscoped_children}
+                    if "unscoped_children"
+                    in {f.name for f in dataclasses.fields(ProcessOperations)}
+                    else {}
+                ),
             ),
             boundary=BoundaryOperations(
                 show=self._show,
@@ -376,6 +385,14 @@ class SimulatedWorld:
         OSError: how="half" leaves half of it, how="unflushed" all of it (written, never flushed)."""
         assert operation == "files.write_new" and how in ("half", "unflushed")
         self._plan.append((operation, nth, how, OSError(f"injected: stopped {how}")))
+
+    def start_outside_the_scope(self, argv):
+        """A child of the process that the scope module did not start, as code that reached a
+        way to start a process would make one. It runs until `end_the_strays`."""
+        self.strays.append(list(argv))
+
+    def end_the_strays(self):
+        self.strays.clear()
 
     def on_call(self, operation, do, nth=1):
         """Run `do` just before the `nth` call to `operation` (every call if None) acts."""
@@ -801,6 +818,10 @@ class SimulatedWorld:
             self.units[unit] = dict(_STILL_THERE)
         self.children.append(child)
         return child
+
+    def _unscoped_children(self):
+        self._enter("processes.unscoped_children")
+        return [" ".join(argv) for argv in self.strays]
 
     def _read_report(self, child):
         self._enter("processes.read_report", child.argv)
