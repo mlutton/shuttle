@@ -24,8 +24,8 @@ places that are trusted. This test holds four things:
    the function `entry` of the command line, which is not at the top so that no module holds
    `real` as an attribute.
 3. Allow-lists of names, over every file under `shuttle/` except `shuttle/world/` and
-   `shuttle/shell/scoped_run.py`. (a) A standard library module is used by the names that
-   `STDLIB_NAMES` (`test_rules.py`) lists for it and no others, whether imported by name
+   `shuttle/shell/scoped_run.py`. (a) A standard library module that a file imports is named only by the names that
+   `STDLIB_NAMES` (`test_rules.py`) lists for it, whether imported by name
    (`from m import a`, aliased or not) or read off a module imported whole (`m.a`); a module is
    not used as a value; a module not in the table is refused. The table has what the code uses
    today, and each name was asked whether it reads an attribute, a frame or a module's namespace,
@@ -47,15 +47,24 @@ refused wrongly, with the rule that stops it (the import rule, the ban on intros
 command line rule, the type checker, or an error at run time), and the known gaps. The rows
 marked for the type checker are run through mypy by `TheTypeChecker`, in this file, in process.
 
-What this does not hold, each a row of the table marked "known gap" with its reason:
+What the guard does: it refuses every form in its table, and every reach found in three rounds of
+review except the gaps below. What it does not claim: it does not hide the means from
+deliberate reflection inside one Python process. The owner ruled on 2026-12-01 to write the gaps
+up and stop (record 0002 has the reason). Each gap is a row of the table marked "known gap":
 - the trusted files: code added to `shuttle/world/` or to the scope module, which are read in
   review;
 - a field added to a world record that starts a process under a name and a type the shape test
   does not know, implemented in the world, which is trusted;
-- everything outside `shuttle/`: `checks/` and the tests start processes.
-A name added to `STDLIB_NAMES` or `BUILTINS_ALLOWED` is a change to this guard, and is read in
-review against the question above; the table's rows for the names on the lists show each is
-allowed, not that it is safe.
+- everything outside `shuttle/`: `checks/` and the tests start processes;
+- a standard library module read off another module's attribute
+  (`cast(Any, gates).contextlib.os.posix_spawnp(...)`, `...sys.modules[...]`, `re.functools`):
+  the rule judges the names a file imports and reads off its own imports, not the attributes of
+  an object it was handed;
+- the class of an object the world hands out (`type(process)(...)`, `class Mine(type(process))`),
+  since the world's processes are `subprocess.Popen` objects.
+`STDLIB_NAMES` and `BUILTINS_ALLOWED` are what a file may import or name; they do not limit what
+can be reached from an object it holds. A name added to either is a change to this guard, and is
+read in review; the table's rows for the names on the lists show each is allowed, not safe.
 
 `problems` is the checking logic: a path and its source in, a list of problems out. These tests
 start no process and write only a temporary folder.
@@ -1591,6 +1600,46 @@ IMPORT_ROWS = (
         "the field would be implemented under shuttle/world/, which is trusted; the shape test names the two means' names and types and cannot know a third; read in review",
     ),
     (
+        "a module read through another module's attribute: sys.modules to the means",
+        SITE,
+        "from typing import Any, cast\n\nfrom shuttle.shell import gates\n\n\ndef f(argv, env):\n    modules = cast(Any, gates).contextlib.sys.modules\n    return modules['shuttle.world.' + 'real'].MEANS.start_process(argv, env, None)\n",
+        GAP,
+        False,
+        "deliberate reflection, accepted as a gap by the owner on 2026-12-01",
+    ),
+    (
+        "a module read through another module's attribute: os.posix_spawnp",
+        SITE,
+        "from typing import Any, cast\n\nfrom shuttle.shell import gates\n\n\ndef f(argv):\n    return cast(Any, gates).contextlib.os.posix_spawnp(argv[0], list(argv), {})\n",
+        GAP,
+        False,
+        "deliberate reflection, accepted as a gap by the owner on 2026-12-01",
+    ),
+    (
+        "a module read through another module's attribute: re.functools",
+        SITE,
+        "from typing import Any, cast\n\nfrom shuttle.core import evidence\n\n\ndef f():\n    return cast(Any, evidence).re.functools.update_wrapper\n",
+        GAP,
+        False,
+        "deliberate reflection, accepted as a gap by the owner on 2026-12-01",
+    ),
+    (
+        "the class of a started process, called",
+        SITE,
+        "def f(state, argv):\n    return type(state['boundary_process'])(list(argv))\n",
+        GAP,
+        False,
+        "deliberate reflection, accepted as a gap by the owner on 2026-12-01",
+    ),
+    (
+        "the class of a started process, subclassed",
+        SITE,
+        "def f(process):\n    class Mine(type(process)):\n        pass\n\n    return Mine\n",
+        GAP,
+        False,
+        "deliberate reflection, accepted as a gap by the owner on 2026-12-01",
+    ),
+    (
         "a script under checks/ imports subprocess",
         "checks/anything.py",
         "import subprocess\n",
@@ -1979,9 +2028,9 @@ class TheImportRule(unittest.TestCase):
         self,
     ):
         # These modules give a frame, a namespace or the means to start a process, and none is on the
-        # module allow-list. That list is not the whole defence: a module that is on it is used by
-        # the names `STDLIB_NAMES` lists and no others, which the rule here judges. This test holds
-        # only that the modules named here stay off the list.
+        # module allow-list. That list is not the whole defence, and it does not cover a module read
+        # off another module's attribute (a known gap, accepted by the owner on 2026-12-01). This test
+        # holds only that the modules named here stay off the list.
         listed = rules.CORE_STDLIB_ALLOWED | rules.SHELL_STDLIB_ALLOWED
         for module in (
             "inspect", "gc", "ctypes", "sys", "importlib", "types", "builtins", "traceback",
