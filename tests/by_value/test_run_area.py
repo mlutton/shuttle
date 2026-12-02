@@ -320,7 +320,7 @@ class TheAreaThroughARun(unittest.TestCase):
             with self.subTest(program):
                 world = scenes.scene(**program)
                 code, _, err = scenes.run_in(world)
-                self.assertEqual((code, err), (0, ""))
+                self.assertEqual((code, err), (2, ""))
                 self.assertEqual(self.areas(world), [])
 
     def test_an_area_is_removed_when_a_later_step_fails_before_the_launch(self):

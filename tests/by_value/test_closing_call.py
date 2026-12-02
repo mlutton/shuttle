@@ -15,6 +15,8 @@ import re
 import sys
 import unittest
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -378,8 +380,8 @@ class TheClosingCall(unittest.TestCase):
 class WhenTheClosingCallIsNotMade(unittest.TestCase):
     def run_it(self, world):
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, err), (0, ""))
         receipt = scenes.outcome(world)["receipt"]
+        self.assertEqual((code, err), (exit_codes.of_receipt(receipt), ""))
         return receipt, flat(receipt)
 
     def assert_not_asked(self, world, why, ending=("ended_by_itself", "none")):
@@ -489,8 +491,8 @@ class WhenTheClosingCallIsNotMade(unittest.TestCase):
 class WhenTheClosingCallGoesWrong(unittest.TestCase):
     def run_it(self, world):
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, err), (0, ""))
         receipt = scenes.outcome(world)["receipt"]
+        self.assertEqual((code, err), (exit_codes.of_receipt(receipt), ""))
         return receipt, flat(receipt)
 
     def assert_stands(self, world, ended, answer, statement, ending=("ended_by_itself", "none")):
@@ -633,8 +635,8 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
 
     def run_it(self, world):
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, err), (0, ""))
         receipt = scenes.outcome(world)["receipt"]
+        self.assertEqual((code, err), (exit_codes.of_receipt(receipt), ""))
         return receipt, flat(receipt)
 
     def starts(self, world):

@@ -117,7 +117,7 @@ class AScriptThatHangsEndsAsTimeLimit(real_run.RealRun):
             stdout, stderr = proc.communicate(timeout=120)
             self.fail(f"the command ended before the script was up: {stdout!r} {stderr!r}")
         stdout, stderr = proc.communicate(timeout=120)
-        self.assertEqual((proc.returncode, stderr), (0, ""))
+        self.assertEqual((proc.returncode, stderr), (2, ""))  # the ending is time_limit
         lines = stdout.splitlines()
         self.assertEqual(
             lines, ["r-1", os.path.join(self.records, "r-1.outcome.json"), "time_limit"]

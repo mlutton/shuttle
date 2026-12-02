@@ -50,7 +50,7 @@ class RefusalCase(unittest.TestCase):
 
     def assertRefused(self, doc, reason, step, prepare=None, gate=None):
         world, code, lines, err = self.run_it(doc, prepare, gate)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, 2, err)
         self.assertEqual(ending_of(world), (CNS, reason, step))
         self.assertEqual(lines[-1], CNS)
         self.assertEqual(core.check_receipt(scenes.outcome(world)["receipt"]), [])
@@ -137,7 +137,7 @@ class Refusals(RefusalCase):
         self.assertEqual(kinds.read_kinds(world.operations)["judge"], True)
         del world.files[kinds.WITHOUT_STATEMENT]
         code, lines, _ = scenes.run_in(world)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 2)
         self.assertEqual(ending_of(world), (CNS, "unknown_kind", "input_check"))
 
     def test_a_kind_that_expects_a_statement_runs_when_its_location_is_free(self):

@@ -14,7 +14,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import evidence, run_area
+from shuttle.core import evidence, exit_codes, run_area
 from shuttle.core.drivers import codex, command
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -220,7 +220,7 @@ class TheRun(unittest.TestCase):
 
     def run_it(self, world):
         code, _, err = scenes.run_in(world)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(scenes.outcome(world)["receipt"]), ""))
         return scenes.outcome(world)["receipt"]
 
     def test_one_session_record_is_kept_whole_for_the_owner_only_and_the_receipt_says_where(self):

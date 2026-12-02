@@ -113,7 +113,7 @@ class TheExecutorsOutputIsKept(real_run.RealRun):
         doc = self.document("unused")
         doc["executor"]["settings"] = {"command": script, "arguments": []}
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         receipt = self.outcome()["receipt"]
         self.assertEqual(receipt["ending"]["reason"]["value"], "program_not_started")
         complaint = self.kept("standard-error")
@@ -126,7 +126,7 @@ class TheExecutorsOutputIsKept(real_run.RealRun):
     def test_they_are_kept_when_the_time_limit_ends_the_run(self):
         doc = self.document(self.script("hangs.py", PRINTS_THEN_HANGS), limit=1)
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "time_limit"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "time_limit"))
         self.assertEqual(self.kept("standard-output"), b"out \x00\xff\r\nno final newline")
         self.assertEqual(self.kept("standard-error"), b"err \x00\xfe warning\n")
         self.held("standard-output", self.kept("standard-output"), "standard_output_kept")

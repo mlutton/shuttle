@@ -97,7 +97,7 @@ class ABoundaryThatNeverStarted(real_run.RealRun):
         code, lines, err = self.run_to_the_end(
             self.document(script, [ran]), path_first=self.a_failing(tool)
         )
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         receipt = self.outcome()["receipt"]
         ending = flat(receipt)["ending"]
         self.assertEqual(
@@ -121,7 +121,7 @@ class AScriptThatKillsItself(real_run.RealRun):
         # exits with that number reports: the signal is not read out of the number.
         script = self.script("kills.py", KILLS_ITSELF)
         code, lines, err = self.run_to_the_end(self.document(script))
-        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "ended_by_itself"))
         saw = self.outcome()["receipt"]["execution"]
         self.assertEqual(saw["exit_code"], {"state": "value", "value": 137})
         self.assertEqual(saw["signal"], {"state": "cannot tell", "value": None})

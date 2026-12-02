@@ -10,6 +10,8 @@ import os
 import re
 import sys
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
 session_tool = importlib.import_module("rehearsal.session_tool")
@@ -64,7 +66,7 @@ class EachPartHasItsFigures(real_run.RealRun):
             doc["environment"] = ["STAND_IN_SETUP"]
             variables["STAND_IN_SETUP"] = setup
         code, _, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, variables)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(self.outcome()["receipt"]), ""))
         return self.outcome()["receipt"]
 
     def test_an_ordinary_run_gives_each_part_its_own_figures_and_they_add_up_to_the_total(self):

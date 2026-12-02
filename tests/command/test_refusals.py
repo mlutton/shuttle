@@ -168,7 +168,7 @@ class Refusals(RealCommand):
                 for name in os.listdir(self.records):
                     os.unlink(os.path.join(self.records, name))
                 done, lines = self.command("run", doc)
-                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertEqual(lines[-1], "could_not_start")
                 self.assertEqual(
                     self.ending(self.outcome()), ("could_not_start", reason, "input_check")
@@ -403,7 +403,7 @@ class Refusals(RealCommand):
                 for name in os.listdir(self.records):
                     os.unlink(os.path.join(self.records, name))
                 done, lines = self.command("run", self.document(gates=[self.gate(answer)]))
-                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertEqual(self.ending(self.outcome()), ("could_not_start", reason, "gates"))
                 reason_text = self.outcome()["receipt"]["ending"]["reason_text"]["value"]
                 self.assertIn("quota", reason_text)

@@ -160,6 +160,18 @@ Gates and the closing freeze run in a scope with no box, so they see the whole m
 - A scope that ends `oom-kill` with no cap named is the machine itself out of memory, not a limit anyone set, and it is not `memory_limit`: it ends `ended_by_itself`, the executor having gone away by itself, (with the exit code bubblewrap reported, or none), unless a stop or a signal came first. Nothing in the record says the machine was out of memory; Shuttle does not read the scope's result for anything else. The one case this does not tell apart: a machine-wide shortage that kills a process inside a scope that also has a cap gives the scope the same result, so it reads as `memory_limit`; Shuttle does not read the scope's peak to tell the two apart.
 - Out of scope here: the peak memory on the receipt, a default cap, a "cap if possible" mode, processor or process-count limits.
 
+## The run form's exit code
+
+`python3 -m shuttle run` exits with a code decided from the outcome record it wrote, by one function (`shuttle/core/exit_codes.py`), so a caller that reads only the exit code does not take a failed run for a passed one:
+
+| Exit | Meaning |
+|---|---|
+| 0 | a record was written, the ending is ended_by_itself and the executor's exit is 0 |
+| 1 | no record was written; one line on standard error says why |
+| 2 | a record was written, but the ending is not ended_by_itself or the executor's exit is not 0 |
+
+The executor's exit is not 0 also when the receipt could not tell it, and every ending but `ended_by_itself` is exit 2 whatever exit code the receipt holds. `tests/by_value/test_run_exit_code.py` holds a row for every ending and these lines to the function's table, and `tests/command/test_command.py` (`test_the_process_exit_code_is_the_one_the_receipt_it_wrote_decides`) holds the real command's exit code to its own receipt. A caller that took exit 0 to mean "a record was written" must now accept 0 or 2 for that, and reads the receipt for why a run did not succeed. The code is exit 1 as before when no record was written, and the record version is unchanged.
+
 ## The records
 
 Two records are written per run, both JSON:

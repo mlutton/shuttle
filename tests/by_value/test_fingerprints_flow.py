@@ -88,7 +88,7 @@ class ThePlaceIsRefusedBeforeAnythingStarts(unittest.TestCase):
                 world = a_world()
                 prepare(world)
                 code, lines, err = scenes.run_in(world)
-                self.assertEqual((code, err, lines[-1]), (0, "", CNS))
+                self.assertEqual((code, err, lines[-1]), (2, "", CNS))
                 self.assertEqual(ending_of(world), (CNS, reason, "input_check"))
                 self.assertEqual(world.started, [])
                 self.assertEqual(world.counts.get("git.freeze", 0), 0)
@@ -187,7 +187,7 @@ class TheOpeningFingerprint(unittest.TestCase):
         world = a_world(doc)
         world.program("gate", creates=[f"{PLACE}/left-by-the-gate.txt"])
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, lines[-1]), (0, CNS))
+        self.assertEqual((code, lines[-1]), (2, CNS))
         self.assertEqual(ending_of(world), (CNS, "freeze_failed", "opening_freeze"))
         text = flat(scenes.outcome(world)["receipt"])["ending"]["reason_text"]
         self.assertIn("left-by-the-gate.txt", text)
@@ -294,7 +294,7 @@ class TheClosingFreeze(unittest.TestCase):
         world.the_freeze = "fails"
         head = world.places[PLACE]["head"]
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, lines[-1]), (0, EF))
+        self.assertEqual((code, lines[-1]), (2, EF))
         self.assertEqual(ending_of(world), (EF, "closing_freeze_failed", "closing_freeze"))
         saw = execution_of(world)
         self.assertEqual(saw["fingerprint_before"], head)

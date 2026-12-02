@@ -3,6 +3,7 @@
 import unittest
 
 from shuttle.core import decisions as core
+from shuttle.core import pairs
 from shuttle.shell import run
 
 ORDER = [
@@ -158,12 +159,32 @@ class WhatIsPrinted(unittest.TestCase):
     ENDED = {"ending": "ended_by_itself", "reason": "none", "failed_step": "none"}
     USED = {"ending": "could_not_start", "reason": "request_id_used", "failed_step": "id_claim"}
 
+    def receipt_with_exit_code(self, pair):
+        receipt = core.minimal_receipt(self.ENDED)
+        receipt["execution"]["exit_code"] = pair
+        return receipt
+
     def test_rows(self):
         cases = [
             (
                 "record written",
-                {"kind": "written", "decision": self.ENDED, "path": "/r/x.outcome.json"},
+                {
+                    "kind": "written",
+                    "decision": self.ENDED,
+                    "path": "/r/x.outcome.json",
+                    "receipt": self.receipt_with_exit_code(pairs.value(0)),
+                },
                 {"stdout": ["/r/x.outcome.json", "ended_by_itself"], "stderr": [], "exit": 0},
+            ),
+            (
+                "record written, executor exited 1",
+                {
+                    "kind": "written",
+                    "decision": self.ENDED,
+                    "path": "/r/x.outcome.json",
+                    "receipt": self.receipt_with_exit_code(pairs.value(1)),
+                },
+                {"stdout": ["/r/x.outcome.json", "ended_by_itself"], "stderr": [], "exit": 2},
             ),
             (
                 "unreadable document",
@@ -196,12 +217,12 @@ class WhatIsPrinted(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(core.conclude(given), expected)
 
-    def test_exit_zero_only_when_a_record_was_written(self):
+    def test_exit_1_when_no_record_was_written(self):
         for kind in ("unreadable", "not_recorded", "write_failed"):
             got = core.conclude(
                 {"kind": kind, "decision": self.ENDED, "problem": "p", "receipt_text": "{}"}
             )
-            self.assertNotEqual(got["exit"], 0)
+            self.assertEqual(got["exit"], 1)
 
 
 TOOL = {"name": "command", "settings": {"command": "tool", "arguments": []}}

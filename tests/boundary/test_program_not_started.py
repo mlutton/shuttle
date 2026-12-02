@@ -15,6 +15,8 @@ import shutil
 import stat
 import sys
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -36,7 +38,7 @@ class TheBoxCouldNotStartTheProgram(real_run.RealRun):
         doc = self.document("unused")
         doc["executor"]["settings"] = {"command": command, "arguments": list(arguments)}
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(self.outcome()["receipt"]), ""))
         return flat(self.outcome()["receipt"]), os.path.join(self.place, "witness.txt")
 
     def assert_not_started(self, receipt, witness):
@@ -103,7 +105,7 @@ class TheBoxFailingAfterTheForkIsNotBlamedOnTheProgram(real_run.RealRun):
             }
         ]
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         ending = flat(self.outcome()["receipt"])["ending"]
         self.assertEqual(
             (ending["reason"], ending["failed_step"]), ("program_not_started", "launch")
@@ -131,7 +133,10 @@ class AFileTheShellRunsInPlaceOfTheKernelIsNotToldApart(real_run.RealRun):
         doc = self.document("unused")
         doc["executor"]["settings"] = {"command": path, "arguments": []}
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        self.assertEqual(
+            (code, err, lines[-1]),
+            (exit_codes.of_receipt(self.outcome()["receipt"]), "", "ended_by_itself"),
+        )
         receipt = flat(self.outcome()["receipt"])
         self.assertEqual(receipt["ending"]["reason"], "none")
         self.assertIsInstance(receipt["execution"]["exit_code"], int)  # the shell's, whatever it is
@@ -141,9 +146,16 @@ class AProgramThatStartedAndEndedByItselfIsStillItsOwnExit(real_run.RealRun):
     """The same real runs, for programs the box did execute: whatever they exit with, 126 and 127
     included, it is their own exit, and its witness file is there."""
 
-    def run_and_read(self, document, witness):
+    def run_and_read(self, document, witness, program_exit=None):
+        """`program_exit`: what the program exits with, when the test chose it; the process then
+        exits 0 for 0 and 2 for any other, else the receipt decides."""
         got, lines, err = self.run_to_the_end(document)
-        self.assertEqual((got, err, lines[-1]), (0, "", "ended_by_itself"))
+        expected = (
+            exit_codes.of_receipt(self.outcome()["receipt"])
+            if program_exit is None
+            else (0 if program_exit == 0 else 2)
+        )
+        self.assertEqual((got, err, lines[-1]), (expected, "", "ended_by_itself"))
         self.assertTrue(os.path.exists(witness))  # it ran: the witness is its own proof
         receipt = flat(self.outcome()["receipt"])
         ending = receipt["ending"]
@@ -161,7 +173,7 @@ class AProgramThatStartedAndEndedByItselfIsStillItsOwnExit(real_run.RealRun):
         script = self.script(
             "exits.py", f"import sys\nopen(sys.argv[1], 'w').close()\nsys.exit({code})\n"
         )
-        return self.run_and_read(self.document(script, [witness]), witness)
+        return self.run_and_read(self.document(script, [witness]), witness, code)
 
     def test_a_program_that_exits_0_is_still_reported_as_itself(self):
         self.assertEqual(self.exits_with(0), 0)

@@ -228,7 +228,7 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
         script = self.script("never-runs.py", LEAVES_NOTHING)
         doc = self.expecting_a_statement(self.document(script), location)
         code, lines, err = self.run_to_the_end(doc)
-        self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+        self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
         ending = flat(self.outcome()["receipt"])["ending"]
         self.assertEqual(ending["reason"], "statement_location_occupied")
 
@@ -369,7 +369,7 @@ class ALocationInTheRecordsFolderIsRefused(real_run.RealRun):
                     self.document(script, request_id=request_id), location
                 )
                 code, lines, err = self.run_to_the_end(doc)
-                self.assertEqual((code, err, lines[-1]), (0, "", "could_not_start"))
+                self.assertEqual((code, err, lines[-1]), (2, "", "could_not_start"))
                 ending = flat(self.outcome(request_id)["receipt"])["ending"]
                 self.assertEqual(
                     (ending["reason"], ending["failed_step"]),
@@ -437,7 +437,7 @@ class AReferenceThatIsNotAFileCannotMakeTheCheckWait(real_run.RealRun):
         for index, path in enumerate((pipe, device)):
             with self.subTest(path):
                 code, err, last, receipt = self.run_with(path, f"ref-{index}")
-                self.assertEqual((code, err, last), (0, "", "could_not_start"))
+                self.assertEqual((code, err, last), (2, "", "could_not_start"))
                 self.assertEqual(receipt["ending"]["reason"], "reference_missing")
 
     def test_a_link_to_a_regular_file_is_followed_as_before(self):

@@ -11,7 +11,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import decisions, evidence, fixed, run_area
+from shuttle.core import decisions, evidence, exit_codes, fixed, run_area
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
@@ -82,7 +82,7 @@ class TheRunKeepsWhatTheExecutorPrinted(unittest.TestCase):
         if before:
             before(world)
         code, _, err = scenes.run_in(world)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, exit_codes.of_receipt(scenes.outcome(world)["receipt"]), err)
         return world, scenes.outcome(world)["receipt"]
 
     def test_standard_output_and_standard_error_are_kept_whole_beside_the_statement_by_name(self):
@@ -166,7 +166,7 @@ class WhenTheProgramWasNotStarted(unittest.TestCase):
     def test_what_the_box_printed_is_kept_and_a_run_that_started_no_process_keeps_nothing(self):
         world = scenes.scene(None, cannot_exec=True, error="the box's complaint\n")
         code, _, err = scenes.run_in(world)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, 2, err)
         receipt = scenes.outcome(world)["receipt"]
         self.assertEqual(receipt["ending"]["reason"]["value"], "program_not_started")
         self.assertEqual(

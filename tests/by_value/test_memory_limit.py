@@ -13,7 +13,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import boundary, fixed, refusals
+from shuttle.core import boundary, exit_codes, fixed, refusals
 from shuttle.core import decisions as core
 from shuttle.shell import check_form
 
@@ -150,7 +150,7 @@ class ACapOnAMachineThatCannotHoldItIsRefused(unittest.TestCase):
                 world.memory_cap = how
                 world.program("gate", exit_code=0)
                 code, lines, err = scenes.run_in(world)
-                self.assertEqual((code, err, lines[-1]), (0, "", CNS))
+                self.assertEqual((code, err, lines[-1]), (2, "", CNS))
                 self.assertEqual(ending_of(world), (CNS, "memory_cap_unavailable", "input_check"))
                 self.assertEqual(world.started, [])  # nothing was launched, no gate either
                 line = flat(scenes.outcome(world)["receipt"])["ending"]["reason_text"]
@@ -236,7 +236,7 @@ class WhatEndedTheScopeDecidesTheEnding(unittest.TestCase):
     def run_it(self, doc=None, **program):
         world = scenes.scene(doc or scenes.document(memory_limit_bytes=CAP), **program)
         code, lines, err = scenes.run_in(world)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(scenes.outcome(world)["receipt"]), ""))
         return world
 
     def test_a_cap_whose_scope_was_oom_killed_ends_as_memory_limit_with_nothing_left_behind(self):

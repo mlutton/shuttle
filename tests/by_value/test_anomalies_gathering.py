@@ -125,7 +125,7 @@ class AStopThatCouldNotSeeTheBoxEmpty(unittest.TestCase):
         steps = [(n, boom if n == "stop_everything_and_confirm_empty" else f) for n, f in run.STEPS]
         world = scenes.scene()
         code, _, err = scenes.run_in(world, steps)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, 2, err)
         held = scenes.outcome(world)["receipt"]["execution"]["anomalies"]
         self.assertEqual(held["value"], [{"kind": "box_not_seen_empty", "call": "instruction"}])
 

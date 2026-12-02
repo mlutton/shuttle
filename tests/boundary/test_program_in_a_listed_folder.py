@@ -50,5 +50,5 @@ class AProgramInAListedFolder(real_run.RealRun):
         _, program = self.program()
         doc, witness = self.document_naming(program, [])
         code, lines, _ = self.run_to_the_end(doc)
-        self.assertEqual((code, lines[-1]), (0, "could_not_start"))
+        self.assertEqual((code, lines[-1]), (2, "could_not_start"))
         self.assertFalse(os.path.exists(witness))

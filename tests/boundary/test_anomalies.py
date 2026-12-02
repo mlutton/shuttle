@@ -11,6 +11,8 @@ import shutil
 import stat
 import sys
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
 session_tool = importlib.import_module("rehearsal.session_tool")
@@ -47,7 +49,7 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
             doc["environment"] = ["STAND_IN_SETUP"]
             variables["STAND_IN_SETUP"] = setup
         code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, variables, path_first)
-        self.assertEqual((code, err), (0, ""))
+        self.assertEqual((code, err), (exit_codes.of_receipt(self.outcome()["receipt"]), ""))
         return lines[-1], self.outcome()["receipt"]
 
     def anomalies(self, receipt):

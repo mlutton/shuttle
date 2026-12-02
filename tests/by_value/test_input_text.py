@@ -8,6 +8,8 @@ import os
 import sys
 import unittest
 
+from shuttle.core import exit_codes
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -32,7 +34,7 @@ class TheRequestRecordKeepsTheTextAsGiven(unittest.TestCase):
         world = scenes.scene()
         world.put_file(scenes.DOCUMENT, text)
         code, _, err = scenes.run_in(world)
-        self.assertEqual(code, 0, err)
+        self.assertEqual(code, exit_codes.of_receipt(scenes.outcome(world)["receipt"]), err)
         return world
 
     def test_the_stored_text_hashes_to_the_recorded_hash(self):
