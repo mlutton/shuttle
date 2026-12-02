@@ -39,6 +39,7 @@ class SimulatedHarness:
             "exits_at_once": {},
             "exits_with_three": {"exit_code": 3},
             "sleeps": {"hangs": True},
+            "sleeps_apart": {"hangs": True},
             "reports_streams": {},
             "reports_session": {},
             "writes_to_the_report": {"report": "hello\n"},
@@ -49,6 +50,18 @@ class SimulatedHarness:
         if kind in behaviours:
             self.world.program(kind, **behaviours[kind])
         return [kind]  # "not_a_program" is never registered
+
+    def start_outside_the_scope(self, kind):
+        argv = self.argv(kind)
+        self.world.start_outside_the_scope(argv)
+        return argv
+
+    def end_the_stray(self, stray):
+        if stray in self.world.strays:
+            self.world.strays.remove(stray)
+
+    def command_line(self, kind):
+        return " ".join(self.argv(kind))
 
     def what_the_child_read(self):
         return self.world.children[-1].input

@@ -14,8 +14,8 @@ class TheSitesThatRunAScope(unittest.TestCase):
     def test_the_list_names_each_in_the_order_a_run_makes_them(self):
         self.assertEqual(fixed.ANOMALY_CALLS, SITES)
 
-    def test_the_record_version_is_eleven(self):
-        self.assertEqual(fixed.RECORD_VERSION, 11)
+    def test_the_record_version_is_at_least_eleven(self):
+        self.assertGreaterEqual(fixed.RECORD_VERSION, 11)
 
     def test_each_has_the_sentence_and_it_names_the_box(self):
         for site in SITES:

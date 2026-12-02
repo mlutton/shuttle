@@ -3,8 +3,10 @@
 Recording only: nothing here changes an ending, the statement or another field. It is looked at
 once, after the last call: a link met on any path Shuttle reads in the run area is named by that
 path (a name the run knows, not the link's own name or target), never followed. One path that
-cannot be looked at costs at most its own entry; the list reads `cannot tell` only when nothing
-could be gathered.
+cannot be looked at costs at most its own entry. The same look names each running child of this
+process that the scope module did not start, by command line (a read of the process table, which
+starts and stops nothing); a table that cannot be read gives no entry. The list reads `cannot
+tell` only when nothing could be gathered.
 """
 
 from collections.abc import Mapping
@@ -69,11 +71,16 @@ def gather(state: RunState, statement_left: bool) -> StepResult:
         except OSError:  # the way to the record cannot be looked at: it names nothing
             links = []
         reads += [(path, [], "link") for path in links]
+    try:
+        unscoped = list(world.processes.unscoped_children())
+    except Exception:  # the look is only a record: whatever it raises, the other kinds are kept
+        unscoped = []
     facts = {
         "reads": reads,
         "unlooked": unlooked,
         "statement_left": statement_left,
         "session_ids": state.get("session_ids"),
         "boxes_not_empty": state.get("boxes_not_empty", []),
+        "unscoped_children": unscoped,
     }
     return {"anomalies": anomalies.entries(facts)}

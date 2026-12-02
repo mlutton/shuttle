@@ -12,6 +12,13 @@ from shuttle.core.shapes import ProcessOperations
 # The most of a report that is read: a child that fills it is not given more room.
 _REPORT_LIMIT = 1 << 20
 
+# The longest command line named in a record: the rest is cut.
+_COMMAND_LIMIT = 200
+
+# The children `start` made that may still be running, by process number and the time the kernel
+# says that process began, so a number used again for another process is not taken for one.
+_started: set[tuple[int, str]] = set()
+
 # The read ends of the reports opened and not yet started with, by the number the child sees.
 _opened: dict[int, tuple[int, int]] = {}
 
@@ -79,7 +86,60 @@ def start(
             os.close(held[1])  # only the child holds the write end now
     if held:
         child.report_from = held[0]
+    with contextlib.suppress(OSError, ValueError, IndexError):
+        # a child whose start time cannot be read is not noted, and would be listed if it still
+        # ran at the end: the check errs towards saying more
+        _started.add((child.pid, fields_of_stat(_read(child.pid, "stat").decode())[19]))
     return child
+
+
+def fields_of_stat(text: str) -> list[str]:
+    """The fields of the text of /proc/<number>/stat after the command name, the state first, the
+    parent's number second, the start time (in clock ticks since boot) twentieth. The name sits in
+    parentheses and may hold anything, so the last ")" ends it."""
+    return text[text.rindex(")") + 2 :].split()
+
+
+def is_unscoped_child(
+    number: int, fields: Sequence[str], me: int, started: set[tuple[int, str]]
+) -> bool:
+    """Whether the process is a running child of process `me` that `start` did not make: its
+    parent is `me`, it is not ended (a zombie, or one being removed, is not), and its number and
+    start time are not among the ones `start` noted (the start time is what keeps a number used
+    again for another process from being taken for the first)."""
+    return (
+        fields[1] == str(me) and fields[0] not in ("Z", "X") and (number, fields[19]) not in started
+    )
+
+
+def shown_command(raw: bytes) -> str:
+    """A command line as one text: the arguments joined by a space, anything not printable shown
+    as a space, cut at the limit."""
+    text = raw.decode("utf-8", errors="replace").replace("\0", " ").strip()
+    return "".join(c if c.isprintable() else " " for c in text)[:_COMMAND_LIMIT]
+
+
+def _read(number: int, name: str, limit: int = -1) -> bytes:
+    with open(f"/proc/{number}/{name}", "rb") as f:
+        return f.read(limit)
+
+
+def unscoped_children() -> list[str]:
+    """The command line of each child of this process that `start` did not start and that has not
+    ended (one that has ended but is not yet waited for is not listed). Only a look at the
+    process table: it starts and stops nothing. OSError when the table cannot be read."""
+    me = os.getpid()
+    found: list[str] = []
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        try:
+            fields = fields_of_stat(_read(int(name), "stat").decode("utf-8", errors="replace"))
+            if is_unscoped_child(int(name), fields, me, _started):
+                found.append(shown_command(_read(int(name), "cmdline", 4 * _COMMAND_LIMIT)))
+        except (OSError, ValueError, IndexError):
+            continue  # it ended while it was looked at, or is not ours to look at
+    return found
 
 
 def _drain(descriptor: int) -> bytes:
@@ -125,4 +185,5 @@ PROCESSES = ProcessOperations(
     wait=wait,
     open_report=open_report,
     read_report=read_report,
+    unscoped_children=unscoped_children,
 )

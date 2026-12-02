@@ -67,6 +67,7 @@ class RealHarness:
             "exits_at_once": [python, "-c", "pass"],
             "exits_with_three": [python, "-c", "import sys; sys.exit(3)"],
             "sleeps": [python, "-c", "import time; time.sleep(60)"],
+            "sleeps_apart": [python, "-c", "import time; time.sleep(61)"],
             "reports_streams": [python, "-c", REPORTS_STREAMS, report],
             "reports_session": [python, "-c", REPORTS_SESSION, report],
             "writes_to_the_report": [
@@ -89,6 +90,16 @@ class RealHarness:
             ],
             "not_a_program": [os.path.join(self.root, "no-such-program")],
         }[kind]
+
+    def start_outside_the_scope(self, kind):
+        return subprocess.Popen(self.argv(kind))
+
+    def end_the_stray(self, stray):
+        stray.kill()
+        stray.wait()
+
+    def command_line(self, kind):
+        return " ".join(self.argv(kind))
 
     def what_the_child_read(self):
         with open(self.last_report, "rb") as f:
