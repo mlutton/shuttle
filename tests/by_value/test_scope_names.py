@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import typing
 import unittest
 
 from shuttle.core import boundary, fixed, scope_names
@@ -78,6 +79,9 @@ class TheNamesAreMadeOfTheRequestAndTheRunsPart(unittest.TestCase):
             },
         )
         self.assertEqual(set(names), set(scope_names.KINDS))
+
+    def test_the_kinds_are_the_members_of_the_scope_kind_type_in_its_order(self):
+        self.assertEqual(scope_names.KINDS, typing.get_args(scope_names.ScopeKind))
 
     def test_a_gate_is_named_for_its_place_in_the_list_and_no_other_kind_takes_one(self):
         self.assertEqual(scope_names.scope_name("gate", "r", "p", 0), "shuttle-gate-r-p-0")

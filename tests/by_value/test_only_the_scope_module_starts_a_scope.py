@@ -23,18 +23,21 @@ places that are trusted. This test holds four things:
    `shuttle.shell.cli`. The one exception is the line `from shuttle.world import real` inside
    the function `entry` of the command line, which is not at the top so that no module holds
    `real` as an attribute.
-3. The ban on introspection, over every file under `shuttle/` except `shuttle/world/` and
-   `shuttle/shell/scoped_run.py`. A file there uses none of `getattr`, `setattr`, `delattr`,
-   `hasattr`, `vars`, `globals`, `locals`, `dir`, nor the name `shuttle` (the package, whose
-   attributes are its submodules), nor a star import; reads no attribute and matches no class
-   pattern keyword whose name starts with `_` (but `__name__` and `__init__`); and none of the
-   frame and generator attributes (`gi_frame`, `cr_frame`, `ag_frame`, `tb_frame`, `f_back`,
-   `f_locals`, `f_globals`, `f_builtins`, `f_code`, `gi_code`, `cr_code`, `ag_code`,
-   `gi_yieldfrom`, `cr_await`, `ag_await`). A local variable called `dir` or `vars` is refused
-   too. Modules that give a frame or a namespace (`inspect`, `gc`, `ctypes`, `sys`, `importlib`,
-   `types`, `builtins`, `traceback`, `threading`, `operator`, `os`, `copy`, `pickle`) are not on
-   the import allow-lists that `test_rules.py` holds the core and the shell to, and a test here
-   says so.
+3. Allow-lists of names, over every file under `shuttle/` except `shuttle/world/` and
+   `shuttle/shell/scoped_run.py`. (a) A standard library module is used by the names that
+   `STDLIB_NAMES` (`test_rules.py`) lists for it and no others, whether imported by name
+   (`from m import a`, aliased or not) or read off a module imported whole (`m.a`); a module is
+   not used as a value; a module not in the table is refused. The table has what the code uses
+   today, and each name was asked whether it reads an attribute, a frame or a module's namespace,
+   or evaluates a name, from text or from an annotation (`functools.update_wrapper` and
+   `typing.get_type_hints` do, and are not on it). (b) A built-in is used only if it is on
+   `BUILTINS_ALLOWED`; `type` only with one argument; the name `shuttle` is not used. (c) No
+   attribute and no class-pattern keyword starts with `_` (but `__name__` and `__init__`), and
+   none of the frame and generator attributes (`gi_frame`, `cr_frame`, `ag_frame`, `tb_frame`,
+   `f_back`, `f_locals`, `f_globals`, `f_builtins`, `f_code`, `gi_code`, `cr_code`, `ag_code`,
+   `gi_yieldfrom`, `cr_await`, `ag_await`) is used, and no class takes a keyword but `total`; no
+   star import. A local variable that has the name of a built-in off the list (`dir`, `vars`) is
+   refused too, as is a private attribute set on `self`: false refusals, accepted for the class.
 4. The command line, judged by value and not by name. `real` is used once, as `real.start(f)`;
    the one parameter annotated `ScopeMeans` is a parameter of that function `f`; it is used once,
    as the second argument of `scoped_run.scopes_for(world, <it>)`; no import is renamed.
@@ -44,19 +47,22 @@ refused wrongly, with the rule that stops it (the import rule, the ban on intros
 command line rule, the type checker, or an error at run time), and the known gaps. The rows
 marked for the type checker are run through mypy by `TheTypeChecker`, in this file, in process.
 
-The remaining gaps, each a row of the table marked "known gap" with its reason:
+What this does not hold, each a row of the table marked "known gap" with its reason:
 - the trusted files: code added to `shuttle/world/` or to the scope module, which are read in
-  review, and a field added to a world record that starts a process under a third name and type;
-- everything outside `shuttle/`: `checks/` and the tests start processes;
-- a module name made at run time (`__import__("sub" + "process")`, `importlib` with a name
-  built), which this rule does not see and `test_rules.py` refuses, as `__import__` is a
-  forbidden name and `importlib` is not allowed in the core or the shell.
+  review;
+- a field added to a world record that starts a process under a name and a type the shape test
+  does not know, implemented in the world, which is trusted;
+- everything outside `shuttle/`: `checks/` and the tests start processes.
+A name added to `STDLIB_NAMES` or `BUILTINS_ALLOWED` is a change to this guard, and is read in
+review against the question above; the table's rows for the names on the lists show each is
+allowed, not that it is safe.
 
 `problems` is the checking logic: a path and its source in, a list of problems out. These tests
 start no process and write only a temporary folder.
 """
 
 import ast
+import builtins
 import collections.abc
 import copy
 import dataclasses
@@ -88,10 +94,6 @@ MEANS_OF_A_SCOPE = ("start_process", "freeze_folder")
 NAMES_OF_THE_MEANS = frozenset({"start", "freeze", *MEANS_OF_A_SCOPE})
 A_MODULE_NAME = re.compile(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*")
 
-# What reads an attribute, or the whole namespace, of an object by a name made at run time.
-ATTRIBUTE_BUILTINS = frozenset(
-    {"getattr", "setattr", "delattr", "hasattr", "vars", "globals", "locals", "dir"}
-)
 # Attributes that reach a frame, and through it every local and global of the call stack.
 FRAME_ATTRIBUTES = frozenset(
     {
@@ -100,9 +102,24 @@ FRAME_ATTRIBUTES = frozenset(
         "ag_await",
     }
 )  # fmt: skip
-# The only attributes that start with an underscore that a file may read: neither gives a way to
+# The only attributes that start with an underscore that a file may use: neither gives a way to
 # anything else (`type(x).__name__`, `super().__init__`).
 HARMLESS_UNDERSCORE = frozenset({"__name__", "__init__"})
+# The built-ins a file outside the trusted ones may use: those it uses today. Every other
+# built-in is refused, `getattr`, `vars`, `open` and `__import__` with the rest, and so is any
+# other name that starts and ends with two underscores. None reads an attribute by a name made at
+# run time, and `type` is allowed only with one argument (a class is made by a `class` statement,
+# which the other rules judge; three arguments make one from a dictionary of names).
+BUILTINS_ALLOWED = frozenset(
+    {
+        "BaseException", "Exception", "FileExistsError", "FileNotFoundError", "IsADirectoryError",
+        "KeyError", "OSError", "OverflowError", "RecursionError", "RuntimeError", "TypeError",
+        "UnicodeDecodeError", "ValueError", "all", "any", "bool", "bytes", "dict", "enumerate",
+        "float", "frozenset", "int", "isinstance", "len", "list", "map", "max", "next", "object",
+        "range", "repr", "round", "set", "sorted", "str", "sum", "super", "tuple", "type", "zip",
+        "__file__", "__version__",  # two texts a module holds
+    }
+)  # fmt: skip
 
 
 def refused_module(name, from_text):
@@ -125,16 +142,95 @@ def refused_module(name, from_text):
     return None
 
 
-def introspection_problems(path, tree):
-    """No introspection outside the world and the scope module: it reaches what a file was not
-    handed (a function's globals, the stack's frames, an object's private attributes)."""
+def _builtin_problems(path, tree, parents):
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Name) or isinstance(node.ctx, ast.Store):
+            continue  # a name only declared (a field called `hash`) is judged where it is used
+        name, line = node.id, node.lineno
+        if (name in vars(builtins) or (name.startswith("__") and name.endswith("__"))) and (
+            name not in BUILTINS_ALLOWED
+        ):
+            found.append(
+                f"{path} line {line}: the built-in `{name}` is not on the list of those that may be used"
+            )
+        call = parents.get(node)
+        if name == "type" and not (
+            isinstance(call, ast.Call)
+            and call.func is node
+            and len(call.args) == 1
+            and not call.keywords
+        ):
+            found.append(f"{path} line {line}: `type` is used only with one argument")
+        if name == "shuttle":
+            found.append(
+                f"{path} line {line}: the package `shuttle` is not used as a name: its attributes are its modules"
+            )
+    return found
+
+
+def _stdlib_problems(path, tree):
+    """Each standard-library module is used by the names `STDLIB_NAMES` lists for it: what is
+    imported from it, and what is read off it when it is imported whole."""
+    table = {
+        module: names
+        for module, names in rules.STDLIB_NAMES.items()
+        if not (
+            rules.classify(path.removeprefix("shuttle/")) == "core" and module in rules.SHELL_ONLY
+        )
+    }
+    found, whole = [], {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level and _is_stdlib(node.module):
+            found += [
+                _unlisted(path, node, node.module, a.name)
+                for a in node.names
+                if a.name not in table.get(node.module, ())
+            ]
+        elif isinstance(node, ast.Import):
+            found += _whole_imports(path, node, table, whole)
+    parents = _parents(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in whole:
+            found += _read_of_module(path, node, parents.get(node), whole[node.id], table)
+    return found
+
+
+def _whole_imports(path, node, table, whole):
+    found = []
+    for alias in (a for a in node.names if _is_stdlib(a.name)):
+        if alias.name not in table or ("." in alias.name and not alias.asname):
+            found.append(_unlisted(path, node, alias.name, "(the module)"))
+        else:
+            whole[alias.asname or alias.name] = alias.name
+    return found
+
+
+def _read_of_module(path, node, read, module, table):
+    if not (isinstance(read, ast.Attribute) and read.value is node):
+        return [
+            f"{path} line {node.lineno}: the module `{module}` is used as a value, not only for a name read off it"
+        ]
+    return [] if read.attr in table[module] else [_unlisted(path, node, module, read.attr)]
+
+
+def _is_stdlib(module):
+    return module is not None and module.split(".")[0] in sys.stdlib_module_names
+
+
+def _unlisted(path, node, module, name):
+    return (
+        f"{path} line {node.lineno}: `{module}` `{name}` is not on the list of names of the "
+        "standard library that may be used (STDLIB_NAMES in tests/by_value/test_rules.py)"
+    )
+
+
+def attribute_problems(path, tree):
+    """No attribute outside the world and the scope module is used by a name that starts with an
+    underscore (but `__name__` and `__init__`) or that reaches a frame, and no star import."""
     found = []
     for node in ast.walk(tree):
         line = getattr(node, "lineno", 0)
-        if isinstance(node, ast.Name) and node.id in ATTRIBUTE_BUILTINS | {"shuttle"}:
-            found.append(
-                f"{path} line {line}: `{node.id}` is not used outside the world and the scope module"
-            )
         attributes = []
         if isinstance(node, ast.Attribute):
             attributes = [node.attr]
@@ -145,8 +241,10 @@ def introspection_problems(path, tree):
                 name.startswith("_") and name not in HARMLESS_UNDERSCORE
             ):
                 found.append(
-                    f"{path} line {line}: the attribute `{name}` is not read outside the world and the scope module"
+                    f"{path} line {line}: the attribute `{name}` is not used outside the world and the scope module"
                 )
+        if isinstance(node, ast.ClassDef) and any(k.arg != "total" for k in node.keywords):
+            found.append(f"{path} line {line}: a class takes no keyword but `total` (no metaclass)")
         if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
             found.append(f"{path} line {line}: a star import takes every name a module holds")
     return found
@@ -298,7 +396,9 @@ def problems(path, source):
             if why is not None:
                 found.append(f"{path} line {node.lineno}: {why}")
     if path != SCOPE_MODULE:
-        found += introspection_problems(path, tree)
+        found += attribute_problems(path, tree)
+        found += _builtin_problems(path, tree, _parents(tree))
+        found += _stdlib_problems(path, tree)
     if path == COMMAND_LINE:
         found += command_line_problems(tree)
     return found
@@ -749,72 +849,413 @@ INTROSPECTION_ROWS = tuple(
             "inspect",
             SITE,
             "import inspect\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
-        ("gc", SITE, "import gc\n", ALLOWED, True, "refused by the allow-lists of test_rules.py"),
+        (
+            "gc",
+            SITE,
+            "import gc\n",
+            REFUSED,
+            True,
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
+        ),
         (
             "ctypes",
             SITE,
             "import ctypes\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
-        ("sys", SITE, "import sys\n", ALLOWED, True, "refused by the allow-lists of test_rules.py"),
+        (
+            "sys",
+            SITE,
+            "import sys\n",
+            REFUSED,
+            True,
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
+        ),
         (
             "importlib",
             SITE,
             "import importlib\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
         (
             "types",
             SITE,
             "import types\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
         (
             "builtins",
             SITE,
             "import builtins\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
         (
             "traceback",
             SITE,
             "import traceback\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
         (
             "threading",
             SITE,
             "import threading\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
         (
             "operator",
             SITE,
             "import operator\n",
-            ALLOWED,
+            REFUSED,
             True,
-            "refused by the allow-lists of test_rules.py",
+            "refused here (not in STDLIB_NAMES) and by test_rules.py",
         ),
     )
 )
 
+# Round two of the review: functions of allowed modules that read an attribute or a module's
+# namespace by text, and the type of a function's annotations.
+READ = (
+    "import functools\n\n\nclass _Sink:\n    got = None\n\n    def update(self, value):\n"
+    "        self.got = value\n\n\ndef read(thing, name):\n    sink = _Sink()\n"
+    "    holder = type('Holder', (), {name: sink})\n"
+    "    functools.update_wrapper(holder, thing, assigned=(), updated=(name,))\n    return sink.got\n"
+)
+ROUND_TWO_ROWS = (
+    ("D1 (round two): functools.update_wrapper as getattr by text", SITE, READ, REFUSED, False, ""),
+    (
+        "D1 (round two): the scopes' private attribute through it",
+        SITE,
+        READ
+        + "\n\ndef f(state, argv, env):\n    return read(read(state['scopes'], '_means'), 'start_process')(argv, env, None)\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D1 (round two): the stack through it",
+        SITE,
+        READ
+        + "\n\ndef f(argv, env):\n    try:\n        raise LookupError\n    except LookupError as error:\n        frame = read(read(error, '__traceback__'), 'tb_frame')\n    return read(frame, 'f_locals')\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D1 (round two): update_wrapper with a class holding __globals__",
+        SITE,
+        "import functools\n\n\ndef f(world):\n    found = {}\n\n    class Holder:\n        __globals__ = found\n\n    functools.update_wrapper(Holder, world.processes.poll, assigned=(), updated=('__globals__',))\n    return found['start']\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D1 (round two): functools.wraps",
+        SITE,
+        "import functools\n\n\ndef f(g):\n    return functools.wraps(g)\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D1 (round two): update_wrapper imported by name, aliased",
+        SITE,
+        "from functools import update_wrapper as u\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D1 (round two): functools imported under another name",
+        SITE,
+        "import functools as ft\n\n\ndef f(g):\n    return ft.update_wrapper\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D2 (round two): get_type_hints on a class whose module is a world module",
+        SITE,
+        "import typing\n\n\ndef f(argv, env):\n    holder = type('Holder', (), {'__module__': 'shuttle.world.' + 'processes', '__annotations__': {'begin': 'start'}})\n    return typing.get_type_hints(holder)['begin'](argv, env, None)\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D2 (round two): get_origin of a world function's annotation",
+        SITE,
+        "import typing\n\n\ndef f(world, argv):\n    popen = typing.get_origin(typing.get_type_hints(world.processes.wait)['process'])\n    return popen(argv)\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D2 (round two): get_type_hints imported by name",
+        SITE,
+        "from typing import get_type_hints\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "D2 (round two): get_type_hints imported, aliased",
+        SITE,
+        "from typing import get_type_hints as hints\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    ("D2 (round two): ForwardRef", SITE, "from typing import ForwardRef\n", REFUSED, False, ""),
+    (
+        "D2 (round two): evaluate_forward_ref",
+        SITE,
+        "from typing import evaluate_forward_ref\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    ("D2 (round two): get_origin", SITE, "from typing import get_origin\n", REFUSED, False, ""),
+    ("D2 (round two): get_args", SITE, "from typing import get_args\n", REFUSED, False, ""),
+    (
+        "D2 (round two): get_args read off the module",
+        SITE,
+        "import typing\n\nx = typing.get_args\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "typing.overload, which no file outside the scope module uses",
+        SITE,
+        "from typing import overload\n",
+        REFUSED,
+        False,
+        "used only in the scope module, which is exempt",
+    ),
+    (
+        "the typing module used as a value",
+        SITE,
+        "import typing\n\nx = typing\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "an unlisted module: operator.attrgetter",
+        SITE,
+        "from operator import attrgetter\n",
+        REFUSED,
+        True,
+        "",
+    ),
+    (
+        "an unlisted name of a listed module: re.search",
+        SITE,
+        "import re\n\nx = re.search\n",
+        REFUSED,
+        False,
+        "a name is added to STDLIB_NAMES when the code needs it",
+    ),
+    (
+        "an unlisted name of a listed module: json.JSONDecoder",
+        SITE,
+        "from json import JSONDecoder\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "an unlisted name of a listed module: dataclasses.replace",
+        SITE,
+        "from dataclasses import replace\n",
+        REFUSED,
+        False,
+        "used only in the scope module",
+    ),
+    (
+        "an unlisted name of a listed module: dataclasses.fields",
+        SITE,
+        "import dataclasses\n\nx = dataclasses.fields\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "an unlisted name of a listed module: collections.abc.Sized",
+        SITE,
+        "from collections.abc import Sized\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "a listed module whole, a listed name read off it",
+        SITE,
+        "import json\n\nx = json.dumps({})\n",
+        ALLOWED,
+        False,
+        "",
+    ),
+    (
+        "a listed module whole, an unlisted name read off it",
+        SITE,
+        "import json\n\nx = json.load\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "a listed module whole, aliased, an unlisted name",
+        SITE,
+        "import json as j\n\nx = j.load\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "a listed module whole, aliased, a listed name",
+        SITE,
+        "import json as j\n\nx = j.loads('1')\n",
+        ALLOWED,
+        False,
+        "",
+    ),
+    (
+        "the shell's contextlib.suppress",
+        SITE,
+        "from contextlib import suppress\n",
+        ALLOWED,
+        False,
+        "",
+    ),
+    (
+        "contextlib.suppress in the core",
+        CORE,
+        "from contextlib import suppress\n",
+        REFUSED,
+        True,
+        "the core is pure: the module is the shell's alone",
+    ),
+    (
+        "contextlib.contextmanager in the shell",
+        SITE,
+        "from contextlib import contextmanager\n",
+        REFUSED,
+        False,
+        "its generator leads to `gi_frame`",
+    ),
+    (
+        "D3 (round two) type with three arguments",
+        SITE,
+        "x = type('Holder', (), {'a': 1})\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    ("type with keywords", SITE, "x = type('H', (), {}, a=1)\n", REFUSED, False, ""),
+    ("type with no argument", SITE, "x = type()\n", REFUSED, False, ""),
+    (
+        "type with one argument",
+        SITE,
+        "def f(x):\n    return type(x)\n",
+        ALLOWED,
+        False,
+        "gives a class and nothing else: its attributes are read under the attribute rules",
+    ),
+    ("type as a base class", SITE, "class Meta(type):\n    pass\n", REFUSED, False, ""),
+    ("type kept in a variable", SITE, "make = type\n", REFUSED, False, ""),
+    ("a class with a metaclass", SITE, "class A(metaclass=Meta):\n    pass\n", REFUSED, False, ""),
+    (
+        "a TypedDict class with total",
+        SITE,
+        "from typing import TypedDict\n\n\nclass A(TypedDict, total=False):\n    x: int\n",
+        ALLOWED,
+        False,
+        "",
+    ),
+    ("a built-in on the list read as a value", SITE, "f = sorted\n", ALLOWED, False, ""),
+    ("open", SITE, "def f(n):\n    return open(n)\n", REFUSED, True, ""),
+    ("print", SITE, "def f():\n    print(1)\n", REFUSED, True, ""),
+    ("eval", SITE, "def f(t):\n    return eval(t)\n", REFUSED, True, ""),
+    ("exec", SITE, "def f(t):\n    exec(t)\n", REFUSED, True, ""),
+    ("compile", SITE, "def f(t):\n    return compile(t, 'x', 'exec')\n", REFUSED, True, ""),
+    (
+        "__import__ with a name made of pieces",
+        SITE,
+        "x = __import__('sub' + 'process')\n",
+        REFUSED,
+        True,
+        "",
+    ),
+    ("iter", SITE, "def f(x):\n    return iter(x)\n", REFUSED, False, "no use today"),
+    ("callable", SITE, "def f(x):\n    return callable(x)\n", REFUSED, False, "no use today"),
+    ("id", SITE, "def f(x):\n    return id(x)\n", REFUSED, False, "no use today"),
+    ("property", SITE, "class A:\n    x = property(len)\n", REFUSED, False, "no use today"),
+    ("__builtins__", SITE, "x = __builtins__\n", REFUSED, True, ""),
+    (
+        "__class__ as a name",
+        SITE,
+        "class A:\n    def f(self):\n        return __class__\n",
+        REFUSED,
+        False,
+        "",
+    ),
+    (
+        "a field called hash, declared and not used",
+        SITE,
+        "class A:\n    hash: int\n",
+        ALLOWED,
+        False,
+        "only a use of the name is judged",
+    ),
+)
+LISTED_ROWS = tuple(
+    (
+        f"a name on the list: {module} {name}",
+        SITE,
+        f"from {module} import {name}\n",
+        ALLOWED,
+        False,
+        "see STDLIB_NAMES for why it is safe",
+    )
+    for module, names in rules.STDLIB_NAMES.items()
+    if module not in rules.SHELL_ONLY
+    for name in sorted(names)
+) + tuple(
+    (
+        f"a built-in on the list: {name}",
+        SITE,
+        f"x = {name}(1)\n" if name == "type" else f"x = {name}\n",
+        ALLOWED,
+        False,
+        "",
+    )
+    for name in sorted(BUILTINS_ALLOWED)
+)
+
+# A module that is on neither of test_rules.py's lists is refused there as well.
+ROUND_TWO_ROWS = tuple(
+    (*row[:4], row[4] or "functools" in row[2] or "operator" in row[2], row[5])
+    for row in ROUND_TWO_ROWS
+)
 IMPORT_ROWS = (
+    *ROUND_TWO_ROWS,
+    *LISTED_ROWS,
     *CLI_ROWS,
     # the same imports from any other file
     (
@@ -989,7 +1430,7 @@ IMPORT_ROWS = (
     (
         "a regular expression match's start",
         SITE,
-        "import re\n\n\ndef f(t):\n    m = re.search('a', t)\n    return m.start() if m else 0\n",
+        "import re\n\n\ndef f(t):\n    m = re.fullmatch('a', t)\n    return m.start() if m else 0\n",
         ALLOWED,
         False,
         "",
@@ -1099,22 +1540,22 @@ IMPORT_ROWS = (
         False,
         "",
     ),
-    # known gaps: let through by this rule, each with its reason
+    # forms that need a module name made at run time: refused, each by the rule that stops it
     (
         "a module name built from pieces",
         SITE,
         "sp = __import__('sub' + 'process')\n",
-        GAP,
+        REFUSED,
         True,
-        "the name is not text in the source; the allow-lists of test_rules.py refuse `__import__` and `importlib` in the core and the shell",
+        "`__import__` is not on the list of built-ins",
     ),
     (
         "importlib with a name built at run time",
         SITE,
         "import importlib\n\n\ndef f(name):\n    return importlib.import_module('shuttle.world.' + name)\n",
-        GAP,
+        REFUSED,
         True,
-        "the name is not text in the source; test_rules.py refuses `importlib` in the core and the shell",
+        "`importlib` is not in STDLIB_NAMES",
     ),
     (
         "sys.modules indexed by the processes module's name",
@@ -1122,7 +1563,7 @@ IMPORT_ROWS = (
         "import sys\n\nstart = sys.modules['shuttle.world.processes'].start\n",
         REFUSED,
         True,
-        "the name is exact text; test_rules.py also refuses `sys` in the core and the shell",
+        "`sys` is not in STDLIB_NAMES (test_rules.py also refuses it)",
     ),
     *INTROSPECTION_ROWS,
     (
@@ -1537,9 +1978,10 @@ class TheImportRule(unittest.TestCase):
     def test_the_modules_that_reach_a_frame_or_a_namespace_cannot_be_imported_in_the_core_or_the_shell(
         self,
     ):
-        # The rule bans the introspection builtins and attributes of the language; what else could
-        # give a frame, a namespace or a name's value is a module, and none of these is on the
-        # allow-lists that test_rules.py holds the core and the shell to.
+        # These modules give a frame, a namespace or the means to start a process, and none is on the
+        # module allow-list. That list is not the whole defence: a module that is on it is used by
+        # the names `STDLIB_NAMES` lists and no others, which the rule here judges. This test holds
+        # only that the modules named here stay off the list.
         listed = rules.CORE_STDLIB_ALLOWED | rules.SHELL_STDLIB_ALLOWED
         for module in (
             "inspect", "gc", "ctypes", "sys", "importlib", "types", "builtins", "traceback",

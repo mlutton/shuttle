@@ -50,29 +50,54 @@ report = importlib.import_module("report")  # find_markers: the one definition o
 IMPORTS = importlib.import_module("hostile.imports_table").IMPORTS
 SUPPRESSIONS = importlib.import_module("hostile.suppressions_table").SUPPRESSIONS
 
-# Standard library modules a core module may import: each touches nothing. A module not on
-# this list is refused in the core, so a module nobody thought of (codecs, zipfile, fcntl)
-# fails closed.
-CORE_STDLIB_ALLOWED = frozenset(
-    {
-        "__future__",  # compiler directives only
-        "collections",  # containers (collections.abc: Mapping, Sequence, ...)
-        "dataclasses",  # plain records
-        "enum",  # plain enumerations
-        "functools",  # pure helpers over functions
-        "hashlib",  # a hash of text it was handed: the instruction against its hash
-        "itertools",  # pure iteration helpers
-        "json",  # dumps and loads over values; files are the shell's (nothing here opens one)
-        "math",  # arithmetic
-        "re",  # pattern matching over text
-        "typing",  # annotations
-    }
-)
-
-# The shell touches nothing itself, so it gets the core's list and one more that touches nothing.
-SHELL_STDLIB_ALLOWED = CORE_STDLIB_ALLOWED | {
-    "contextlib",  # suppress, and the like: control flow only
+# The standard library a module of the core or the shell may use: each module with the names of
+# it that may be used, which are those the code uses today, each a name that reads nothing by a
+# name made at run time. A module not on this table is refused, so a module nobody thought of
+# (codecs, zipfile, fcntl) fails closed; a name of a listed module not on its list is refused
+# too (tests/by_value/test_only_the_scope_module_starts_a_scope.py judges the names), so that a
+# helper that takes an attribute's or a module's name as text (`functools.update_wrapper`,
+# `typing.get_type_hints`, `typing.get_origin`) is not reached by being in an allowed module.
+# A name is added when the code needs it, after asking of it: does it read an attribute, a frame
+# or a module's namespace, or evaluate a name, from text or from an annotation?
+STDLIB_NAMES = {
+    "collections.abc": frozenset({"Callable", "Iterable", "Iterator", "Mapping", "Sequence"}),
+    "contextlib": frozenset({"suppress"}),  # control flow only; the shell's alone, see below
+    "dataclasses": frozenset({"dataclass"}),  # plain records
+    "hashlib": frozenset({"sha256"}),  # a hash of text it was handed
+    "json": frozenset({"dumps", "loads"}),  # over values; files are the shell's
+    "math": frozenset({"isfinite"}),  # arithmetic
+    "re": frozenset({"compile", "escape", "fullmatch", "sub"}),  # pattern matching over text
+    # Annotations and type-level forms only. None evaluates a name or returns an object built
+    # from an annotation: `Any`, `Final`, `Literal`, `NotRequired`, `TypeGuard` and `TextIO` are
+    # markers; `Protocol`, `TypedDict` and `NamedTuple` make a class from its own body; `cast`
+    # returns its second argument; `assert_never` raises.
+    "typing": frozenset(
+        {
+            "Any",
+            "Final",
+            "Literal",
+            "NamedTuple",
+            "NotRequired",
+            "Protocol",
+            "TextIO",
+            "TypeGuard",
+            "TypedDict",
+            "assert_never",
+            "cast",
+        }
+    ),
 }
+# The one module that is the shell's alone: the core is pure and has no use of it.
+SHELL_ONLY = frozenset({"contextlib"})
+
+
+def _tops(names):
+    return frozenset(module.split(".")[0] for module in names)
+
+
+CORE_STDLIB_ALLOWED = _tops(m for m in STDLIB_NAMES if m not in SHELL_ONLY)
+# The shell touches nothing itself, so it gets the core's list and the one more that touches nothing.
+SHELL_STDLIB_ALLOWED = _tops(STDLIB_NAMES)
 
 # Where an allow-list holds, a standard library module not on it is refused. The world may
 # import anything the linter does not ban: it is where the libraries that reach the world live.
