@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-from shuttle.core import exit_codes
+from shuttle.core import exit_codes, fixed
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
@@ -246,7 +246,7 @@ class RunsWithNoSetupOrClosingCallAreAsTheyWere(real_run.RealRun):
         self.assertEqual(receipt["executor_driver"]["tokens_in"], value(1000))
         self.assertEqual(receipt["executor_driver"]["tokens_out"], value(50))
         self.assertEqual(receipt["executor_driver"]["tokens_cached"], value(0))
-        self.assertEqual(self.outcome()["header"]["record_version"], 11)
+        self.assertEqual(self.outcome()["header"]["record_version"], fixed.RECORD_VERSION)
 
     def test_a_judge_run_keeps_its_token_fields_and_the_new_ones_are_none(self):
         doc = self.document_for_a_tool("judge", "Do the task.")

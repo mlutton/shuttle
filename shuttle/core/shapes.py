@@ -697,6 +697,9 @@ class ProcessOperations:
     read_report: Callable[
         [Process], str
     ]  # what the child wrote to its report so far (nothing if it had none); never waits
+    unscoped_children: Callable[
+        [], Sequence[str]
+    ]  # the command line of each running child of this process that `ScopeMeans.start_process` did not start, as one text of bounded length; OSError when the children cannot be listed
 
 
 @dataclass(frozen=True, slots=True)

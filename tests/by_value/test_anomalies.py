@@ -23,6 +23,7 @@ class TheFixedListOfKinds(unittest.TestCase):
                 "two_session_ids": "count",
                 "session_id_not_shaped_like_one": "count",
                 "box_not_seen_empty": "call",
+                "child_not_started_by_the_scope_module": "command",
                 "entries_left_out": "count",
             },
         )
@@ -38,9 +39,10 @@ class TheFixedListOfKinds(unittest.TestCase):
             statement_left=True,
             session_ids={"named": 2, "differ": True, "unshaped": True},
             boxes_not_empty=["instruction", "closing"],
+            unscoped_children=["sleep 30"],
         )
         kinds = [k for k in fixed.ANOMALY_KINDS if k != "entries_left_out"]
-        self.assertEqual([e["kind"] for e in every], [*kinds, "box_not_seen_empty"])
+        self.assertEqual([e["kind"] for e in every], [*kinds[:-1], "box_not_seen_empty", kinds[-1]])
         for entry in every:
             self.assertEqual(set(entry), {"kind", fixed.ANOMALY_KINDS[entry["kind"]]})
 

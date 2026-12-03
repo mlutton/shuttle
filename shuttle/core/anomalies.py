@@ -5,6 +5,14 @@ table over plain facts; the shell gathers the facts. Recording only: nothing her
 decision about the ending, the statement or another field, and an entry holds the fact that
 makes it checkable (a path relative to the run area, a count, which call), never what a file holds
 and never a name the executor chose: a path is one the run itself reads.
+
+The one kind that holds a command line (`child_not_started_by_the_scope_module`) names a process
+that some code of Shuttle started, not one the executor started. That rests on a condition: the
+executor runs inside bubblewrap's own process space and Shuttle's process is not a child
+subreaper, so an orphan of the executor is never reparented to Shuttle's process and is never
+among the children listed. `tests/by_value/test_an_orphan_of_the_executor_is_not_ours.py` fails
+if either half stops holding. A command line is still cut and made printable, since a path
+Shuttle passes to a child may come from the document.
 """
 
 from collections.abc import Mapping, Sequence
@@ -47,6 +55,8 @@ def entries(facts: Mapping[str, Any]) -> list[Entry]:
         closing call gives the statement.
       session_ids: `SessionIdFacts` of the first call's event stream, or missing.
       boxes_not_empty: the calls after which the box was not seen empty.
+      unscoped_children: the command line of each running child of the process that the scope
+        module did not start, as the world gives them.
     A fact that is missing makes no entry.
     """
     links: list[Entry] = []
@@ -71,4 +81,11 @@ def entries(facts: Mapping[str, Any]) -> list[Entry]:
     for call in fixed.ANOMALY_CALLS:
         if call in facts.get("boxes_not_empty", ()):
             found.append(_entry("box_not_seen_empty", call))
+    found += _capped(
+        "child_not_started_by_the_scope_module",
+        [
+            _entry("child_not_started_by_the_scope_module", command)
+            for command in facts.get("unscoped_children", ())
+        ],
+    )
     return found

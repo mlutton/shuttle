@@ -8,7 +8,7 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 1
-RECORD_VERSION = 11
+RECORD_VERSION = 12
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do.
 NOTICE_VERSION = 2
@@ -55,6 +55,7 @@ ANOMALY_KINDS = {
     "two_session_ids": "count",  # how many `thread.started` lines the stream holds
     "session_id_not_shaped_like_one": "count",  # likewise
     "box_not_seen_empty": "call",  # one of ANOMALY_CALLS
+    "child_not_started_by_the_scope_module": "command",  # its command line, cut at a fixed length
     # Said once for a kind that has more entries than ANOMALY_LIMIT: `count` is how many of that
     # kind were seen and `of` names the kind.
     "entries_left_out": "count",

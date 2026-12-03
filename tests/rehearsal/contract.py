@@ -772,6 +772,36 @@ class ContractCases:
     def ended(self, process):
         return ended(self.world, process)
 
+    def listing(self):
+        """The command lines of the children the means did not start."""
+        return self.world.processes.unscoped_children()
+
+    def needs_the_listing(self):
+        """Skipped where the operation is not there yet (the harness comes first in a change
+        that adds it)."""
+        if not hasattr(self.world.processes, "unscoped_children"):
+            self.skipTest("the world has no listing of unscoped children yet")
+
+    def test_a_child_not_started_through_the_means_is_listed_by_its_command_line(self):
+        self.needs_the_listing()
+        stray = self.harness.start_outside_the_scope("sleeps_apart")
+        self.addCleanup(self.harness.end_the_stray, stray)
+        self.assertEqual(self.listing().count(self.harness.command_line("sleeps_apart")), 1)
+
+    def test_a_child_started_through_the_means_and_still_running_is_not_listed(self):
+        self.needs_the_listing()
+        process = self.start("sleeps")
+        self.assertIsNone(self.world.processes.poll(process))
+        self.assertNotIn(self.harness.command_line("sleeps"), self.listing())
+        self.harness.end(process)
+        self.assertTrue(self.ended(process))  # waited for, so nothing is left to warn of
+
+    def test_a_child_not_started_through_the_means_is_not_listed_once_it_has_ended(self):
+        self.needs_the_listing()
+        stray = self.harness.start_outside_the_scope("sleeps_apart")
+        self.harness.end_the_stray(stray)
+        self.assertNotIn(self.harness.command_line("sleeps_apart"), self.listing())
+
     def test_a_program_that_can_be_found_is_found_and_one_that_cannot_is_not(self):
         found = self.world.processes.find_program(self.harness.argv("exits_at_once")[0])
         self.assertIsInstance(found, str)
