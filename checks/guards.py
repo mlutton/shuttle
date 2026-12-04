@@ -22,7 +22,8 @@ from names import escape_name, fenced
 # tests/hostile/ holds the attack lists the rule tests loop (a deleted row is a weaker guard), so
 # it is a guard folder and a file put there needs no listing by hand; so is tests/boundary/,
 # whose assertions are what refuse a reach outside the box (loosening one passes a check it
-# should fail). A file in a guard folder is not also named below. The files named below are
+# should fail); so is contract/, the published contract with callers (a change to it changes
+# what callers rely on). A file in a guard folder is not also named below. The files named below are
 # the tests that are themselves rules, or that loop a table: a test file that imports from
 # `hostile` must be named here (tests/by_value/test_check_helpers.py pins that).
 GUARD_FOLDERS = (
@@ -32,6 +33,7 @@ GUARD_FOLDERS = (
     ".claude/agents/",
     "tests/hostile/",
     "tests/boundary/",
+    "contract/",
 )
 GUARD_FILES = (
     "pyproject.toml",

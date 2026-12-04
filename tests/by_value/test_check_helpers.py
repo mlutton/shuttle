@@ -94,6 +94,17 @@ class GuardChangesTest(unittest.TestCase):
             [],
         )
 
+    def test_the_contract_folder_is_a_guard_folder_and_a_look_alike_is_not(self):
+        self.assertIn("contract/", guards.GUARD_FOLDERS)
+        self.assertEqual(
+            self.guards_in("contract/a.json", "contract/sub/b.py"),
+            ["contract/a.json", "contract/sub/b.py"],
+        )
+        self.assertEqual(
+            self.guards_in("contractx/foo", "contracts.md", "docs/contract/a.md"),
+            [],
+        )
+
     def test_no_guard_file_named_by_hand_is_already_in_a_guard_folder(self):
         for path in guards.GUARD_FILES:
             with self.subTest(path=path):
