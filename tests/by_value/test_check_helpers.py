@@ -84,6 +84,8 @@ class GuardChangesTest(unittest.TestCase):
             "tests/by_value/test_contract.py",
             "tests/by_value/test_contract_lock.py",
             "tests/by_value/test_field_tables.py",
+            "tests/by_value/test_statement_shape.py",
+            "tests/by_value/test_caller_statement_shape.py",
             "tests/boundary/test_reach.py",
             "tests/boundary/test_planted_files.py",
             "tests/boundary/sub/a_new_one.py",
