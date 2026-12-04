@@ -72,7 +72,7 @@ class TheCallersShapeThroughTheRealCommand(real_run.RealRun):
         self.assertEqual(kept, statements.statement_from_shape(VERDICT))
         self.assertEqual(list(kept), ["verdict", "reasons", "findings"])
         sent = self.kept("closing-sent").decode()
-        self.assertIn("- verdict: one of: correct, wrong. Whether the work is right.", sent)
+        self.assertIn('- verdict: one of: "correct", "wrong". Whether the work is right.', sent)
         self.assertNotIn("claim", got["executor"])
 
     def test_an_answer_that_does_not_fit_the_shape_is_wrong_shaped_and_the_work_stands(self):
@@ -119,7 +119,9 @@ class TheCallersShapeThroughTheRealCommand(real_run.RealRun):
                 r["payload"]["text"] for r in map(json.loads, f) if r["type"] == "user_message"
             ]
         self.assertEqual(len(prompts), 1)
-        self.assertIn("- verdict: one of: correct, wrong. Whether the work is right.", prompts[0])
+        self.assertIn(
+            '- verdict: one of: "correct", "wrong". Whether the work is right.', prompts[0]
+        )
         self.assertIn("- findings: a list (it may be empty) of an object with exactly", prompts[0])
 
     def test_a_request_refused_at_the_input_check_starts_nothing(self):
