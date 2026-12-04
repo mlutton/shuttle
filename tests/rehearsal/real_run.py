@@ -92,7 +92,7 @@ class RealRun(unittest.TestCase):
 
     def document(self, script, arguments=(), request_id="r-1", limit=60):
         return {
-            "format_version": 1,
+            "format_version": 2,
             "request_id": request_id,
             "records_location": self.records,
             "place": self.place,
@@ -110,8 +110,10 @@ class RealRun(unittest.TestCase):
     @staticmethod
     def expecting_a_statement(doc, location, instruction="Do the task."):
         """The document as a kind that expects a statement takes it: the kind, where the statement
-        goes, and the instruction with its hash, which that kind must have."""
-        doc["kind"], doc["statement_location"] = "judge", location
+        goes, the shape of the statement (the example one) and the instruction with its hash, which
+        that kind must have."""
+        doc["kind"], doc["statement_location"] = "statement_in_notice", location
+        doc["statement_shape"] = statements.example_shape()
         doc["instruction"] = instruction
         doc["instruction_hash"] = hashlib.sha256(instruction.encode("utf-8")).hexdigest()
         return doc
@@ -214,7 +216,9 @@ class RealRun(unittest.TestCase):
             with open(os.path.join(folder, os.path.basename(name)), "w") as f:
                 f.write(text)
 
-    def document_for_a_tool(self, kind="build", instruction="Do the task.", **extra):
+    def document_for_a_tool(
+        self, kind="statement_in_closing_call", instruction="Do the task.", **extra
+    ):
         """A document for the first driver whose tool is a program of its own, of a kind that
         expects a statement (its location is in this test's own folder) unless `kind` is plain.
         `extra` is added to the document."""

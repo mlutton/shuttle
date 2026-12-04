@@ -12,6 +12,7 @@ import json
 from shuttle.core import boundary
 from shuttle.shell import run
 
+from rehearsal import statements
 from rehearsal.simulated_world import SimulatedWorld
 
 RECORDS = "/records"
@@ -22,7 +23,7 @@ REQUEST_ID = "inj-1"
 
 def document(command="tool", limit=30, **extra):
     doc = {
-        "format_version": 1,
+        "format_version": 2,
         "request_id": REQUEST_ID,
         "records_location": RECORDS,
         "place": PLACE,
@@ -36,6 +37,8 @@ def document(command="tool", limit=30, **extra):
     if doc["kind"] != "plain" and "instruction" not in doc:  # a kind with a statement needs one
         doc["instruction"] = "Do the task."
         doc["instruction_hash"] = hashlib.sha256(doc["instruction"].encode()).hexdigest()
+    if doc["kind"] != "plain" and "statement_shape" not in doc:  # and the shape of its statement
+        doc["statement_shape"] = statements.example_shape()
     return doc
 
 

@@ -111,7 +111,9 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
 
 from rehearsal import statements
 
-SCRIPT = statements.SOURCE + r"""
+SCRIPT = (
+    statements.SOURCE
+    + r"""
 import glob, json, os, re, shutil, subprocess, sys, time, uuid
 
 arguments = sys.argv[1:]
@@ -468,3 +470,4 @@ if directives.get("closing-drop"):
     statement.pop(directives["closing-drop"], None)
 finish(json.dumps(statement))
 """
+)

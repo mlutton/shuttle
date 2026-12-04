@@ -38,10 +38,15 @@ def statement_from_shape(shape):
 SOURCE = inspect.getsource(statement_from_shape)
 
 
+def example_shape():
+    """The example statement shape file's shape, as a request carries it."""
+    with open(EXAMPLE_FILE, encoding="utf-8") as f:
+        return {"fields": json.load(f)["fields"]}
+
+
 def shape_of(document):
     """The shape the stand-in writes its statement in for a request document: the one the request
     carries, and for a request that carries none the example file's (today's statement)."""
     if document.get("statement_shape") is not None:
         return document["statement_shape"]
-    with open(EXAMPLE_FILE, encoding="utf-8") as f:
-        return {"fields": json.load(f)["fields"]}
+    return example_shape()
