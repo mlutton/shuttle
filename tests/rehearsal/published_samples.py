@@ -32,15 +32,15 @@ VERDICT_SHAPE = {
 }
 # Shapes published with their hash, so a caller in any language can check its own way of writing the
 # hash. The last holds characters whose writing differs between encoders: text outside ASCII (in a
-# description and in a word), a character outside the Basic Multilingual Plane, a quotation mark, a
-# backslash, a line break and a control character.
+# description and in a word), a character outside the Basic Multilingual Plane, a quotation mark and a
+# backslash (a shape refuses a description with a line break or a control character).
 NON_ASCII_SHAPE = {
     "fields": [
         {
             "name": "verdict",
             "kind": "word",
             "words": ["bestanden", "nicht bestanden", "\u00e9chou\u00e9", "\u5408\u683c"],
-            "about": 'Das Urteil \u2014 caf\u00e9, \u65e5\u672c\u8a9e, \U0001f600; say "why" with a back\\slash,\nand a tab:\t\u0001.',
+            "about": 'Das Urteil \u2014 caf\u00e9, \u65e5\u672c\u8a9e, \U0001f600; say "why" with a back\\slash.',
         }
     ]
 }
