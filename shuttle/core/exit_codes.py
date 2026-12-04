@@ -27,6 +27,14 @@ TABLE = (
     ),
 )
 
+# The check form's exit codes (python3 -m shuttle check). It writes no record, so they say whether
+# the check could be made, not how a run ended. The words are those of the module docstring of
+# `shuttle.shell.check_form`, which a test holds them to.
+CHECK_TABLE = (
+    (0, "the check ran to its end, passing or refusing"),
+    (1, "the document could not be read far enough to check"),
+)
+
 
 def _is(pair: Pair, expected: object) -> bool:
     # `False == 0` in Python, so a boolean is not an exit code of 0.

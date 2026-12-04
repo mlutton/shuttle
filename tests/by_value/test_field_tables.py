@@ -1,5 +1,8 @@
 """The tables of fields in `shuttle.core.fixed` say what the code does.
 
+These tests pin behaviour the code already had: they were written with the tables, to hold the
+tables to the checks, not to change a check.
+
 The contract's request and outcome shapes are generated from them, so a table that drifted from the
 checks would publish a shape the code does not hold. Each row of the request table is tried against
 the real check on the simulated world: a field left out, and a value of the wrong type for it. The
@@ -111,6 +114,14 @@ class TheRequestTable(unittest.TestCase):
             doc[name] = "maybe" if isinstance(kind_of_value, tuple) else BAD[kind_of_value]
             with self.subTest(field=name):
                 self.assertTrue(verdict(doc).startswith("check: refused"))
+
+    def test_a_field_the_check_refuses_empty_is_typed_as_one_that_may_not_be_empty(self):
+        for name in ("parent_session", "asked_by", "place"):
+            doc = document("judge")
+            doc[name] = ""
+            with self.subTest(field=name):
+                self.assertTrue(verdict(doc).startswith("check: refused"))
+                self.assertEqual(fixed.REQUEST_FIELDS[name][0], "nonblank")
 
     def test_a_field_only_a_statement_kind_takes_is_refused_in_another(self):
         doc = document("plain")

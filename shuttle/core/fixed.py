@@ -258,7 +258,7 @@ RECEIPT_VALUE_TYPES = (
     "kept",  # an object {kept_at, hash}: where Shuttle kept a file, and the file's hash
     "part",  # one call's record (`shuttle.core.parts.part_record`)
     "anomalies",  # a list of entries (`ANOMALY_KINDS`)
-    "unspecified",  # a field no step fills yet: today it holds none or not built, never a value
+    "unspecified",  # a field no step gives a value yet; what a caller may rely on is its states
 )
 _SEEN = (VALUE, NONE, CANNOT_TELL)
 RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
@@ -391,8 +391,8 @@ REQUEST_FIELDS: dict[str, tuple[str | tuple[str, ...], str]] = {
     "thread": ("nonblank", "always"),
     "round": ("integer", "always"),
     "kind": ("kind", "always"),
-    "parent_session": ("text", "optional"),
-    "asked_by": ("text", "optional"),
+    "parent_session": ("nonblank", "optional"),
+    "asked_by": ("nonblank", "optional"),
     "time_limit_seconds": ("time", "always"),
     "environment": ("names", "optional"),
     "executor": ("executor", "always"),
@@ -402,7 +402,7 @@ REQUEST_FIELDS: dict[str, tuple[str | tuple[str, ...], str]] = {
     "gates": ("gates", "optional"),
     "statement_location": ("text", "only_with_statement"),
     "reach": ("reach", "optional"),
-    "place": ("text", "always"),  # the input check refuses a document without one
+    "place": ("nonblank", "always"),  # the input check refuses a document without one
     "freeze_limit_seconds": ("time", "optional"),
     "memory_limit_bytes": ("memory", "optional"),
     "network": (("on", "off"), "optional"),

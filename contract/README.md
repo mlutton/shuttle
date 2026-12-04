@@ -45,8 +45,9 @@ name under `x-reasons-by-ending` (which the validator does not enforce).
 
 Some fields have no value type yet: `observed_runtime`, `delivered`, `delivery_branch`,
 `delivery_branch_reason`, `peak_memory_bytes`, `processor_time_seconds`, `files_list_kept_file`,
-`load_lists_kept_file` and `refused_actions`. Nothing fills them. Today each holds `none` or
-`not built`, and a caller must not rely on any value there.
+`load_lists_kept_file` and `refused_actions`. Nothing gives them a value today, and a caller must
+not rely on one. What they can hold is their states, which `outcome.schema.json` lists for each:
+`none`, `cannot tell` or `not built`, depending on the field.
 
 The ending `asked_for_a_human` is listed, and has no sample: Shuttle does not write it yet.
 
@@ -62,9 +63,9 @@ reference, and its closing commit is the opening commit.
 
 ## Exit codes
 
-`exit-codes.json` lists the exit codes of the run form and what each means. The check form has
-its own (0 when the check ran to its end, passing or refusing; 1 when the document could not be
-read far enough to check).
+`exit-codes.json` lists the exit codes of the run form (`codes`) and of the check form
+(`check_form`), and what each means. The check form writes no record, so its codes say whether the
+check could be made.
 
 ## Versions
 
@@ -79,10 +80,14 @@ and `exit-codes.json` states its own version in `x-contract-version`.
 - A caller refuses a version it does not know.
 
 Shuttle's tests lock this. `lock.json` holds a hash of each shape beside the version it was
-published at, and a test fails when a shape changes and its version does not. The hash is taken of
-the shape without its `x-contract-version` member, written as JSON with the keys sorted, no space
-after a comma or a colon, and the text in UTF-8; the rule is `canonical_text` in `generate.py`.
-Each version also needs an entry in `CHANGELOG.md`.
+published at, and a test fails when a shape changes and its version does not. Each version also
+needs an entry in `CHANGELOG.md`.
+
+The hash is Shuttle's own, for its own lock: it is the SHA-256 of the shape without its
+`x-contract-version` member, as `json.dumps(shape, sort_keys=True, separators=(",", ":"),
+ensure_ascii=False)` writes it in Python, encoded as UTF-8 (`canonical_text` in `generate.py`). A
+caller does not need to compute it, and this contract does not yet give callers a rule for hashing
+a document in another language, numbers included.
 
 ## Changing the files
 

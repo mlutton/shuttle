@@ -255,19 +255,19 @@ def step(state: RunState) -> None:
         record = parts.part_record(True, None, made.ended, "no_answer", made.seconds)
         result["setup_part"] = record
         if not_asked:
-            record["not_asked"] = not_asked
+            parts.add_to_part(record, "not_asked", not_asked)
         if not made.empty:  # nothing is looked at while a box may run: no comparison either
             state["setup_comparison"] = {
                 "ok": False,
                 "after_setup": True,
             }  # cannot tell, never none
-            record["checks"] = setup.check_states(named, {}, not_asked)
+            parts.add_to_part(record, "checks", setup.check_states(named, {}, not_asked))
             _end(state, "stop_not_confirmed", "")
             return
         states, answer, session, _, _ = _judge(state, checks, made, prepared)
         result["setup_total"] = state.get("setup_total", result["setup_total"])
         record["answer"] = answer
-        record["checks"] = setup.check_states(named, states, not_asked)
+        parts.add_to_part(record, "checks", setup.check_states(named, states, not_asked))
         # whatever became of the call, once its box is seen empty the place is compared with its
         # opening fingerprint, and a run that ends here shows what was found in its place fields
         place, compared = _place(state)

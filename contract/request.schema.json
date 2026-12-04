@@ -31,10 +31,12 @@
       ]
     },
     "parent_session": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "asked_by": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "time_limit_seconds": {
       "type": "number",
@@ -208,7 +210,8 @@
       "additionalProperties": false
     },
     "place": {
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "freeze_limit_seconds": {
       "type": "number",

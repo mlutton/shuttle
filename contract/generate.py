@@ -1,7 +1,10 @@
 """Writes the published contract's generated files from Shuttle's code and the stand-in's runs.
 
     python3 contract/generate.py            write every generated file
-    python3 contract/generate.py --check    say which files differ from what the code gives (exit 1)
+    python3 contract/generate.py --check    say which files differ from what the code gives
+
+Exit codes: 0 every file was written, or none differs; 1 with --check, some file differs; 2 the
+arguments were not recognised (one line on standard error says so).
 
 The shapes (`request.schema.json`, `request-record.schema.json`, `outcome.schema.json`) and the exit
 codes (`exit-codes.json`) are read from `shuttle/core`; the samples (`samples/`) are the records
@@ -24,7 +27,7 @@ for folder in (ROOT, os.path.join(ROOT, "tests")):
     if folder not in sys.path:
         sys.path.insert(0, folder)
 
-from shuttle.core import exit_codes, fixed  # noqa: E402
+from shuttle.core import exit_codes, fixed, parts  # noqa: E402
 from shuttle.core.drivers import table  # noqa: E402
 from shuttle.core.shapes import RecordHeader  # noqa: E402
 
@@ -201,24 +204,26 @@ def _pair(value_schema, states):
     }
 
 
+def _part_value(kind_of_value):
+    """The schema of one key of a part's record, from its type word in `parts.PART_FIELDS`."""
+    checks = {"propertyNames": {"enum": list(fixed.READINESS_CHECKS)}, "type": "object"}
+    return {
+        "boolean": {"type": "boolean"},
+        "text": {"type": "string"},
+        "text or null": {"type": ["string", "null"]},
+        "number or null": {"type": ["number", "null"]},
+        "call ending or null": {"enum": [None, *fixed.CALL_ENDINGS]},
+        "check states": checks | {"additionalProperties": {"type": "string"}},
+        "check reasons": checks | {"additionalProperties": {"type": "string"}},
+    }[kind_of_value]
+
+
 def _part():
-    ended = {"enum": [None, *fixed.CALL_ENDINGS]}
+    properties = {name: _part_value(kind) for name, (kind, _) in parts.PART_FIELDS.items()}
     return {
         "type": "object",
-        "properties": {
-            "asked": {"type": "boolean"},
-            "reason": {"type": ["string", "null"]},
-            "ended": ended,
-            "answer": {"type": "string"},
-            "seconds": {"type": ["number", "null"]},
-            # Only the setup part has it: each readiness check the kind carries, and how it went.
-            "checks": {
-                "type": "object",
-                "propertyNames": {"enum": list(fixed.READINESS_CHECKS)},
-                "additionalProperties": {"type": "string"},
-            },
-        },
-        "required": ["asked", "reason", "ended", "answer", "seconds"],
+        "properties": properties,
+        "required": [name for name, (_, always) in parts.PART_FIELDS.items() if always],
         "additionalProperties": False,
     }
 
@@ -376,6 +381,7 @@ def exit_codes_table():
         "title": "The exit codes of the run form (python3 -m shuttle run)",
         VERSION_KEY: exit_codes.EXIT_CODES_VERSION,
         "codes": [{"code": code, "meaning": meaning} for code, meaning in exit_codes.TABLE],
+        "check_form": [{"code": c, "meaning": m} for c, m in exit_codes.CHECK_TABLE],
     }
 
 

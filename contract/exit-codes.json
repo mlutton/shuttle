@@ -14,5 +14,15 @@
       "code": 2,
       "meaning": "a record was written, but the ending is not ended_by_itself or the executor's exit is not 0"
     }
+  ],
+  "check_form": [
+    {
+      "code": 0,
+      "meaning": "the check ran to its end, passing or refusing"
+    },
+    {
+      "code": 1,
+      "meaning": "the document could not be read far enough to check"
+    }
   ]
 }

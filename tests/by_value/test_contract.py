@@ -16,6 +16,8 @@ import unittest
 import jsonschema
 from shuttle.core import decisions as core
 from shuttle.core import exit_codes, fixed
+from shuttle.shell import check_form
+from shuttle.world import identity
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONTRACT = os.path.join(ROOT, "contract")
@@ -66,6 +68,21 @@ class TheGeneratedFilesAreTheScriptsOutput(unittest.TestCase):
 
     def test_the_script_gives_the_same_files_twice(self):
         self.assertEqual(generate.files(), generate.files())
+
+    def test_the_check_forms_exit_codes_in_the_table_are_the_ones_its_text_gives(self):
+        text = " ".join(check_form.__doc__.split())
+        self.assertEqual([c for c, _ in exit_codes.CHECK_TABLE], [0, 1])
+        for _, meaning in exit_codes.CHECK_TABLE:
+            self.assertIn(meaning, text)
+        self.assertEqual(
+            load("exit-codes.json")["check_form"],
+            [{"code": c, "meaning": m} for c, m in exit_codes.CHECK_TABLE],
+        )
+
+    def test_a_record_id_the_real_world_makes_fits_the_headers_pattern(self):
+        pattern = load("outcome.schema.json")["properties"]["header"]["properties"]["record_id"]
+        for _ in range(20):
+            jsonschema.validate(identity.new_id(), pattern)
 
     def test_the_shapes_name_the_versions_the_code_has(self):
         self.assertEqual(load("request.schema.json")["x-contract-version"], fixed.INPUT_VERSION)
@@ -193,6 +210,42 @@ class TheRecordsTheTestsAssembleFitTheOutcomeShape(unittest.TestCase):
         record = scenes.outcome(world)
         self.assertEqual(record["receipt"]["execution"]["closing_part"]["value"]["asked"], True)
         self.check.validate(record)
+
+
+class _EveryRecordItWritesFitsTheOutcomeShape:
+    """The tests of the closing call and the setup call, run again with each outcome record they
+    write held to the published shape. The records of these classes cover the setup call's own
+    keys (`not_asked`, `checks`) and the closing call's, which a record of the default run does not
+    carry."""
+
+    check = validator("outcome.schema.json")
+
+    def run_it(self, world):
+        made = super().run_it(world)  # type: ignore[misc]
+        self.check.validate(scenes.outcome(world))  # type: ignore[attr-defined]
+        return made
+
+
+class WithTheClosingCall(_EveryRecordItWritesFitsTheOutcomeShape, test_closing_call.TheClosingCall):
+    pass
+
+
+class WithTheClosingCallNotMade(
+    _EveryRecordItWritesFitsTheOutcomeShape, test_closing_call.WhenTheClosingCallIsNotMade
+):
+    pass
+
+
+class WithTheClosingCallGoingWrong(
+    _EveryRecordItWritesFitsTheOutcomeShape, test_closing_call.WhenTheClosingCallGoesWrong
+):
+    pass
+
+
+class WithTheSetupCallEndingTheRun(
+    _EveryRecordItWritesFitsTheOutcomeShape, test_closing_call.WhenTheSetupCallEndsTheRun
+):
+    pass
 
 
 class TheShapesRefuseWhatBreaksThem(unittest.TestCase):

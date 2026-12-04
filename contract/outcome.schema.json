@@ -1713,7 +1713,6 @@
                   ]
                 },
                 "checks": {
-                  "type": "object",
                   "propertyNames": {
                     "enum": [
                       "run_command",
@@ -1721,9 +1720,26 @@
                       "write_file"
                     ]
                   },
+                  "type": "object",
                   "additionalProperties": {
                     "type": "string"
                   }
+                },
+                "not_asked": {
+                  "propertyNames": {
+                    "enum": [
+                      "run_command",
+                      "read_reference",
+                      "write_file"
+                    ]
+                  },
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "reply": {
+                  "type": "string"
                 }
               },
               "required": [
