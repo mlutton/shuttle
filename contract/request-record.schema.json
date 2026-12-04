@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A Shuttle request record: <request id>.request.json",
+  "x-contract-version": 12,
+  "description": "The record Shuttle writes when it takes a request: the header, and the input document as the caller gave it, kept as text so its hash can be checked.",
+  "type": "object",
+  "properties": {
+    "header": {
+      "type": "object",
+      "properties": {
+        "record_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "record_type": {
+          "const": "request"
+        },
+        "time": {
+          "type": "string"
+        },
+        "request_id": {
+          "type": "string",
+          "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]{1,64}$"
+        },
+        "thread": {
+          "type": "string"
+        },
+        "round": {
+          "type": "integer"
+        },
+        "parent_session": {
+          "type": "string"
+        },
+        "asked_by": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "executor_name": {
+          "type": "string"
+        },
+        "record_version": {
+          "const": 12
+        }
+      },
+      "required": [
+        "record_id",
+        "record_type",
+        "time",
+        "request_id",
+        "thread",
+        "round",
+        "parent_session",
+        "asked_by",
+        "kind",
+        "executor_name",
+        "record_version"
+      ],
+      "additionalProperties": false
+    },
+    "input": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "header",
+    "input"
+  ],
+  "additionalProperties": false
+}

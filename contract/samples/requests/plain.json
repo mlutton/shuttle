@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "request_id": "inj-1",
+  "records_location": "/records",
+  "place": "/place",
+  "thread": "t",
+  "round": 1,
+  "kind": "plain",
+  "time_limit_seconds": 30,
+  "executor": {
+    "name": "command",
+    "settings": {
+      "command": "tool",
+      "arguments": []
+    }
+  }
+}

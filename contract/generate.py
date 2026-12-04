@@ -1,0 +1,417 @@
+"""Writes the published contract's generated files from Shuttle's code and the stand-in's runs.
+
+    python3 contract/generate.py            write every generated file
+    python3 contract/generate.py --check    say which files differ from what the code gives (exit 1)
+
+The shapes (`request.schema.json`, `request-record.schema.json`, `outcome.schema.json`) and the exit
+codes (`exit-codes.json`) are read from `shuttle/core`; the samples (`samples/`) are the records
+of the runs in `tests/rehearsal/published_samples.py`, made on the simulated world. Nothing here is
+written by hand, so a committed file that differs from this script's output is a defect, and a test
+fails on it (`tests/by_value/test_contract.py`). The shapes are JSON Schema, draft 2020-12.
+"""
+
+# This script reads and writes files and lines up paths; the ban on that is for the package.
+# ruff: noqa: TID251
+
+import json
+import os
+import sys
+import typing
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+for folder in (ROOT, os.path.join(ROOT, "tests")):
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+
+from shuttle.core import exit_codes, fixed  # noqa: E402
+from shuttle.core.drivers import table  # noqa: E402
+from shuttle.core.shapes import RecordHeader  # noqa: E402
+
+DRAFT = "https://json-schema.org/draft/2020-12/schema"
+VERSION_KEY = "x-contract-version"
+SHA256 = "^[0-9a-f]{64}$"
+FILES_WITH_STATEMENT = "kinds_with_statement.txt"
+FILES_WITHOUT_STATEMENT = "kinds_without_statement.txt"
+
+
+def _names(file_name):
+    with open(os.path.join(ROOT, "shuttle", "data", file_name), encoding="utf-8") as f:
+        lines = (line.strip() for line in f)
+        return [line for line in lines if line and not line.startswith("#")]
+
+
+def _character_class():
+    # A hyphen last, so it is a hyphen and not a range.
+    chars = fixed.ID_CHARACTERS.replace("-", "")
+    return f"[{chars}-]"
+
+
+# ------------------------------------------------------------------ the request
+
+_SIMPLE = {
+    "text": {"type": "string"},
+    "nonblank": {"type": "string", "minLength": 1},
+    "integer": {"type": "integer"},
+    "nonnegative": {"type": "integer", "minimum": 0},
+    "hash": {"type": "string", "pattern": SHA256},
+    "texts": {"type": "array", "items": {"type": "string"}},
+}
+
+
+def _request_type(kind_of_value):
+    """The schema of one request field's value, from its type word in `fixed.REQUEST_FIELDS`."""
+    if isinstance(kind_of_value, tuple):
+        return {"enum": list(kind_of_value)}
+    if kind_of_value in _SIMPLE:
+        return dict(_SIMPLE[kind_of_value])
+    from shuttle.core import boundary
+
+    special = {
+        "id": {"type": "string", "pattern": f"^{_character_class()}{{1,64}}$"},
+        "time": {
+            "type": "number",
+            "minimum": boundary.SHORTEST_LIMIT_SECONDS,
+            "maximum": boundary.LONGEST_LIMIT_SECONDS,
+        },
+        "memory": {
+            "type": "integer",
+            "minimum": boundary.SHORTEST_MEMORY_LIMIT_BYTES,
+            "maximum": boundary.LONGEST_MEMORY_LIMIT_BYTES,
+        },
+        "names": {
+            "type": "array",
+            "items": {"type": "string", "pattern": f"^{_character_class()}+$"},
+        },
+        "kind": {"enum": _names(FILES_WITH_STATEMENT) + _names(FILES_WITHOUT_STATEMENT)},
+        "reach": {
+            "type": "object",
+            "properties": {"visible": {"type": "array", "items": {"type": "string"}}},
+            "additionalProperties": False,
+        },
+        "executor": _executor,
+        "references": lambda: _list_of_objects(fixed.REFERENCE_FIELDS),
+        "gates": lambda: _list_of_objects(fixed.GATE_FIELDS),
+    }
+    return special[kind_of_value]() if callable(special[kind_of_value]) else special[kind_of_value]
+
+
+def _object(fields, required):
+    return {
+        "type": "object",
+        "properties": {name: _request_type(kind) for name, kind in fields.items()},
+        "required": list(required),
+        "additionalProperties": False,
+    }
+
+
+def _list_of_objects(fields):
+    return {"type": "array", "items": _object(fields, fields)}
+
+
+def _executor():
+    drivers = []
+    for name, driver in table.DRIVERS.items():
+        settings = {setting: kind for setting, (kind, _) in driver.SETTINGS.items()}
+        needed = [setting for setting, (_, required) in driver.SETTINGS.items() if required]
+        drivers.append(
+            {
+                "type": "object",
+                "properties": {"name": {"const": name}, "settings": _object(settings, needed)},
+                "required": ["name", "settings"],
+                "additionalProperties": False,
+            }
+        )
+    return {"oneOf": drivers}
+
+
+def request_schema():
+    fields = fixed.REQUEST_FIELDS
+    with_statement = _names(FILES_WITH_STATEMENT)
+    needs = [n for n, (_, r) in fields.items() if r in ("with_statement", "only_with_statement")]
+    return {
+        "$schema": DRAFT,
+        "title": "A Shuttle request: the input document",
+        VERSION_KEY: fixed.INPUT_VERSION,
+        "description": (
+            "The document a caller gives `run` and `check`. The version is the document's own "
+            "`format_version`. What a schema cannot say is checked when Shuttle runs: that the "
+            "instruction's hash is the hash of the instruction, that the place is a clean "
+            "working copy, that each reference and the statement location are as described."
+        ),
+        "type": "object",
+        "properties": {name: _request_type(kind) for name, (kind, _) in fields.items()}
+        | {"format_version": {"const": fixed.INPUT_VERSION}},
+        "required": [n for n, (_, r) in fields.items() if r == "always"],
+        "additionalProperties": False,
+        "dependentRequired": {
+            "instruction": ["instruction_hash"],
+            "instruction_hash": ["instruction"],
+        },
+        "if": {"properties": {"kind": {"enum": with_statement}}, "required": ["kind"]},
+        "then": {"required": needs},
+        "else": {"properties": {"statement_location": False}},
+    }
+
+
+# ------------------------------------------------------------------ the records
+
+
+def _header_schema(record_type):
+    hints = typing.get_type_hints(RecordHeader)
+    json_types = {str: "string", int: "integer"}
+    properties = {name: {"type": json_types[kind]} for name, kind in hints.items()}
+    properties["record_id"]["pattern"] = "^[0-9a-f]{32}$"
+    properties["request_id"] = _request_type("id")
+    properties["record_type"] = {"const": record_type}
+    properties["record_version"] = {"const": fixed.RECORD_VERSION}
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(hints),
+        "additionalProperties": False,
+    }
+
+
+def _states(names):
+    """The pair schemas for the states other than `value`, as one branch each."""
+    return [
+        {
+            "properties": {"state": {"const": s}, "value": {"type": "null"}},
+            "required": ["state", "value"],
+        }
+        for s in names
+    ]
+
+
+def _pair(value_schema, states):
+    branches = _states(s for s in states if s != fixed.VALUE)
+    branches.append(
+        {
+            "properties": {"state": {"const": fixed.VALUE}, "value": value_schema},
+            "required": ["state", "value"],
+        }
+    )
+    return {
+        "type": "object",
+        "properties": {"state": {"enum": list(states)}, "value": {}},
+        "required": ["state", "value"],
+        "additionalProperties": False,
+        "oneOf": branches,
+    }
+
+
+def _part():
+    ended = {"enum": [None, *fixed.CALL_ENDINGS]}
+    return {
+        "type": "object",
+        "properties": {
+            "asked": {"type": "boolean"},
+            "reason": {"type": ["string", "null"]},
+            "ended": ended,
+            "answer": {"type": "string"},
+            "seconds": {"type": ["number", "null"]},
+            # Only the setup part has it: each readiness check the kind carries, and how it went.
+            "checks": {
+                "type": "object",
+                "propertyNames": {"enum": list(fixed.READINESS_CHECKS)},
+                "additionalProperties": {"type": "string"},
+            },
+        },
+        "required": ["asked", "reason", "ended", "answer", "seconds"],
+        "additionalProperties": False,
+    }
+
+
+def _anomaly(kind, fact):
+    fact_types = {
+        "path": {"type": "string"},
+        "command": {"type": "string"},
+        "count": {"type": "integer"},
+    }
+    properties = {
+        "kind": {"const": kind},
+        fact: {"enum": list(fixed.ANOMALY_CALLS)} if fact == "call" else fact_types[fact],
+    }
+    if kind == "entries_left_out":
+        properties["of"] = {"enum": [k for k in fixed.ANOMALY_KINDS if k != kind]}
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+def _value_schema(kind_of_value):
+    anomalies = {
+        "type": "array",
+        "items": {"oneOf": [_anomaly(k, f) for k, f in fixed.ANOMALY_KINDS.items()]},
+    }
+    return {
+        "text": {"type": "string", "minLength": 1},
+        "integer": {"type": "integer"},
+        "number": {"type": "number"},
+        "boolean": {"type": "boolean"},
+        "hash": {"type": "string", "pattern": SHA256},
+        "hashes": {"type": "object", "additionalProperties": {"type": "string", "pattern": SHA256}},
+        "kept": {
+            "type": "object",
+            "properties": {"kept_at": {"type": "string"}, "hash": {"type": "string"}},
+            "required": ["kept_at", "hash"],
+            "additionalProperties": False,
+        },
+        "part": _part(),
+        "anomalies": anomalies,
+        "unspecified": {"not": {"type": "null"}},
+    }[kind_of_value]
+
+
+# Fields whose value is one of a fixed list.
+_WORDS = {
+    ("ending", "ending"): fixed.ENDINGS,
+    ("ending", "reason"): fixed.REASONS,
+    ("ending", "failed_step"): fixed.STEPS,
+    ("execution", "statement_asked_by"): fixed.STATEMENT_ASKED_BY,
+}
+
+
+def _field(group, name, kind_of_value, states, defs):
+    """A reference to the field's pair schema; the schemas are shared in `defs`, one for each type
+    and set of states (and one for each field that holds one of a fixed list of words)."""
+    words = _WORDS.get((group, name))
+    label = f"{group}.{name}" if words else kind_of_value
+    suffix = "any-state" if fixed.NOT_BUILT in states else "observed"
+    key = f"{label}-{suffix}"
+    if key not in defs:
+        defs[key] = _pair({"enum": list(words)} if words else _value_schema(kind_of_value), states)
+    return {"$ref": f"#/$defs/{key}"}
+
+
+def _receipt(defs):
+    groups = {}
+    for group, fields in fixed.RECEIPT_FIELDS.items():
+        properties = {
+            n: _field(group, n, kind, states, defs) for n, (kind, states) in fields.items()
+        }
+        groups[group] = {
+            "type": "object",
+            "properties": properties,
+            "required": list(properties),
+            "additionalProperties": False,
+        }
+    return {
+        "type": "object",
+        "properties": groups,
+        "required": list(groups),
+        "additionalProperties": False,
+    }
+
+
+def outcome_schema():
+    defs = {}
+    receipt = _receipt(defs)
+    return {
+        "$schema": DRAFT,
+        "title": "A Shuttle outcome record: <request id>.outcome.json",
+        VERSION_KEY: fixed.RECORD_VERSION,
+        "description": (
+            "The record Shuttle writes when a run ends or is refused. Every receipt field is a "
+            "pair of a state and a value: `value` holds the value; `none` (looked, found nothing), "
+            "`cannot tell` (could not look) and `not built` (its step is not built yet) hold null. "
+            "A field lists the states it can be in."
+        ),
+        "type": "object",
+        "properties": {"header": _header_schema("outcome"), "receipt": receipt},
+        "required": ["header", "receipt"],
+        "additionalProperties": False,
+        "$defs": defs,
+        "x-reasons-by-ending": {k: list(v) for k, v in fixed.REASONS_BY_ENDING.items()},
+        "x-failed-steps-by-ending": {k: list(v) for k, v in fixed.STEPS_BY_ENDING.items()},
+        "x-failed-steps-by-reason": {k: list(v) for k, v in fixed.STEPS_FOR_REASON.items()},
+    }
+
+
+def request_record_schema():
+    return {
+        "$schema": DRAFT,
+        "title": "A Shuttle request record: <request id>.request.json",
+        VERSION_KEY: fixed.RECORD_VERSION,
+        "description": (
+            "The record Shuttle writes when it takes a request: the header, and the input "
+            "document as the caller gave it, kept as text so its hash can be checked."
+        ),
+        "type": "object",
+        "properties": {"header": _header_schema("request"), "input": {"type": "string"}},
+        "required": ["header", "input"],
+        "additionalProperties": False,
+    }
+
+
+def exit_codes_table():
+    return {
+        "title": "The exit codes of the run form (python3 -m shuttle run)",
+        VERSION_KEY: exit_codes.EXIT_CODES_VERSION,
+        "codes": [{"code": code, "meaning": meaning} for code, meaning in exit_codes.TABLE],
+    }
+
+
+# ------------------------------------------------------------------ the samples
+
+
+def _text(value):
+    return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+
+
+def _samples():
+    from rehearsal import published_samples
+
+    files = {}
+    for scenario in published_samples.scenarios():
+        files[f"samples/outcomes/{scenario.name}.json"] = scenario.outcome_record
+        kind = scenario.document["kind"]
+        if scenario.name == f"{kind}-ended-by-itself":
+            files[f"samples/requests/{kind}.json"] = _text(scenario.document)
+            files[f"samples/request-records/{kind}.json"] = scenario.request_record
+    return files
+
+
+def files():
+    """Every generated file, by its path under `contract/`, with the text it should hold."""
+    made = {
+        "request.schema.json": _text(request_schema()),
+        "request-record.schema.json": _text(request_record_schema()),
+        "outcome.schema.json": _text(outcome_schema()),
+        "exit-codes.json": _text(exit_codes_table()),
+    }
+    return made | _samples()
+
+
+def main(argv):
+    here = os.path.join(ROOT, "contract")
+    wanted = files()
+    if argv == ["--check"]:
+        differing = [n for n, text in wanted.items() if _read(os.path.join(here, n)) != text]
+        for name in differing:
+            print(f"differs: contract/{name}")
+        return 1 if differing else 0
+    if argv:
+        print("usage: python3 contract/generate.py [--check]", file=sys.stderr)
+        return 2
+    for name, text in wanted.items():
+        path = os.path.join(here, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    return 0
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

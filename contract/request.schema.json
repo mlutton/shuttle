@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A Shuttle request: the input document",
+  "x-contract-version": 1,
+  "description": "The document a caller gives `run` and `check`. The version is the document's own `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described.",
+  "type": "object",
+  "properties": {
+    "format_version": {
+      "const": 1
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]{1,64}$"
+    },
+    "records_location": {
+      "type": "string",
+      "minLength": 1
+    },
+    "thread": {
+      "type": "string",
+      "minLength": 1
+    },
+    "round": {
+      "type": "integer"
+    },
+    "kind": {
+      "enum": [
+        "build",
+        "judge",
+        "plain"
+      ]
+    },
+    "parent_session": {
+      "type": "string"
+    },
+    "asked_by": {
+      "type": "string"
+    },
+    "time_limit_seconds": {
+      "type": "number",
+      "minimum": 1e-06,
+      "maximum": 1000000000
+    },
+    "environment": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]+$"
+      }
+    },
+    "executor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "command"
+            },
+            "settings": {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "arguments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "command",
+                "arguments"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "name",
+            "settings"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "const": "codex"
+            },
+            "settings": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "effort": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "model"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "name",
+            "settings"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "instruction": {
+      "type": "string"
+    },
+    "instruction_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hash": {
+            "type": "string",
+            "minLength": 1
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hash_source": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "hash",
+          "size",
+          "hash_source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arguments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limit_seconds": {
+            "type": "number",
+            "minimum": 1e-06,
+            "maximum": 1000000000
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "arguments",
+          "limit_seconds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "statement_location": {
+      "type": "string"
+    },
+    "reach": {
+      "type": "object",
+      "properties": {
+        "visible": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "place": {
+      "type": "string"
+    },
+    "freeze_limit_seconds": {
+      "type": "number",
+      "minimum": 1e-06,
+      "maximum": 1000000000
+    },
+    "memory_limit_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4611686018427387904
+    },
+    "network": {
+      "enum": [
+        "on",
+        "off"
+      ]
+    },
+    "changes_to_place": {
+      "enum": [
+        "allowed",
+        "not"
+      ]
+    }
+  },
+  "required": [
+    "format_version",
+    "records_location",
+    "thread",
+    "round",
+    "kind",
+    "time_limit_seconds",
+    "executor",
+    "place"
+  ],
+  "additionalProperties": false,
+  "dependentRequired": {
+    "instruction": [
+      "instruction_hash"
+    ],
+    "instruction_hash": [
+      "instruction"
+    ]
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "enum": [
+          "build",
+          "judge"
+        ]
+      }
+    },
+    "required": [
+      "kind"
+    ]
+  },
+  "then": {
+    "required": [
+      "instruction",
+      "instruction_hash",
+      "statement_location"
+    ]
+  },
+  "else": {
+    "properties": {
+      "statement_location": false
+    }
+  }
+}

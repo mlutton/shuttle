@@ -1,0 +1,18 @@
+{
+  "title": "The exit codes of the run form (python3 -m shuttle run)",
+  "x-contract-version": 1,
+  "codes": [
+    {
+      "code": 0,
+      "meaning": "a record was written, the ending is ended_by_itself and the executor's exit is 0"
+    },
+    {
+      "code": 1,
+      "meaning": "no record was written; one line on standard error says why"
+    },
+    {
+      "code": 2,
+      "meaning": "a record was written, but the ending is not ended_by_itself or the executor's exit is not 0"
+    }
+  ]
+}

@@ -7,6 +7,10 @@ receipt is the one source: the shell hands over the receipt it wrote and returns
 
 from shuttle.core.shapes import Pair, Receipt
 
+# The version of `TABLE`, published with the contract (`contract/`). It changes when a number is
+# added or removed or one's meaning changes.
+EXIT_CODES_VERSION = 1
+
 SUCCEEDED = 0
 NO_RECORD = 1
 NOT_SUCCEEDED = 2
