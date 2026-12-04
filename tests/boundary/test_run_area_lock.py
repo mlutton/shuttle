@@ -36,9 +36,9 @@ try:
     seen["lock_opened"] = True
 except OSError:
     seen["lock_opened"] = False
+go = os.open(sys.argv[2], os.O_RDWR)  # before it says it is up, so the byte let through stays
 with open(sys.argv[1], "w") as up:
     up.write(repr(seen))
-go = os.open(sys.argv[2], os.O_RDWR)
 os.read(go, 1)
 """
 
@@ -46,7 +46,7 @@ os.read(go, 1)
 def let_go(path):
     descriptor = os.open(path, os.O_RDWR)
     os.write(descriptor, b"g")
-    os.close(descriptor)  # the byte stays in the pipe while a reader has it open
+    os.close(descriptor)  # the byte stays: the script opened the pipe before it said it was up
 
 
 class RealRunInItsOwnTemporaryFolder(real_run.RealRun):

@@ -611,13 +611,14 @@ class FilterDrivers(FingerprintCase):
         # the machine out of them while a run is going. So the test is that process: the script says
         # it is up, the test (outside the box, after the opening freeze) defines a clean driver
         # named by the .gitattributes the script then writes, and a process driver named by
-        # info/attributes, then lets the script go on; the closing freeze must not run either.
+        # info/attributes, then lets the script go on; the closing freeze must not run either. The
+        # script opens the go pipe before it says it is up: a byte written to a pipe nobody has open is lost.
         up, go = self.pipe("up"), self.pipe("go")
         script = (
             "import os, sys\n"
             "place, up, go = sys.argv[1], sys.argv[3], sys.argv[4]\n"
-            "open(up, 'w').write('u')\n"
             "descriptor = os.open(go, os.O_RDWR)\n"
+            "open(up, 'w').write('u')\n"
             "os.read(descriptor, 1)\n"
             "open(os.path.join(place, '.gitattributes'), 'w').write('*.txt filter=x\\n')\n"
             "open(os.path.join(place, 'new.txt'), 'w').write('as written\\n')\n"
@@ -643,7 +644,7 @@ class FilterDrivers(FingerprintCase):
             f.write("*.dat filter=p\n")
         let_go = os.open(go, os.O_RDWR)
         os.write(let_go, b"g")
-        os.close(let_go)
+        os.close(let_go)  # the byte stays: the script opened the pipe before it said it was up
         stdout, stderr = proc.communicate(timeout=120)
         self.assertEqual((proc.returncode, stderr), (0, ""), stdout)
         self.assertFalse(os.path.exists(self.marker), "a driver ran")

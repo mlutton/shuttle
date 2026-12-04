@@ -20,13 +20,14 @@ flat = importlib.import_module("rehearsal.receipts").flat
 real_run = importlib.import_module("rehearsal.real_run")
 real_place = importlib.import_module("rehearsal.real_place")
 
-# Says it is up (one byte on the pipe in argument 1), then waits for one byte on the pipe in
-# argument 2, which it opens for reading and writing so that it never sees an end of file.
+# Opens the pipe in argument 2 for reading and writing, so that it never sees an end of file and
+# so that a byte written to it stays; only then says it is up (one byte on the pipe in argument 1),
+# then waits for one byte on the pipe in argument 2.
 SAYS_IT_IS_UP_AND_WAITS_TO_BE_LET_GO = """
 import os, sys
+go = os.open(sys.argv[2], os.O_RDWR)
 with open(sys.argv[1], "w") as up:
     up.write("u")
-go = os.open(sys.argv[2], os.O_RDWR)
 os.read(go, 1)
 """
 
@@ -57,7 +58,7 @@ def read_bytes(path, count):
 def let_go(path, count):
     descriptor = os.open(path, os.O_RDWR)
     os.write(descriptor, b"g" * count)
-    os.close(descriptor)  # the bytes stay in the pipe while a reader has it open
+    os.close(descriptor)  # the bytes stay: the script opened the pipe before it said it was up
 
 
 def gate(script, up, go):
