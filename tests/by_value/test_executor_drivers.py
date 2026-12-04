@@ -42,7 +42,7 @@ def document(changes_to_place="allowed", **extra):
         executor={"name": PROGRAM, "settings": {"model": "example-model", "effort": "low"}},
         network="off",
         changes_to_place=changes_to_place,
-        kind="judge",
+        kind="statement_in_notice",
         instruction=INSTRUCTION,
         statement_location=LOCATION,
         **{"instruction_hash": hashlib.sha256(INSTRUCTION.encode()).hexdigest(), **extra},
@@ -273,7 +273,9 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
         replied = world.children[-1].input.decode()
         self.assertIn("as your final message", replied)
         self.assertNotIn(LOCATION, replied)
-        other = scenes.scene(scenes.document(kind="judge", statement_location=LOCATION))
+        other = scenes.scene(
+            scenes.document(kind="statement_in_notice", statement_location=LOCATION)
+        )
         other.make_folder("/out")
         scenes.run_in(other)
         filed = other.children[-1].input.decode()
@@ -287,7 +289,7 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
         receipt = self.run_it(world_for("events-finished.jsonl", "last-message-statement.json"))
         self.assertEqual(receipt["ending"]["ending"], "ended_by_itself")
         self.assertEqual(receipt["executor"]["statement_state"], "right_shape")
-        self.assertEqual(receipt["executor"]["claim"], "done")
+        self.assertNotIn("claim", receipt["executor"])
 
     def test_a_question_as_the_last_message_is_a_wrong_shape_statement_and_ended_by_itself(self):
         receipt = self.run_it(

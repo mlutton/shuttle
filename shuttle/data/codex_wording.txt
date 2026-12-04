@@ -35,7 +35,6 @@ Shuttle closing call.
 
 No more work is wanted. Your work is finished and the place is read-only now: do not redo it, continue it or change anything. This message only asks you to report on what you did in this session.
 Answer from your memory of this session. Run no command to find an answer, and nothing beyond what a question here asks.
-Every command you give as evidence must be one you ran in this session and saw succeed; if you did not run one, say so in the item instead of giving one. A command that failed goes in failures, not in evidence.
 
 Give your statement as your final message: one JSON object with exactly these fields, and no others, and nothing else in the message (no words before or after it, no code fence):
 {fields}

@@ -30,6 +30,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
 real_run = importlib.import_module("rehearsal.real_run")
 real_place = importlib.import_module("rehearsal.real_place")
+statements = importlib.import_module("rehearsal.statements")
+
+from shuttle.core import statement_shape  # noqa: E402
+
+SHAPE_HASH = statement_shape.shape_hash(statements.example_shape())
 
 # The statement the script leaves, right-shaped and untidy (no final newline): a kept copy that
 # was tidied or completed would differ from it.
@@ -78,7 +83,7 @@ class AScriptThatHangsEndsAsTimeLimit(real_run.RealRun):
         temporary = os.path.join(self.root, "temporary")
         os.mkdir(temporary)
         doc = self.document(script, [up, marker, STATEMENT_TEXT, given, temporary, seen], limit=1)
-        doc["kind"], doc["statement_location"] = "judge", statement  # a kind that expects one
+        self.expecting_a_statement(doc, statement)  # a kind that expects one, with its shape
         doc["instruction"] = INSTRUCTION
         doc["instruction_hash"] = hashlib.sha256(INSTRUCTION.encode()).hexdigest()
         # the place is a linked working copy of the caller's repository, as it is in use
@@ -176,6 +181,6 @@ class AScriptThatHangsEndsAsTimeLimit(real_run.RealRun):
                 "statement_state": "right_shape",
                 "statement_hash": hashlib.sha256(STATEMENT_TEXT.encode()).hexdigest(),
                 "statement_location": kept,
-                "claim": "partly_done",
+                "statement_shape_hash": SHAPE_HASH,
             },
         )

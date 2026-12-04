@@ -18,6 +18,11 @@ locations_table = importlib.import_module("hostile.statement_locations_table")
 flat = importlib.import_module("rehearsal.receipts").flat
 real_run = importlib.import_module("rehearsal.real_run")
 real_place = importlib.import_module("rehearsal.real_place")
+statements = importlib.import_module("rehearsal.statements")
+
+from shuttle.core import statement_shape  # noqa: E402
+
+SHAPE_HASH = statement_shape.shape_hash(statements.example_shape())
 
 # What every script below does first: finds, in the notice on its standard input, the path it is
 # told to write its statement at.
@@ -133,7 +138,7 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
                 "statement_state": "right_shape",
                 "statement_hash": sha(data),
                 "statement_location": os.path.join(self.records, "r-1.statement.kept"),
-                "claim": "done",
+                "statement_shape_hash": SHAPE_HASH,
             },
         )
         self.assertEqual(self.units_left(), [])
@@ -147,8 +152,8 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
         self.assertEqual(
             got,
             {
-                k: "none"
-                for k in ("statement_state", "statement_hash", "statement_location", "claim")
+                **{k: "none" for k in ("statement_state", "statement_hash", "statement_location")},
+                "statement_shape_hash": SHAPE_HASH,
             },
         )
         self.assertFalse(os.path.exists(os.path.join(self.records, "r-1.statement.kept")))
@@ -167,8 +172,8 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
         self.assertEqual(
             got,
             {
-                k: "none"
-                for k in ("statement_state", "statement_hash", "statement_location", "claim")
+                **{k: "none" for k in ("statement_state", "statement_hash", "statement_location")},
+                "statement_shape_hash": SHAPE_HASH,
             },
         )
         self.assertFalse(os.path.exists(os.path.join(self.records, "r-1.statement.kept")))
@@ -195,7 +200,7 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
         doc = self.document(script, [record])
         self.expecting_a_statement(doc, os.path.join(self.root, "statement"))
         doc["kind"] = kind
-        if kind == "build":
+        if kind == "statement_in_closing_call":
             doc["changes_to_place"] = "allowed"
         code, lines, err = self.run_to_the_end(doc)
         self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
@@ -216,10 +221,14 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
         self.assertIn("must be one you ran while doing this work and saw succeed", seen)
 
     def test_a_judge_run_is_asked_for_every_field_and_for_evidence_that_was_run(self):
-        self.assert_asks_for_every_field_and_for_evidence_that_was_run(self.the_notice_of("judge"))
+        self.assert_asks_for_every_field_and_for_evidence_that_was_run(
+            self.the_notice_of("statement_in_notice")
+        )
 
     def test_a_build_run_on_the_command_driver_is_asked_for_the_same_fields(self):
-        self.assert_asks_for_every_field_and_for_evidence_that_was_run(self.the_notice_of("build"))
+        self.assert_asks_for_every_field_and_for_evidence_that_was_run(
+            self.the_notice_of("statement_in_closing_call")
+        )
 
     def test_a_location_taken_at_the_start_is_still_refused(self):
         location = os.path.join(self.root, "statement-r-1")
@@ -235,14 +244,14 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
     def test_a_statement_of_the_wrong_shape_shows_wrong_shape_and_is_kept_as_written(self):
         data = b"I need to know which file you mean. Can you tell me?\n"
         got = self.run_leaving(data)
-        self.assertEqual((got["statement_state"], got["claim"]), ("wrong_shape", "none"))
+        self.assertEqual(got["statement_state"], "wrong_shape")
         self.assertEqual(got["statement_hash"], sha(data))
         self.assertEqual(self.kept(), data)
 
     def test_a_statement_with_a_claim_off_the_list_is_the_wrong_shape(self):
         data = json.dumps({**STATEMENT, "claim": "finished"}).encode()
         got = self.run_leaving(data)
-        self.assertEqual((got["statement_state"], got["claim"]), ("wrong_shape", "none"))
+        self.assertEqual(got["statement_state"], "wrong_shape")
 
 
 # argv 1 is a file that is not a statement; argv 2 the row's line, which sees `location` (the path
@@ -279,7 +288,7 @@ class WhatIsNotARegularFileIsNotAStatement(real_run.RealRun):
                         "statement_state": "wrong_shape",
                         "statement_hash": "none",
                         "statement_location": "none",
-                        "claim": "none",
+                        "statement_shape_hash": SHAPE_HASH,
                     },
                 )
                 self.assertEqual(

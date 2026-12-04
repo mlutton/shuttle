@@ -11,7 +11,7 @@ against the published shape; it does not import Shuttle's code.
 | `request-record.schema.json` | `<request id>.request.json`: the header, and the input document as the caller gave it, kept as text. |
 | `outcome.schema.json` | `<request id>.outcome.json`: the header and the receipt. |
 | `exit-codes.json` | The exit codes of the run form. |
-| `samples/` | A request of each kind (`requests/`), the request record of each (`request-records/`) and an outcome record for each ending Shuttle writes, a refusal among them (`outcomes/`). |
+| `samples/` | A request of each kind (`requests/`), the request record of each (`request-records/`), an outcome record for each ending Shuttle writes, a refusal among them (`outcomes/`), and statement shapes with their hash (`shapes/`). |
 | `lock.json` | The hash of each shape at each version it has had. |
 | `CHANGELOG.md` | What each version changed. |
 | `generate.py` | Writes every file above except this one, the changelog and the lock. |
@@ -51,8 +51,35 @@ not rely on one. What they can hold is their states, which `outcome.schema.json`
 
 The ending `asked_for_a_human` is listed, and has no sample: Shuttle does not write it yet.
 
+Shuttle reads no field of a statement: the receipt holds the statement's state, hash and location,
+and the statement itself is the kept file.
+
 A number written `1.0` is an integer to a JSON Schema validator and not to Shuttle, which refuses
 it where the shape asks for a whole number.
+
+### The statement shape's hash
+
+A request for a kind that expects a statement carries `statement_shape`, and the receipt's
+`executor.statement_shape_hash` is the hash of it, so that a caller can tell whether two runs were
+asked for the same statement. The hash is the SHA-256, in lower-case hexadecimal, of the shape's
+canonical form encoded as UTF-8. The canonical form is the shape written as RFC 8785 (JCS) says.
+
+A shape holds only text, lists and objects (no number, `true`, `false` or `null`; Shuttle refuses
+one that does), and every key in it is one of Shuttle's own ASCII words (`fields`, `name`, `kind`,
+`words`, `items`, `about`). So the numbers JCS writes by its own rules never come up, and sorting the
+keys by code point, as JCS does by UTF-16 unit, gives one order. With no number in it, the same
+bytes are also what Python's `json.dumps(shape, sort_keys=True, separators=(",", ":"),
+ensure_ascii=False).encode("utf-8")` gives, which is how Shuttle writes it. A text that cannot be
+written as UTF-8 (a lone surrogate) is refused.
+
+`samples/shapes/` holds three shapes with their canonical form and hash, one with text outside
+ASCII, and a caller in any language can check how it writes the form against them. Shuttle's tests
+hold the same files to the hash its code gives and to an independent writer of the rule.
+
+The shape's own form is in `request.schema.json` (`$defs`); `shuttle/data/statement_schema.json` is
+an example to copy. What the schema cannot say is checked when Shuttle runs: no two fields of one
+object share a name, a shape is at most 6 levels deep, holds at most 64 fields and items, and is at
+most 32768 bytes written out. Each failure has its own refusal reason, which `check` reports.
 
 ### The next place
 

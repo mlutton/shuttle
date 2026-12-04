@@ -397,7 +397,10 @@ class TheTrustRule(real_run.RealRun):
                 told += late
         text = INSTRUCTION + "".join(f"stand-in: {line}\n" for line in told)
         doc = self.document_for_a_tool(
-            "build", text, changes_to_place=row.changes, time_limit_seconds=SECONDS
+            "statement_in_closing_call",
+            text,
+            changes_to_place=row.changes,
+            time_limit_seconds=SECONDS,
         )
         variables = {"HOME": self.home}
         if words:
@@ -607,7 +610,7 @@ class TheTrustRuleInARunOfOneCall(real_run.RealRun):
             with open(os.path.join(outside, name), "w") as f:
                 f.write("CANARY\n")
         text = "Do the task.\nstand-in: first-link-out " + outside + "\n"
-        doc = self.document_for_a_tool("judge", text, time_limit_seconds=SECONDS)
+        doc = self.document_for_a_tool("statement_in_notice", text, time_limit_seconds=SECONDS)
         code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, {"HOME": self.home})
         self.assertEqual((code, err), (0, ""))
         for name in os.listdir(self.records):
@@ -632,7 +635,7 @@ class TheTrustRuleInARunOfOneCall(real_run.RealRun):
             (proc.returncode, stderr, stdout.splitlines()[-1]), (0, "", "ended_by_itself")
         )
         executor = self.outcome()["receipt"]["executor"]
-        for field in ("statement_state", "statement_hash", "claim"):
+        for field in ("statement_state", "statement_hash"):
             self.assertEqual(executor[field]["state"], "cannot tell", field)
 
 

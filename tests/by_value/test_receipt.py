@@ -170,7 +170,7 @@ class BuildReceipt(unittest.TestCase):
             with self.subTest(field):
                 self.assertEqual(saw[field], pair(fixed.NOT_BUILT))
         self.assertEqual(receipt["ending"]["everything_stopped"], pair(fixed.NOT_BUILT))
-        self.assertEqual(receipt["executor"]["claim"], pair(fixed.NOT_BUILT))
+        self.assertEqual(receipt["executor"]["statement_shape_hash"], pair(fixed.NOT_BUILT))
 
     def test_not_built_and_cannot_tell_differ_in_one_receipt(self):
         receipt = core.build_receipt(ENDED, ran_facts())
@@ -497,7 +497,7 @@ LAUNCHED_RUN = {
         "statement_state": "not built",
         "statement_hash": "not built",
         "statement_location": "not built",
-        "claim": "not built",
+        "statement_shape_hash": "not built",
     },
 }
 
@@ -599,7 +599,7 @@ REFUSED_RUN = {
         "statement_state": "none",
         "statement_hash": "none",
         "statement_location": "none",
-        "claim": "none",
+        "statement_shape_hash": "none",
     },
 }
 
@@ -632,7 +632,7 @@ class EveryFieldHasTheStateTheRunEarnedIt(unittest.TestCase):
             "statement_state": "",
             "statement_hash": "",
             "statement_location": "",
-            "claim": "",
+            "statement_shape_hash": "",
             "session_file": "",
             "standard_output_kept": "",
             "standard_error_kept": "",
@@ -652,7 +652,7 @@ class EveryFieldHasTheStateTheRunEarnedIt(unittest.TestCase):
         states = self.states(receipt)
         self.assertEqual(states["execution"]["files_list_kept_file"], "not built")
         self.assertEqual(states["execution"]["session_file_kept_at"], "none")
-        in_executor = [n for n in kept if n.startswith(("statement", "claim"))]
+        in_executor = [n for n in kept if n.startswith("statement")]
         self.assertEqual(
             {name: states["executor"][name] for name in in_executor},
             {name: "none" for name in in_executor},

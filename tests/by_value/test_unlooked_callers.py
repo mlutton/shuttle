@@ -22,9 +22,15 @@ def world_that_cannot_search():
 
 
 class ReadersOfTheRunArea(unittest.TestCase):
-    def test_the_statement_leaves_its_four_fields_cannot_tell(self):
+    def test_the_statement_leaves_its_three_fields_cannot_tell(self):
         got = move_kept_files.keep_statement(
-            world_that_cannot_search(), SOURCE, f"{AREA}/shuttle-statement.json", "/loc", None, AREA
+            world_that_cannot_search(),
+            SOURCE,
+            f"{AREA}/shuttle-statement.json",
+            "/loc",
+            None,
+            {"fields": []},
+            AREA,
         )
         self.assertEqual(got, {})
 

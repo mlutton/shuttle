@@ -156,6 +156,22 @@ def check_statement_location(
     return None
 
 
+def check_statement_shape(expects_statement: bool, shape_given: bool) -> Found | None:
+    """A kind that expects a statement needs the shape of it, and a kind that expects none takes
+    none. What the shape holds is judged by `statement_shape.check`."""
+    if expects_statement and not shape_given:
+        return _found(
+            "missing_setting", _INPUT, "this kind expects a statement: statement_shape is needed"
+        )
+    if shape_given and not expects_statement:
+        return _found(
+            "unknown_field",
+            _INPUT,
+            "this kind expects no statement: statement_shape is not a field it takes",
+        )
+    return None
+
+
 _REACH_MEMBERS = ("visible",)
 
 

@@ -43,7 +43,7 @@ class TheReceiptListsWhatAnOrdinaryRunNeverProduces(real_run.RealRun):
         """`told` steers the instruction call and `setup` (words separated by semicolons) the
         setup call, which the instruction cannot reach."""
         text = "Do the task.\n" + "".join(f"stand-in: {line}\n" for line in told)
-        doc = self.document_for_a_tool("build", text)
+        doc = self.document_for_a_tool("statement_in_closing_call", text)
         variables = {"HOME": self.home}
         if setup is not None:
             doc["environment"] = ["STAND_IN_SETUP"]
@@ -221,7 +221,7 @@ class AFileShuttleCouldNotLookAtIsNotSaidToBeAnythingElse(real_run.RealRun):
         code, lines, err = self.run_to_the_end(doc)
         self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
         receipt = self.outcome()["receipt"]
-        for field in ("statement_state", "statement_hash", "statement_location", "claim"):
+        for field in ("statement_state", "statement_hash", "statement_location"):
             self.assertEqual(receipt["executor"][field]["state"], "cannot tell", field)
         self.assertEqual(
             receipt["execution"]["anomalies"]["value"],

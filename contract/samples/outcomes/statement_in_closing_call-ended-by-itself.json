@@ -8,9 +8,9 @@
     "round": 1,
     "parent_session": "none",
     "asked_by": "none",
-    "kind": "judge",
+    "kind": "statement_in_closing_call",
     "executor_name": "command",
-    "record_version": 12
+    "record_version": 13
   },
   "receipt": {
     "ending": {
@@ -82,7 +82,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "8ed00f7b348eec2e0ea5573b94009c900ad68d4c82442b8b82d655e35f46a824"
+        "value": "5f3a688667e710897cd832b414d93388a01951aff43b79207bb36bac5ce8a934"
       },
       "reference_hashes": {
         "state": "none",
@@ -214,7 +214,7 @@
         "state": "value",
         "value": {
           "asked": false,
-          "reason": "kind_without_setup_call",
+          "reason": "driver_cannot_resume",
           "ended": null,
           "answer": "no_answer",
           "seconds": null
@@ -234,7 +234,7 @@
         "state": "value",
         "value": {
           "asked": false,
-          "reason": "kind_without_closing_call",
+          "reason": "driver_cannot_resume",
           "ended": null,
           "answer": "no_answer",
           "seconds": null
@@ -398,15 +398,15 @@
       },
       "statement_hash": {
         "state": "value",
-        "value": "456eff98992650095cf605a24e44418fa0aa865d34cad53c6dbf11ebebf3032f"
+        "value": "74c2535249e8e44394a569da3a2bae120f824d6b1d66a3e695d8162ececf3193"
       },
       "statement_location": {
         "state": "value",
         "value": "/records/inj-1.statement.kept"
       },
-      "claim": {
+      "statement_shape_hash": {
         "state": "value",
-        "value": "done"
+        "value": "f1a38c7a793bf96e24335b9c1d562f6fb910bf3735b299ceaa2e769bafd9c673"
       }
     }
   }

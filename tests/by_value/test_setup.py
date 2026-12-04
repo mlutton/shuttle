@@ -30,7 +30,8 @@ ALL_PASSED = {check: (PASSED, "") for check in CHECKS}
 class TheKindsAndTheirChecksAreData(unittest.TestCase):
     def test_the_shipped_file_names_build_with_the_three_checks_in_order(self):
         self.assertEqual(
-            setup.parse_kind_checks(read("kinds_with_setup_call.txt")), {"build": CHECKS}
+            setup.parse_kind_checks(read("kinds_with_setup_call.txt")),
+            {"statement_in_closing_call": CHECKS},
         )
 
     def test_every_kind_in_it_is_a_known_kind_and_every_check_a_fixed_one_with_wording(self):

@@ -1,5 +1,5 @@
 {
-  "format_version": 1,
+  "format_version": 2,
   "request_id": "inj-1",
   "records_location": "/records",
   "place": "/place",

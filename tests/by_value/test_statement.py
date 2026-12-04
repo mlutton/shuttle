@@ -126,26 +126,22 @@ REJECTED = {
 
 
 class TheShapeCheck(unittest.TestCase):
-    def test_a_statement_of_the_right_shape_has_no_problems_and_its_claim_is_read_as_it_is(self):
+    def test_a_statement_of_the_right_shape_has_no_problems(self):
         words = next(f["words"] for f in SCHEMA["fields"] if f["name"] == "claim")
         cases = {k: v for k, v in ACCEPTED.items() if v is not None}
         cases.update({f"claim {word}": text_of(changed(claim=word)) for word in words})
         for label, text in cases.items():
             with self.subTest(label):
-                got = statement.examine(text.encode("utf-8"), SCHEMA)
-                self.assertEqual(got["problems"], [])
-                self.assertEqual(got["claim"], json.loads(text)["claim"])
+                self.assertEqual(statement.examine(text.encode("utf-8"), SCHEMA), [])
 
-    def test_a_statement_of_the_wrong_shape_has_a_problem_and_no_claim(self):
+    def test_a_statement_of_the_wrong_shape_has_a_problem(self):
         for label, text in REJECTED.items():
             with self.subTest(label):
-                got = statement.examine(text.encode("utf-8"), SCHEMA)
-                self.assertNotEqual(got["problems"], [])
-                self.assertIsNone(got["claim"])
+                self.assertNotEqual(statement.examine(text.encode("utf-8"), SCHEMA), [])
 
     def test_bytes_that_are_not_utf_8_are_the_wrong_shape(self):
         got = statement.examine(text_of(RIGHT).encode("utf-8")[:-1] + b"\xff}", SCHEMA)
-        self.assertNotEqual(got["problems"], [])
+        self.assertNotEqual(got, [])
 
     def test_each_problem_names_the_field_it_is_about(self):
         cases = (
@@ -162,19 +158,19 @@ class TheShapeCheck(unittest.TestCase):
         for held, expected in cases:
             with self.subTest(expected):
                 got = statement.examine(text_of(held).encode(), SCHEMA)
-                self.assertTrue(any(expected in p for p in got["problems"]), got["problems"])
+                self.assertTrue(any(expected in p for p in got), got)
 
     def test_every_problem_is_listed_not_only_the_first(self):
         got = statement.examine(
             text_of(changed(claim="x", summary="", feedback=...)).encode(), SCHEMA
         )
-        self.assertEqual(len(got["problems"]), 3)
+        self.assertEqual(len(got), 3)
 
     def test_the_check_reads_the_schema_it_is_given_and_holds_no_copy(self):
         other = {"fields": [{"name": "answer", "kind": "word", "words": ["yes", "no"]}]}
-        self.assertEqual(statement.examine(b'{"answer": "yes"}', other)["problems"], [])
-        self.assertNotEqual(statement.examine(b'{"answer": "maybe"}', other)["problems"], [])
-        self.assertNotEqual(statement.examine(text_of(RIGHT).encode(), other)["problems"], [])
+        self.assertEqual(statement.examine(b'{"answer": "yes"}', other), [])
+        self.assertNotEqual(statement.examine(b'{"answer": "maybe"}', other), [])
+        self.assertNotEqual(statement.examine(text_of(RIGHT).encode(), other), [])
 
 
 class TheSchemaIsData(unittest.TestCase):
@@ -290,12 +286,14 @@ class TheNotice(unittest.TestCase):
             "- not_done_as_asked: a list (it may be empty) of text that is not blank", closing
         )
 
-    def test_the_notice_says_an_evidence_command_is_one_that_was_run_and_succeeded(self):
+    def test_the_notice_says_nothing_about_evidence_that_the_callers_shape_does_not(self):
+        shape = {"fields": [{"name": "verdict", "kind": "text", "about": "Your verdict."}]}
         for arrives in ("file", "reply"):
             with self.subTest(arrives):
-                got = notice.notice("/out/s.json", SCHEMA, [], arrives)
-                self.assertIn(notice.EVIDENCE_RULE, got)
-        self.assertNotIn(notice.EVIDENCE_RULE, notice.notice(None, SCHEMA, []))
+                got = notice.notice("/out/s.json", shape, [], arrives)
+                self.assertNotIn("evidence", got)
+                self.assertNotIn("saw succeed", got)
+                self.assertIn("- verdict: text that is not blank. Your verdict.", got)
 
     def test_references_are_named_with_their_paths_and_win_over_the_place(self):
         got = self.given("x", True, references=self.REFERENCES)

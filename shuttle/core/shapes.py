@@ -216,7 +216,7 @@ class StepResult(TypedDict, total=False):
     statement_state: str
     statement_hash: str
     statement_location: str
-    claim: str
+    statement_shape_hash: str
     session_file: dict[str, str] | str  # as the kept files below
     # each kept file of the executor's output (shuttle.core.evidence): {"kept_at", "hash"}, "" for
     # none; a key left out reads "cannot tell"
@@ -387,7 +387,7 @@ class ExecutorGroup(TypedDict):
     statement_state: Pair
     statement_hash: Pair
     statement_location: Pair
-    claim: Pair
+    statement_shape_hash: Pair
 
 
 class Receipt(TypedDict):

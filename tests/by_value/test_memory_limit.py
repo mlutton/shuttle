@@ -24,7 +24,7 @@ flat = importlib.import_module("rehearsal.receipts").flat
 CAP = 64 * 1024 * 1024
 CNS = "could_not_start"
 GOOD = {
-    "format_version": 1,
+    "format_version": 2,
     "request_id": "req-1",
     "records_location": "/some/records",
     "thread": "t-1",

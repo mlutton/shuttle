@@ -15,7 +15,7 @@ import unittest
 
 import jsonschema
 from shuttle.core import decisions as core
-from shuttle.core import exit_codes, fixed
+from shuttle.core import exit_codes, fixed, statement_shape
 from shuttle.shell import check_form
 from shuttle.world import identity
 
@@ -104,7 +104,10 @@ class TheSamplesFitTheShapes(unittest.TestCase):
         for name, document in found.items():
             with self.subTest(sample=name):
                 check.validate(document)
-        self.assertEqual(sorted(found), ["build.json", "judge.json", "plain.json"])
+        self.assertEqual(
+            sorted(found),
+            ["plain.json", "statement_in_closing_call.json", "statement_in_notice.json"],
+        )
 
     def test_each_outcome_sample_passes_the_outcome_shape(self):
         check = validator("outcome.schema.json")
@@ -251,7 +254,7 @@ class WithTheSetupCallEndingTheRun(
 class TheShapesRefuseWhatBreaksThem(unittest.TestCase):
     def test_a_request_with_a_field_left_out_a_stray_field_or_a_wrong_kind_is_refused(self):
         check = validator("request.schema.json")
-        good = samples("requests")["judge.json"]
+        good = samples("requests")["statement_in_notice.json"]
         broken = [good | {"no_such_field": 1}, good | {"kind": "no_such_kind"}]
         for name in ("place", "instruction", "statement_location", "time_limit_seconds"):
             broken.append({k: v for k, v in good.items() if k != name})
@@ -261,11 +264,43 @@ class TheShapesRefuseWhatBreaksThem(unittest.TestCase):
             with self.subTest(document=sorted(document)):
                 self.assertFalse(check.is_valid(document))
 
+    def test_the_request_schema_takes_each_shape_the_code_lets_through_and_not_the_shapes_it_names(
+        self,
+    ):
+        shapes = importlib.import_module("by_value.test_statement_shape")
+        check = validator("request.schema.json")
+        good = samples("requests")["statement_in_notice.json"]
+        for label, shape in shapes.ACCEPTED.items():
+            with self.subTest(label):
+                self.assertTrue(check.is_valid(good | {"statement_shape": shape}))
+        # what the schema can say; the rest (names used twice, depth, size) is checked at the run
+        for label in (
+            "an unknown field kind",
+            "a field without a name",
+            "a word field with an empty list",
+            "a number as a word",
+            "a boolean in a description",
+            "a member the kind does not take",
+            "items with a name",
+            "too many words",
+            "a name with a space",
+        ):
+            with self.subTest(label):
+                shape, reason = shapes.REJECTED[label]
+                self.assertIsNotNone(statement_shape.check(shape))
+                self.assertFalse(check.is_valid(good | {"statement_shape": shape}), reason)
+        without = {k: v for k, v in good.items() if k != "statement_shape"}
+        self.assertFalse(check.is_valid(without))
+
     def test_an_outcome_with_a_field_left_out_a_stray_field_or_a_wrong_state_is_refused(self):
         check = validator("outcome.schema.json")
         good = samples("outcomes")["plain-ended-by-itself.json"]
         broken = []
-        for group, name in (("ending", "ending"), ("execution", "host"), ("executor", "claim")):
+        for group, name in (
+            ("ending", "ending"),
+            ("execution", "host"),
+            ("executor", "statement_shape_hash"),
+        ):
             left_out = copy.deepcopy(good)
             del left_out["receipt"][group][name]
             broken.append(left_out)
