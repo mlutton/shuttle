@@ -1,0 +1,91 @@
+# The contract with a caller
+
+This folder is what a caller can rely on when it runs Shuttle: the shape of the request it gives,
+the shape of the records Shuttle writes, the exit codes of the run form, samples of each, and the
+rule for when any of them changes. A caller needs only this folder to check a request document
+against the published shape; it does not import Shuttle's code.
+
+| File | What it is |
+|---|---|
+| `request.schema.json` | The input document a caller gives `python3 -m shuttle run` or `check`. Its version is the document's own `format_version`. |
+| `request-record.schema.json` | `<request id>.request.json`: the header, and the input document as the caller gave it, kept as text. |
+| `outcome.schema.json` | `<request id>.outcome.json`: the header and the receipt. |
+| `exit-codes.json` | The exit codes of the run form. |
+| `samples/` | A request of each kind (`requests/`), the request record of each (`request-records/`) and an outcome record for each ending Shuttle writes, a refusal among them (`outcomes/`). |
+| `lock.json` | The hash of each shape at each version it has had. |
+| `CHANGELOG.md` | What each version changed. |
+| `generate.py` | Writes every file above except this one, the changelog and the lock. |
+
+The shapes are JSON Schema, draft 2020-12.
+
+## Checking a request
+
+Any validator for draft 2020-12 will do. With Python and the `jsonschema` package:
+
+    python3 -c "import json,sys,jsonschema; jsonschema.Draft202012Validator(json.load(open('contract/request.schema.json'))).validate(json.load(open(sys.argv[1])))" request.json
+
+A schema says what a document must look like, not what is true of the world. It cannot say that
+`instruction_hash` is the hash of `instruction`, that `place` is a clean git working copy, that a
+reference file has its hash, or that `statement_location` is free. Shuttle checks those when it
+runs, and `python3 -m shuttle check <document>` runs every check a run would make without
+starting the executor. A document that passes the schema can still be refused.
+
+A caller can also test against the samples: `samples/requests/` holds a document of each kind, and
+`samples/outcomes/` the records those runs and the refusal of an unknown field leave. They are the
+records of runs of Shuttle's own test stand-in on a simulated world, so their paths, host name and
+ids are made up and the same every time.
+
+## Reading a record
+
+Every receipt field is a pair of a state and a value. The state `value` holds the value; `none`
+(looked, found nothing), `cannot tell` (could not look) and `not built` (the step behind the field
+is not built yet) hold null. `outcome.schema.json` gives each field the states it can be in and
+the type of its value. The ending is one of the endings listed there, with the reasons each may
+name under `x-reasons-by-ending` (which the validator does not enforce).
+
+Some fields have no value type yet: `observed_runtime`, `delivered`, `delivery_branch`,
+`delivery_branch_reason`, `peak_memory_bytes`, `processor_time_seconds`, `files_list_kept_file`,
+`load_lists_kept_file` and `refused_actions`. Nothing fills them. Today each holds `none` or
+`not built`, and a caller must not rely on any value there.
+
+The ending `asked_for_a_human` is listed, and has no sample: Shuttle does not write it yet.
+
+A number written `1.0` is an integer to a JSON Schema validator and not to Shuttle, which refuses
+it where the shape asks for a whole number.
+
+### The next place
+
+A caller makes the next place from the closing commit's id in the record: the field
+`execution.fingerprint_after`. A caller that uses the reference `refs/shuttle/freeze/<request id>`
+checks that it still leads to that commit before it uses it. A run that changed nothing writes no
+reference, and its closing commit is the opening commit.
+
+## Exit codes
+
+`exit-codes.json` lists the exit codes of the run form and what each means. The check form has
+its own (0 when the check ran to its end, passing or refusing; 1 when the document could not be
+read far enough to check).
+
+## Versions
+
+There are three version numbers, each its own: the input document's (`format_version`), the
+records' (`record_version` in the header of both records) and the exit codes'. Each shape file
+and `exit-codes.json` states its own version in `x-contract-version`.
+
+- Adding an optional field, or a state or value that a caller who does not know it can ignore, is
+  not breaking and does not raise the version of the document or record it is in.
+- Removing a field, changing what a field means, or changing what a request must carry raises the
+  version.
+- A caller refuses a version it does not know.
+
+Shuttle's tests lock this. `lock.json` holds a hash of each shape beside the version it was
+published at, and a test fails when a shape changes and its version does not. The hash is taken of
+the shape without its `x-contract-version` member, written as JSON with the keys sorted, no space
+after a comma or a colon, and the text in UTF-8; the rule is `canonical_text` in `generate.py`.
+Each version also needs an entry in `CHANGELOG.md`.
+
+## Changing the files
+
+Run `python3 contract/generate.py` to write the generated files, and `python3 contract/generate.py
+--check` to see which differ from what the code gives. A test fails on any difference, so the files
+and the code cannot drift apart. The folder is guarded: a change here changes what callers rely on.

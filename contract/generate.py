@@ -13,6 +13,7 @@ fails on it (`tests/by_value/test_contract.py`). The shapes are JSON Schema, dra
 # This script reads and writes files and lines up paths; the ban on that is for the package.
 # ruff: noqa: TID251
 
+import hashlib
 import json
 import os
 import sys
@@ -345,6 +346,29 @@ def request_record_schema():
         "required": ["header", "input"],
         "additionalProperties": False,
     }
+
+
+def canonical_text(shape):
+    """The shape as the text its hash is taken of: the shape without its `x-contract-version`
+    member (so the version does not move the hash), as JSON with the keys sorted, no space after
+    a comma or a colon, and non-ASCII characters written as they are, in UTF-8."""
+    kept = {k: v for k, v in shape.items() if k != VERSION_KEY}
+    return json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def shape_hash(shape):
+    return hashlib.sha256(canonical_text(shape).encode("utf-8")).hexdigest()
+
+
+def shapes():
+    """The published shapes by the name `lock.json` knows each by, each with its version."""
+    made = {
+        "input": request_schema(),
+        "record": outcome_schema(),
+        "request-record": request_record_schema(),
+        "exit-codes": exit_codes_table(),
+    }
+    return {name: (shape[VERSION_KEY], shape) for name, shape in made.items()}
 
 
 def exit_codes_table():
