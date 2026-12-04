@@ -19,6 +19,7 @@ from shuttle.core import boundary, scope_names
 from shuttle.core.drivers import table
 
 import rehearsal.real_place as real_place
+import rehearsal.statements as statements
 import rehearsal.the_boundary as the_boundary
 
 # The one place the limits of a real command live. A test whose input has no end (a device, a
@@ -187,8 +188,11 @@ class RealRun(unittest.TestCase):
         folder = os.path.join(self.support, "stand-in")
         os.makedirs(folder, exist_ok=True)
         written = os.path.join(folder, program)
+        # the shape the request carries goes before the script, as the statement it leaves is made
+        # from it (a script that leaves none ignores it)
+        shape = statements.shape_of(doc)
         with open(written, "w") as f:
-            f.write(f"#!{INTERPRETER}\n{script}")
+            f.write(f"#!{INTERPRETER}\nSHAPE = {shape!r}\n{script}")
         os.chmod(written, os.stat(written).st_mode | stat.S_IXUSR)
         path = os.pathsep.join([*([path_first] if path_first else []), folder, *SYSTEM_PATH])
         found = shutil.which(program, path=path)
