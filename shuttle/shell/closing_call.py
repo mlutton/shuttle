@@ -153,7 +153,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
         reply = _read_the_reply(state, work, files.get("events"))
         state["closing_total"] = _total(state, driver, files.get("events"))
     record = parts.part_record(True, None, ended, "no_answer", seconds)
-    record["reply"] = reply
+    parts.add_to_part(record, "reply", reply)
     return record
 
 

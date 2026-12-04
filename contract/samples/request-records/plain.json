@@ -1,0 +1,16 @@
+{
+  "header": {
+    "record_id": "00000000000000000000000000000001",
+    "record_type": "request",
+    "time": "2026-01-01T00:00:00.000+00:00",
+    "request_id": "inj-1",
+    "thread": "t",
+    "round": 1,
+    "parent_session": "none",
+    "asked_by": "none",
+    "kind": "plain",
+    "executor_name": "command",
+    "record_version": 12
+  },
+  "input": "{\"format_version\": 1, \"request_id\": \"inj-1\", \"records_location\": \"/records\", \"place\": \"/place\", \"thread\": \"t\", \"round\": 1, \"kind\": \"plain\", \"time_limit_seconds\": 30, \"executor\": {\"name\": \"command\", \"settings\": {\"command\": \"tool\", \"arguments\": []}}}"
+}

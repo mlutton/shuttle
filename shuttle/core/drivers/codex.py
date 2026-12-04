@@ -55,7 +55,8 @@ RESUMES = True
 WORDING = "codex_wording.txt"
 
 PROGRAM = "codex"
-_SETTINGS = ("model", "effort")
+SETTINGS = {"model": ("nonblank", True), "effort": ("nonblank", False)}
+_SETTINGS = tuple(SETTINGS)
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
 _EFFORT = re.compile(r"[a-z]{1,16}")
 # Where the tool keeps its own files: its default place below the executor's home, which the box

@@ -34,7 +34,8 @@ RESUMES = False
 # The file of the words a resuming driver's tool is sent (setup and closing text); this one has none.
 WORDING = ""
 
-_SETTINGS = ("command", "arguments")
+SETTINGS = {"command": ("nonblank", True), "arguments": ("texts", True)}
+_SETTINGS = tuple(SETTINGS)
 
 # What this tool loads and runs by itself, and what it needs set up: nothing.
 DECLARATIONS: dict[str, list[str]] = {

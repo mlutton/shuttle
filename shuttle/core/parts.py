@@ -139,14 +139,31 @@ def closing_answer(reply: str | None, statement_state: str | None) -> str:
     return fixed.CANNOT_TELL
 
 
+# The keys of a part's record on the receipt, each with the type of its value (a word the
+# contract's generator reads) and whether every record has it. A key a call adds is added with
+# `add_to_part`, which refuses a name not here, so the published shape cannot miss a key.
+PART_FIELDS: dict[str, tuple[str, bool]] = {
+    "asked": ("boolean", True),
+    "reason": ("text or null", True),  # why the call was not made
+    "ended": ("call ending or null", True),
+    "answer": ("text", True),
+    "seconds": ("number or null", True),
+    "checks": ("check states", False),  # the setup call: each readiness check and how it went
+    "not_asked": ("check reasons", False),  # the setup call: why a check was not asked
+    "reply": ("text", False),  # the closing call: what the call's event stream held
+}
+
+
 def part_record(
     asked: bool, reason: str | None, ended: str | None, answer: str, seconds: float | None
 ) -> dict[str, object]:
     """One part's record on the receipt. `reason` is why it was not asked, null when it was."""
-    return {
-        "asked": asked,
-        "reason": reason,
-        "ended": ended,
-        "answer": answer,
-        "seconds": seconds,
-    }
+    required = [name for name, (_, always) in PART_FIELDS.items() if always]
+    return dict(zip(required, (asked, reason, ended, answer, seconds), strict=True))
+
+
+def add_to_part(record: dict[str, object], key: str, value: object) -> None:
+    """Add a key the call alone knows to its part's record; the key must be in `PART_FIELDS`."""
+    if key not in PART_FIELDS or PART_FIELDS[key][1]:
+        raise KeyError(f"{key} is not a key a call adds to its part's record")
+    record[key] = value
