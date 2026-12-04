@@ -68,6 +68,8 @@ GUARD_FILES = (
     "tests/by_value/test_contract.py",
     "tests/by_value/test_contract_lock.py",
     "tests/by_value/test_field_tables.py",
+    "tests/by_value/test_statement_shape.py",
+    "tests/by_value/test_caller_statement_shape.py",
 )
 # Not guardrails, so not in the lists above: the files the scope guard trusts, which it cannot
 # check (tests/by_value/test_only_the_scope_module_starts_a_scope.py names them as a gap). A
