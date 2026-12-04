@@ -44,7 +44,9 @@ class TheInstruction(unittest.TestCase):
         self.assertTrue(given(world).startswith("Shuttle notice"))
 
     def test_a_kind_that_expects_a_statement_gets_its_part_with_a_path_in_the_run_area_only(self):
-        world = scenes.scene(scenes.document(kind="judge", statement_location=LOCATION))
+        world = scenes.scene(
+            scenes.document(kind="statement_in_notice", statement_location=LOCATION)
+        )
         scenes.run_in(world)
         got = given(world)
         inner = run_area.statement_path("/tmp/" + run_area.AREA_PREFIX + f"{1:032x}")
@@ -86,7 +88,7 @@ class TheInstruction(unittest.TestCase):
     def test_a_kind_that_expects_a_statement_with_no_instruction_is_refused_before_anything_runs(
         self,
     ):
-        doc = scenes.document(kind="judge", statement_location=LOCATION)
+        doc = scenes.document(kind="statement_in_notice", statement_location=LOCATION)
         for field in ("instruction", "instruction_hash"):
             del doc[field]
         world = scenes.scene(doc)
@@ -99,11 +101,11 @@ class TheInstruction(unittest.TestCase):
         self.assertEqual(world.children, [])
 
     def test_an_instruction_given_without_its_hash_is_refused_for_either_kind(self):
-        for kind in ("plain", "judge"):
+        for kind in ("plain", "statement_in_notice"):
             with self.subTest(kind):
                 doc = scenes.document(kind=kind, instruction="x")
                 doc.pop("instruction_hash", None)
-                if kind == "judge":
+                if kind == "statement_in_notice":
                     doc["statement_location"] = LOCATION
                 world = scenes.scene(doc)
                 scenes.run_in(world)

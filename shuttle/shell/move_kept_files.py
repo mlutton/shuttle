@@ -7,7 +7,7 @@ regular file at that path is a statement: a link (never followed), a pipe,
 a device, a socket or a folder reads wrong_shape and nothing is copied. The file is copied, byte for byte, to a name beside the records (which
 the executor cannot write) and the copy is what is hashed and judged, so the hash and the shape
 are those of the file kept. Nothing here rewrites, completes or tidies the statement, and the
-claim is passed on as the word the statement holds. The kept copy is then copied to the document's
+shape it is judged against is the request's own, and no field of it is read. The kept copy is then copied to the document's
 statement location, where nothing is replaced: a name taken there since the start is left as it is
 and does not change what was kept or judged. It is written into the folder the location's parent
 resolved to when the run began, and only when the stop is confirmed and the parent still resolves
@@ -40,7 +40,7 @@ import contextlib
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
-from shuttle.core import decisions, evidence, parts, run_area, statement
+from shuttle.core import decisions, evidence, parts, run_area, statement, statement_shape
 from shuttle.core.shapes import (
     HeaderSource,
     NotARegularFile,
@@ -49,14 +49,13 @@ from shuttle.core.shapes import (
     RunState,
     StepResult,
 )
-from shuttle.shell import anomalies, inside_area, session_record, statement_schema, the_driver
+from shuttle.shell import anomalies, inside_area, session_record, the_driver
 
 # Looked, and there is nothing.
 NOTHING: StepResult = {
     "statement_state": "",
     "statement_hash": "",
     "statement_location": "",
-    "claim": "",
 }
 
 
@@ -70,18 +69,12 @@ NO_INSTRUCTION_CALL: StepResult = {
 }
 
 
-def _judged(world: Operations, kept: str) -> StepResult:
-    """The state and claim of the kept file; left out (cannot tell) when the schema is not readable."""
+def _judged(world: Operations, kept: str, shape: Mapping[str, Any]) -> StepResult:
+    """The hash, location and shape state of the kept file, judged against the request's shape."""
     data = world.files.read(kept)
     held: StepResult = {"statement_hash": world.files.hash(kept), "statement_location": kept}
-    try:
-        schema: dict[str, Any] = statement_schema.read_schema(world)
-    except (OSError, ValueError):
-        return held
-    examined = statement.examine(data, schema)
-    wrong = bool(examined["problems"])
-    held["statement_state"] = statement.WRONG_SHAPE if wrong else statement.RIGHT_SHAPE
-    held["claim"] = examined["claim"] or ""
+    problems = statement.examine(data, shape)
+    held["statement_state"] = statement.WRONG_SHAPE if problems else statement.RIGHT_SHAPE
     return held
 
 
@@ -91,6 +84,7 @@ def keep_statement(
     inner: str,
     location: str | None,
     copy_to: Callable[[str], str | None],
+    shape: Mapping[str, Any],
     area: str | None = None,
 ) -> StepResult:
     """The step's result for the statement at `inner` (`location` None: this run has none, and
@@ -115,7 +109,7 @@ def keep_statement(
     )
     try:
         world.files.copy(inner, kept)
-        held = _judged(world, kept)
+        held = _judged(world, kept, shape)
     except (
         IsADirectoryError,
         NotARegularFile,
@@ -299,12 +293,23 @@ def step(state: RunState) -> None:
     # the instruction was never sent when the setup call ended the run: nothing in the run area is
     # a statement or an output of it, whatever the setup call left there
     never_sent = not state.get("instruction_sent")
+    shape = state["raw"].get("statement_shape")
     statement_result: StepResult = (
         {**NOTHING}
-        if never_sent
+        if never_sent or shape is None
         else keep_statement(
-            world, source, inner, location if area else None, copy_to, None if twice else area
+            world,
+            source,
+            inner,
+            location if area else None,
+            copy_to,
+            shape,
+            None if twice else area,
         )
+    )
+    # known from the request alone, so it is there for every run that was launched
+    statement_result["statement_shape_hash"] = (
+        "" if shape is None else statement_shape.shape_hash(shape)
     )
     files, in_area = the_driver.instruction_files(state)
     if not area:

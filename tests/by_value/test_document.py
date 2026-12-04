@@ -7,7 +7,7 @@ from shuttle.core import decisions as core
 from shuttle.core import fixed
 
 GOOD = {
-    "format_version": 1,
+    "format_version": 2,
     "request_id": "req-1",
     "records_location": "/some/records",
     "thread": "t-1",
@@ -81,7 +81,7 @@ class ValidateDocument(unittest.TestCase):
         other_executor["executor"]["name"] = "claude"
         cases = [
             ("unknown field", with_change(surprise=1), "unknown_field"),
-            ("other version", with_change(format_version=2), "unknown_format_version"),
+            ("other version", with_change(format_version=1), "unknown_format_version"),
             ("no version", without("format_version"), "unknown_format_version"),
             ("no executor", without("executor"), "missing_setting"),
             ("other executor", other_executor, "unknown_executor"),

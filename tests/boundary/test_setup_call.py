@@ -16,7 +16,7 @@ import os
 import signal
 import sys
 
-from shuttle.core import exit_codes
+from shuttle.core import exit_codes, fixed
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_run = importlib.import_module("rehearsal.real_run")
@@ -34,7 +34,9 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.driver = real_run.tool_driver_names()[0]
         self.make_the_callers_tool_home(self.driver, self.home)
 
-    def run_it(self, setup=None, instruction=INSTRUCTION, kind="build", **extra):
+    def run_it(
+        self, setup=None, instruction=INSTRUCTION, kind="statement_in_closing_call", **extra
+    ):
         doc = self.document_for_a_tool(kind, instruction, **extra)
         variables = {"HOME": self.home}
         if setup is not None:
@@ -196,7 +198,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self,
     ):
         up = self.pipe("up")
-        doc = self.document_for_a_tool("build", INSTRUCTION)
+        doc = self.document_for_a_tool("statement_in_closing_call", INSTRUCTION)
         doc["environment"] = ["STAND_IN_SETUP"]
         words = f"setup-statement right;setup-plant file;setup-late-up {up};setup-late-sleep 600"
         proc = self.start_a_stand_in_tool(
@@ -247,7 +249,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
 
     def test_a_stop_between_the_setup_call_and_the_instruction_carries_the_comparison(self):
         up = self.pipe("up")
-        doc = self.document_for_a_tool("build", INSTRUCTION)
+        doc = self.document_for_a_tool("statement_in_closing_call", INSTRUCTION)
         doc["environment"] = ["STAND_IN_SETUP"]
         words = f"change-place;setup-late-up {up};setup-late-sleep 0"
         proc = self.start_a_stand_in_tool(
@@ -321,7 +323,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.ended_before_the_instruction(ending, receipt, "no_session_id_from_setup")
 
     def test_the_run_limit_passing_during_the_setup_call_ends_the_run_before_the_instruction(self):
-        doc = self.document_for_a_tool("build", INSTRUCTION)
+        doc = self.document_for_a_tool("statement_in_closing_call", INSTRUCTION)
         doc["time_limit_seconds"] = 2
         doc["environment"] = ["STAND_IN_SETUP"]
         code, lines, err = self.run_a_stand_in_tool(
@@ -383,17 +385,27 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual(ending, "ended_by_itself")
         prompts = self.prompts()
         self.assertEqual(len(prompts), 1)
-        self.assertTrue(prompts[0].startswith(INSTRUCTION + "\n\nShuttle notice, version 2\n"))
+        self.assertTrue(
+            prompts[0].startswith(
+                INSTRUCTION + f"\n\nShuttle notice, version {fixed.NOTICE_VERSION}\n"
+            )
+        )
         part = receipt["execution"]["setup_part"]["value"]
         self.assertEqual((part["asked"], part["reason"]), (False, "kind_without_setup_call"))
         self.assertEqual(receipt["execution"]["setup_sent_kept"]["state"], "none")
 
-    def test_a_judge_run_is_sent_the_instruction_with_the_notice_and_has_no_setup_call(self):
-        _, ending, receipt = self.run_it(kind="judge")
+    def test_a_statement_in_notice_run_is_sent_the_instruction_with_the_notice_and_has_no_setup_call(
+        self,
+    ):
+        _, ending, receipt = self.run_it(kind="statement_in_notice")
         self.assertEqual(ending, "ended_by_itself")
         prompts = self.prompts()
         self.assertEqual(len(prompts), 1)
-        self.assertTrue(prompts[0].startswith(INSTRUCTION + "\n\nShuttle notice, version 2\n"))
+        self.assertTrue(
+            prompts[0].startswith(
+                INSTRUCTION + f"\n\nShuttle notice, version {fixed.NOTICE_VERSION}\n"
+            )
+        )
         self.assertIn("Give your statement as your final message", prompts[0])
         part = receipt["execution"]["setup_part"]["value"]
         self.assertEqual((part["asked"], part["reason"]), (False, "kind_without_setup_call"))
@@ -405,7 +417,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         )
         doc = self.document(script)
         self.expecting_a_statement(doc, os.path.join(self.root, "statement.json"), INSTRUCTION)
-        doc["kind"], doc["changes_to_place"] = "build", "allowed"
+        doc["kind"], doc["changes_to_place"] = "statement_in_closing_call", "allowed"
         code, lines, err = self.run_to_the_end(doc)
         self.assertEqual((code, err), (0, ""))
         receipt = self.outcome()["receipt"]
@@ -413,5 +425,7 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual((part["asked"], part["reason"]), (False, "driver_cannot_resume"))
         with open(os.path.join(self.place, "got.txt")) as f:
             sent = f.read()
-        self.assertTrue(sent.startswith(INSTRUCTION + "\n\nShuttle notice, version 2\n"))
+        self.assertTrue(
+            sent.startswith(INSTRUCTION + f"\n\nShuttle notice, version {fixed.NOTICE_VERSION}\n")
+        )
         self.assertEqual(receipt["execution"]["statement_asked_by"]["value"], "single_call")

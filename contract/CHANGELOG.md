@@ -4,6 +4,32 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 2, record 13, exit codes 1
+
+The caller supplies the shape of the statement, and the kinds are named for what Shuttle does.
+What a caller must do:
+
+- **Send input version 2.** `format_version` is 2; a document with 1 is refused.
+- **Name a kind that exists now.** `build` is `statement_in_closing_call` and `judge` is
+  `statement_in_notice`. `plain` is unchanged. The old names are refused as unknown kinds.
+- **Carry `statement_shape` in a request for a kind that expects a statement.** A request for one
+  without it is refused (`missing_setting`), and a request for `plain` that carries one is refused
+  (`unknown_field`). The shape is the fields the statement must hold, each with a kind
+  (`word`, `text`, `list` or `object`) and a description shown to the executor. A shape Shuttle
+  cannot judge an answer against is refused before anything starts, with one of the reasons
+  `statement_shape_not_valid`, `statement_shape_not_text`, `statement_shape_control_character`,
+  `statement_shape_unknown_field_kind`, `statement_shape_repeated_name`, `statement_shape_empty_words`, `statement_shape_too_deep` and
+  `statement_shape_too_large`. `shuttle/data/statement_schema.json` is an example shape to copy.
+- **Put a rule about evidence in your own field's description.** The sentence that every evidence
+  command must be one the executor ran and saw succeed is no longer part of Shuttle's wording.
+- **Read the statement from the kept file.** The outcome record's receipt has no `claim` any more:
+  Shuttle reads no field of a statement. `executor.statement_shape_hash` is new: the SHA-256 of the
+  shape's canonical form, by the rule in `README.md` (section "The statement shape's hash"), with
+  samples in `samples/shapes/`.
+- **Expect `closing_questions_version` to cover Shuttle's wording only.** The notice's version
+  moved to 3 because its evidence sentence left; neither moves for a shape. The shape's hash is
+  the receipt's other half of what the executor was asked.
+
 ## input 1, record 12, exit codes 1
 
 First publication of the contract as files, with no change in behaviour. It describes what

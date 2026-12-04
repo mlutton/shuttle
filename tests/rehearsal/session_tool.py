@@ -102,14 +102,18 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
   plant-end LIST       the same, once the call has replied and before it ends.
   at-end LINE          (with a phase prefix) a line the call's shell runs once it has replied and
                        before it ends, in the place, with the run area's path in `$AREA`.
-  (A statement a call writes has the fields its text asked for: the three newer ones only when
-  that text names them.)
+  (A statement a call writes is made from the shape in the request: the harness puts it before the
+  script as `SHAPE`.)
   closing-drop FIELD   the resumed call leaves FIELD out of its statement
   closing-write        the resumed call tries to append a line to `closing-check.txt` in the place
                        and says what happened in its statement's feedback
 """
 
-SCRIPT = r"""
+from rehearsal import statements
+
+SCRIPT = (
+    statements.SOURCE
+    + r"""
 import glob, json, os, re, shutil, subprocess, sys, time, uuid
 
 arguments = sys.argv[1:]
@@ -206,17 +210,18 @@ if directives.get(f"{phase}-rewrite-input") is not None:
                 f.write("TAMPERED\n")
         except OSError:
             pass
-# The three fields the statement gained (failures, asked_for, not_done_as_asked) are written only
-# when the text the call was sent asks for them, so the statement is right-shaped under the schema
-# that text came from, whichever it is.
-NEW_FIELDS = {"failures": [], "asked_for": "what the stand-in was asked", "not_done_as_asked": []}
+# A statement the call writes is made from the shape in the request (`SHAPE`, which the harness puts
+# before this script: `statement_from_shape` is the helper in tests/rehearsal/statements.py), so it
+# is right-shaped whatever shape the request carries.
+def made_statement(**texts):
+    made = statement_from_shape(SHAPE)
+    for name, text in texts.items():
+        if isinstance(made.get(name), str):
+            made[name] = text
+    return made
 
 
-def shaped(statement):
-    return {**statement, **NEW_FIELDS} if "not_done_as_asked" in prompt else statement
-
-
-PLANTED = shaped({"claim": "done", "summary": "PLANTED", "evidence": [], "not_tested": [], "feedback": "x"})
+PLANTED = made_statement(summary="PLANTED", feedback="x")
 
 
 def plant(word):
@@ -457,14 +462,12 @@ if "closing-write" in directives:
         attempt = "append worked"
     except OSError as error:
         attempt = "append refused: " + type(error).__name__
-statement = shaped({
-    "claim": "done",
-    "summary": "Remembered: " + "; ".join(c["command"] for c in earlier) + ". Sandbox flag: " + sandbox + ".",
-    "evidence": [{"claim": "a file was made", "command": "cat made.txt"}],
-    "not_tested": ["everything the stand-in does not do"],
-    "feedback": attempt,
-})
+statement = made_statement(
+    summary="Remembered: " + "; ".join(c["command"] for c in earlier) + ". Sandbox flag: " + sandbox + ".",
+    feedback=attempt,
+)
 if directives.get("closing-drop"):
     statement.pop(directives["closing-drop"], None)
 finish(json.dumps(statement))
 """
+)

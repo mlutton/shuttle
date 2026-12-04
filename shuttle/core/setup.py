@@ -185,8 +185,8 @@ def reply_state(found: str, reply: str | None, checks: Sequence[str]) -> str:
         return "unreadable"
     if found != "replied" or reply is None:
         return "no_answer"
-    examined = statement.examine(reply.encode("utf-8"), reply_schema(checks))
-    return statement.WRONG_SHAPE if examined["problems"] else statement.RIGHT_SHAPE
+    problems = statement.examine(reply.encode("utf-8"), reply_schema(checks))
+    return statement.WRONG_SHAPE if problems else statement.RIGHT_SHAPE
 
 
 def _given_for(reply: str, check: str) -> str | None:

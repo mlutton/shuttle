@@ -1,23 +1,18 @@
-"""The statement an executor leaves: its shape, judged by value against the schema as data.
+"""The statement an executor leaves: its shape, judged by value against the shape the caller's
+request carried (`shuttle.core.statement_shape`), which the shell hands in.
 
-The schema is the data file `shuttle/data/statement_schema.json`, read by the shell and handed
-in; this module holds no copy of it, so a second program that reads the file judges the same
-way. Execution judges the shape and never the content: it does not read the claim as anything
-but a word of the list, and it never rewrites, completes or tidies the statement.
+Execution judges the shape and never the content: it reads no field of a statement for its meaning
+(a word field holds one of its words, and that is all), and it never rewrites, completes or tidies
+the statement.
 """
 
 import json
 from collections.abc import Mapping
-from typing import Any, TypedDict
+from typing import Any
 
 # What the receipt's statement state holds, besides the state "none" (nothing was left).
 RIGHT_SHAPE = "right_shape"
 WRONG_SHAPE = "wrong_shape"
-
-
-class Examined(TypedDict):
-    problems: list[str]  # empty when the shape is right
-    claim: str | None  # the claim word, only when the shape is right
 
 
 def kept_name(request_id: str) -> str:
@@ -85,17 +80,16 @@ def _check_object(value: object, spec: Mapping[str, Any], where: str, problems: 
             _check(value[field["name"]], field, prefix + field["name"], problems)
 
 
-def examine(data: bytes, schema: Mapping[str, Any]) -> Examined:
-    """The shape of a statement's bytes against the schema, and its claim when the shape is right.
+def examine(data: bytes, shape: Mapping[str, Any]) -> list[str]:
+    """The problems of a statement's bytes against a shape, empty when the shape is right.
 
     The bytes must be UTF-8 holding one JSON object, no key twice. Every problem found is listed,
-    in the order of the schema.
+    in the order of the shape.
     """
     try:
         parsed = json.loads(data.decode("utf-8"), object_pairs_hook=_no_duplicates)
     except (ValueError, RecursionError) as error:
-        return {"problems": [f"it is not JSON ({type(error).__name__}: {error})"], "claim": None}
+        return [f"it is not JSON ({type(error).__name__}: {error})"]
     problems: list[str] = []
-    _check_object(parsed, {"fields": schema["fields"]}, "", problems)
-    claim = parsed.get("claim") if not problems else None
-    return {"problems": problems, "claim": claim if isinstance(claim, str) else None}
+    _check_object(parsed, {"fields": shape["fields"]}, "", problems)
+    return problems

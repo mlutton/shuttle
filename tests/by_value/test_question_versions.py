@@ -11,7 +11,6 @@ from shuttle.shell import kinds
 WORDING = setup.parse_wording(
     Path(f"{kinds.DATA_FOLDER}/{codex.WORDING}").read_text(encoding="utf-8")
 )
-SCHEMA = {"fields": [{"name": "claim", "kind": "text", "about": "What you claim."}]}
 CHECKS = ("run_command", "read_reference", "write_file")
 
 
@@ -73,42 +72,32 @@ class WhereOneTextEndsAndTheNextBegins(unittest.TestCase):
         self.assertNotEqual(notice.version_of(["a", ""]), notice.version_of(["a"]))
         self.assertNotEqual(notice.version_of(["a", "b"]), notice.version_of(["ab"]))
 
-    def test_the_closing_version_keeps_the_wording_apart_from_the_field_lines(self):
-        lines = notice.field_lines(SCHEMA["fields"], "  ")
-        joined = WORDING["closing"] + lines[0]
-        self.assertNotEqual(
-            notice.closing_version(WORDING["closing"], SCHEMA),
-            notice.version_of([joined, *lines[1:]]),
-        )
-
 
 class TheClosingQuestionsVersion(unittest.TestCase):
     def test_it_is_a_short_hash_that_is_the_same_each_time(self):
-        version = notice.closing_version(WORDING["closing"], SCHEMA)
+        version = notice.closing_version(WORDING["closing"])
         self.assertRegex(version, r"^[0-9a-f]{12}$")
-        self.assertEqual(version, notice.closing_version(str(WORDING["closing"]), dict(SCHEMA)))
+        self.assertEqual(version, notice.closing_version(str(WORDING["closing"])))
 
     def test_it_changes_with_a_word_of_the_closing_section(self):
         self.assertNotEqual(
-            notice.closing_version(WORDING["closing"], SCHEMA),
-            notice.closing_version(WORDING["closing"] + " more", SCHEMA),
+            notice.closing_version(WORDING["closing"]),
+            notice.closing_version(WORDING["closing"] + " more"),
         )
 
-    def test_it_changes_with_the_fields_the_statement_asks_for(self):
-        other = {"fields": [{"name": "claim", "kind": "text", "about": "Changed."}]}
-        self.assertNotEqual(
-            notice.closing_version(WORDING["closing"], SCHEMA),
-            notice.closing_version(WORDING["closing"], other),
+    def test_it_is_the_hash_of_the_wording_alone_so_a_shape_never_moves_it(self):
+        self.assertEqual(
+            notice.closing_version(WORDING["closing"]), notice.version_of([WORDING["closing"]])
         )
 
     def test_it_does_not_change_with_a_word_of_another_section(self):
         self.assertEqual(
-            notice.closing_version(WORDING["closing"], SCHEMA),
-            notice.closing_version(changed(WORDING, "setup")["closing"], SCHEMA),
+            notice.closing_version(WORDING["closing"]),
+            notice.closing_version(changed(WORDING, "setup")["closing"]),
         )
 
     def test_it_is_not_the_setup_questions_version(self):
         self.assertNotEqual(
-            notice.closing_version(WORDING["closing"], SCHEMA),
+            notice.closing_version(WORDING["closing"]),
             setup.questions_version(WORDING, CHECKS),
         )

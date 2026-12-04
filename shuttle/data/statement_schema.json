@@ -1,11 +1,14 @@
 {
-  "schema_version": 2,
-  "about": "The statement an executor leaves: one JSON object. Every field is required and no other field is allowed. A field has a kind: word (text that is one of the listed words), text (text that is not blank), list (a list whose every item has the item kind; it may be empty), object (an object with exactly the listed fields). The same schema is the shape of a builder's hand-off.",
   "fields": [
     {
       "name": "claim",
       "kind": "word",
-      "words": ["done", "partly_done", "blocked", "not_done"],
+      "words": [
+        "done",
+        "partly_done",
+        "blocked",
+        "not_done"
+      ],
       "about": "What the executor says about the work: done, partly_done, blocked or not_done."
     },
     {
@@ -36,7 +39,7 @@
           }
         ]
       },
-      "about": "What shows the claim is true, each as a claim and a command to run."
+      "about": "What shows the claim is true, each as a claim and a command to run. Every command you give as evidence must be one you ran while doing this work and saw succeed; if you ran none, say so in the item instead of giving one. A command that failed goes in failures, not in evidence."
     },
     {
       "name": "failures",
@@ -61,13 +64,17 @@
     {
       "name": "not_done_as_asked",
       "kind": "list",
-      "items": {"kind": "text"},
+      "items": {
+        "kind": "text"
+      },
       "about": "What you were asked for and did not do, or did differently, one thing per item; empty when there is none."
     },
     {
       "name": "not_tested",
       "kind": "list",
-      "items": {"kind": "text"},
+      "items": {
+        "kind": "text"
+      },
       "about": "What the executor did not test, one thing per item; empty when nothing was left out."
     },
     {

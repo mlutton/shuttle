@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle outcome record: <request id>.outcome.json",
-  "x-contract-version": 12,
+  "x-contract-version": 13,
   "description": "The record Shuttle writes when a run ends or is refused. Every receipt field is a pair of a state and a value: `value` holds the value; `none` (looked, found nothing), `cannot tell` (could not look) and `not built` (its step is not built yet) hold null. A field lists the states it can be in.",
   "type": "object",
   "properties": {
@@ -41,7 +41,7 @@
           "type": "string"
         },
         "record_version": {
-          "const": 12
+          "const": 13
         }
       },
       "required": [
@@ -446,15 +446,15 @@
             "statement_location": {
               "$ref": "#/$defs/text-any-state"
             },
-            "claim": {
-              "$ref": "#/$defs/text-any-state"
+            "statement_shape_hash": {
+              "$ref": "#/$defs/hash-any-state"
             }
           },
           "required": [
             "statement_state",
             "statement_hash",
             "statement_location",
-            "claim"
+            "statement_shape_hash"
           ],
           "additionalProperties": false
         }
@@ -614,6 +614,14 @@
                 "place_has_nested_repository",
                 "statement_location_occupied",
                 "statement_location_in_records",
+                "statement_shape_not_valid",
+                "statement_shape_not_text",
+                "statement_shape_control_character",
+                "statement_shape_unknown_field_kind",
+                "statement_shape_repeated_name",
+                "statement_shape_empty_words",
+                "statement_shape_too_deep",
+                "statement_shape_too_large",
                 "no_time_limit",
                 "memory_cap_unavailable",
                 "records_location_mismatch",
@@ -2112,6 +2120,84 @@
           ]
         }
       ]
+    },
+    "hash-any-state": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "value",
+            "none",
+            "cannot tell",
+            "not built"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "state",
+        "value"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "none"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "cannot tell"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "not built"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "value"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        }
+      ]
     }
   },
   "x-reasons-by-ending": {
@@ -2141,6 +2227,14 @@
       "place_has_nested_repository",
       "statement_location_occupied",
       "statement_location_in_records",
+      "statement_shape_not_valid",
+      "statement_shape_not_text",
+      "statement_shape_control_character",
+      "statement_shape_unknown_field_kind",
+      "statement_shape_repeated_name",
+      "statement_shape_empty_words",
+      "statement_shape_too_deep",
+      "statement_shape_too_large",
       "no_time_limit",
       "memory_cap_unavailable",
       "records_location_mismatch",
@@ -2358,6 +2452,30 @@
       "input_check"
     ],
     "statement_location_in_records": [
+      "input_check"
+    ],
+    "statement_shape_not_valid": [
+      "input_check"
+    ],
+    "statement_shape_not_text": [
+      "input_check"
+    ],
+    "statement_shape_control_character": [
+      "input_check"
+    ],
+    "statement_shape_unknown_field_kind": [
+      "input_check"
+    ],
+    "statement_shape_repeated_name": [
+      "input_check"
+    ],
+    "statement_shape_empty_words": [
+      "input_check"
+    ],
+    "statement_shape_too_deep": [
+      "input_check"
+    ],
+    "statement_shape_too_large": [
       "input_check"
     ],
     "no_time_limit": [

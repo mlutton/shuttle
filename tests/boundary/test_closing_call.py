@@ -31,7 +31,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
 
     def the_document(self, *told):
         text = "Do the task.\n" + "".join(f"stand-in: {line}\n" for line in told)
-        return self.document_for_a_tool("build", text)
+        return self.document_for_a_tool("statement_in_closing_call", text)
 
     def run_it(self, doc, setup=None):
         """Run the document; `setup` steers the setup call (`STAND_IN_SETUP`: words separated by
@@ -91,7 +91,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         self.assertIn("nothing beyond what a question here asks", sent)
 
     def test_a_single_call_run_on_the_tool_is_asked_for_the_same_fields(self):
-        doc = self.document_for_a_tool("judge", "Do the task.")
+        doc = self.document_for_a_tool("statement_in_notice", "Do the task.")
         ending, receipt = self.run_it(doc)
         self.assertEqual(ending, "ended_by_itself")
         self.assertEqual(receipt["execution"]["statement_asked_by"]["value"], "single_call")
@@ -278,7 +278,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         self.assertEqual((part["asked"], part["reason"], part["ended"]), (asked, reason, ended))
         self.assertEqual(part["answer"], "no_answer")
         self.assertEqual(flat(receipt)["executor"]["statement_state"], "none")
-        self.assertEqual(receipt["executor"]["claim"]["state"], "none")
+        self.assertNotIn("claim", receipt["executor"])
         self.assertFalse(os.path.exists(os.path.join(self.records, "r-1.statement.kept")))
 
     def test_files_planted_at_every_path_the_flow_reads_make_no_statement_when_the_call_fails(self):
@@ -442,7 +442,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
             real_place.write(outside, name, "OUTSIDE FILE\n")
         before = self.snapshot(outside)
         text = f"Do the task.\nstand-in: first-link-out {outside}\n"
-        doc = self.document_for_a_tool("judge", text)  # a kind with no closing call
+        doc = self.document_for_a_tool("statement_in_notice", text)  # a kind with no closing call
         code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, {"HOME": self.home})
         self.assertEqual((code, err), (0, ""))
         receipt = self.outcome()["receipt"]

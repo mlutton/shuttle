@@ -62,7 +62,7 @@ class Refusals(RefusalCase):
     def test_each_input_check_is_reached_by_one_input_and_reads_back_with_its_step(self):
         d = scenes.document
         cases = (
-            ("unknown_format_version", d(format_version=2)),
+            ("unknown_format_version", d(format_version=1)),
             ("unknown_field", d(surprise=1)),
             ("unknown_kind", d(kind="nonesuch")),
             ("instruction_hash_mismatch", d(instruction="do it", instruction_hash=sha("other"))),
@@ -70,17 +70,17 @@ class Refusals(RefusalCase):
             ("reference_hash_mismatch", d(references=[ref("/refs/runbook", "different")])),
             (
                 "statement_location_occupied",
-                d(kind="judge", statement_location="/out/statement.json"),
+                d(kind="statement_in_notice", statement_location="/out/statement.json"),
             ),
             (
                 "statement_location_in_records",
-                d(kind="judge", statement_location="/records/inj-1.outcome.json"),
+                d(kind="statement_in_notice", statement_location="/records/inj-1.outcome.json"),
             ),
             (
                 "statement_location_in_records",
-                d(kind="judge", statement_location="/records/other.txt"),
+                d(kind="statement_in_notice", statement_location="/records/other.txt"),
             ),
-            ("missing_setting", d(kind="judge")),
+            ("missing_setting", d(kind="statement_in_notice")),
             ("reach_not_valid", d(reach=["/opt"])),
             ("unknown_field", d(reach={"read": ["/opt"]})),
             ("visible_not_absolute", d(reach={"visible": ["opt"]})),
@@ -134,14 +134,14 @@ class Refusals(RefusalCase):
     def test_the_kinds_come_from_the_two_shipped_files_and_fail_closed_when_they_are_gone(self):
         world = scenes.scene()
         self.assertEqual(kinds.read_kinds(world.operations)["plain"], False)
-        self.assertEqual(kinds.read_kinds(world.operations)["judge"], True)
+        self.assertEqual(kinds.read_kinds(world.operations)["statement_in_notice"], True)
         del world.files[kinds.WITHOUT_STATEMENT]
         code, lines, _ = scenes.run_in(world)
         self.assertEqual(code, 2)
         self.assertEqual(ending_of(world), (CNS, "unknown_kind", "input_check"))
 
     def test_a_kind_that_expects_a_statement_runs_when_its_location_is_free(self):
-        doc = scenes.document(kind="judge", statement_location="/out/statement.json")
+        doc = scenes.document(kind="statement_in_notice", statement_location="/out/statement.json")
         world, code, _, err = self.run_it(doc)
         self.assertEqual(code, 0, err)
         self.assertEqual(ending_of(world)[0], "ended_by_itself")

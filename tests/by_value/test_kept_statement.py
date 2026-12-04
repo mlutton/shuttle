@@ -1,5 +1,5 @@
 """By value, through the whole run on the simulated world: the statement kept, its state and
-claim in the receipt, the references' hashes, and what the executor may not write.
+shape hash in the receipt, the references' hashes, and what the executor may not write.
 
 The statement's shape is a table in test_statement.py; here the run is looked at: what is kept,
 and what the receipt says of it. The real command and the real boundary are in
@@ -14,12 +14,12 @@ import sys
 import unittest
 
 from shuttle.core import decisions as core
-from shuttle.core import run_area
-from shuttle.shell import statement_schema
+from shuttle.core import run_area, statement_shape
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
+statements = importlib.import_module("rehearsal.statements")
 
 LOCATION = "/out/statement.json"
 # Where the executor writes: inside the first run area the simulated world makes.
@@ -54,7 +54,7 @@ def writes(world, text):
 
 
 def document(**extra):
-    return scenes.document(kind="judge", statement_location=LOCATION, **extra)
+    return scenes.document(kind="statement_in_notice", statement_location=LOCATION, **extra)
 
 
 class TheKeptStatement(unittest.TestCase):
@@ -67,7 +67,7 @@ class TheKeptStatement(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return world
 
-    def test_a_right_shaped_statement_is_kept_exactly_and_its_claim_is_copied_unchanged(self):
+    def test_a_right_shaped_statement_is_kept_exactly_and_the_shapes_hash_is_in_the_receipt(self):
         world = self.run_with(UNTIDY)
         self.assertEqual(world.text_of(KEPT), UNTIDY)  # byte for byte: not tidied, not completed
         self.assertEqual(world.text_of(LOCATION), UNTIDY)  # the copy at the document's location
@@ -75,18 +75,16 @@ class TheKeptStatement(unittest.TestCase):
         self.assertEqual(got["statement_state"], {"state": "value", "value": "right_shape"})
         self.assertEqual(got["statement_hash"], {"state": "value", "value": sha(UNTIDY)})
         self.assertEqual(got["statement_location"], {"state": "value", "value": KEPT})
-        self.assertEqual(got["claim"], {"state": "value", "value": "done"})
+        self.assertEqual(
+            got["statement_shape_hash"],
+            {"state": "value", "value": statement_shape.shape_hash(statements.example_shape())},
+        )
+        self.assertNotIn("claim", got)  # Shuttle reads no field of a statement
         self.assertEqual(core.check_receipt(scenes.outcome(world)["receipt"]), [])
-
-    def test_every_claim_word_comes_through_as_written(self):
-        for word in ("done", "partly_done", "blocked", "not_done"):
-            with self.subTest(word):
-                world = self.run_with(json.dumps({**STATEMENT, "claim": word}))
-                self.assertEqual(pairs(world)["claim"], {"state": "value", "value": word})
 
     def test_a_script_that_leaves_no_statement_shows_none_in_every_field(self):
         world = self.run_with(None)
-        for field in ("statement_state", "statement_hash", "statement_location", "claim"):
+        for field in ("statement_state", "statement_hash", "statement_location"):
             self.assertEqual(pairs(world)[field], {"state": "none", "value": None}, field)
         self.assertEqual(  # the executor's own output is kept, a statement it did not leave is not
             [
@@ -97,14 +95,13 @@ class TheKeptStatement(unittest.TestCase):
             ["inj-1.outcome.json", "inj-1.request.json"],
         )
 
-    def test_a_statement_of_the_wrong_shape_shows_wrong_shape_is_kept_and_has_no_claim(self):
+    def test_a_statement_of_the_wrong_shape_shows_wrong_shape_and_is_kept(self):
         text = json.dumps({**STATEMENT, "claim": "finished"})
         world = self.run_with(text)
         got = pairs(world)
         self.assertEqual(got["statement_state"], {"state": "value", "value": "wrong_shape"})
         self.assertEqual(got["statement_hash"], {"state": "value", "value": sha(text)})
         self.assertEqual(got["statement_location"], {"state": "value", "value": KEPT})
-        self.assertEqual(got["claim"], {"state": "none", "value": None})
         self.assertEqual(world.text_of(KEPT), text)
 
     def test_a_question_instead_of_a_statement_is_wrong_shape_and_the_run_still_ends_by_itself(
@@ -122,7 +119,7 @@ class TheKeptStatement(unittest.TestCase):
         scenes.run_in(world)
         got = pairs(world)
         self.assertEqual(got["statement_state"], {"state": "value", "value": "wrong_shape"})
-        for field in ("statement_hash", "statement_location", "claim"):
+        for field in ("statement_hash", "statement_location"):
             self.assertEqual(got[field], {"state": "none", "value": None}, field)
 
     def test_a_link_a_pipe_or_a_device_at_the_location_is_wrong_shape_and_nothing_is_kept(self):
@@ -146,7 +143,7 @@ class TheKeptStatement(unittest.TestCase):
                 scenes.run_in(world)
                 got = pairs(world)
                 self.assertEqual(got["statement_state"], {"state": "value", "value": "wrong_shape"})
-                for field in ("statement_hash", "statement_location", "claim"):
+                for field in ("statement_hash", "statement_location"):
                     self.assertEqual(got[field], {"state": "none", "value": None}, field)
                 self.assertNotIn(KEPT, world.files)
 
@@ -161,7 +158,7 @@ class TheKeptStatement(unittest.TestCase):
         world.make_folder("/out")
         world.on_call("processes.start", lambda: world.put_file(LOCATION, UNTIDY))
         scenes.run_in(world)
-        for field in ("statement_state", "statement_hash", "statement_location", "claim"):
+        for field in ("statement_state", "statement_hash", "statement_location"):
             self.assertEqual(pairs(world)[field], {"state": "none", "value": None}, field)
         self.assertNotIn(KEPT, world.files)
         self.assertEqual(world.calls("files.copy"), [])
@@ -176,36 +173,23 @@ class TheKeptStatement(unittest.TestCase):
         self.assertEqual(world.text_of(KEPT), UNTIDY)
         self.assertEqual(world.text_of(LOCATION), "the executor's")
 
-    def test_when_it_cannot_be_kept_the_four_fields_cannot_tell_and_the_ending_stands(self):
+    def test_when_it_cannot_be_kept_the_three_fields_cannot_tell_and_the_ending_stands(self):
         world = scenes.scene(document())
         writes(world, UNTIDY)
         world.will_raise("files.copy", OSError("injected"))
         scenes.run_in(world)
-        for field in ("statement_state", "statement_hash", "statement_location", "claim"):
+        for field in ("statement_state", "statement_hash", "statement_location"):
             self.assertEqual(pairs(world)[field], {"state": "cannot tell", "value": None}, field)
         ending = flat(scenes.outcome(world)["receipt"])["ending"]
         self.assertEqual(ending["ending"], "ended_by_itself")
         self.assertFalse(world.files.get(KEPT))
-
-    def test_when_the_schema_cannot_be_read_the_state_and_claim_cannot_tell_but_the_file_is_kept(
-        self,
-    ):
-        world = scenes.scene(document())
-        writes(world, UNTIDY)
-        # gone after the executor started: the notice was built from it, the judging cannot be
-        world.on_call("processes.start", lambda: world.files.pop(statement_schema.SCHEMA_FILE))
-        scenes.run_in(world)
-        got = pairs(world)
-        self.assertEqual(got["statement_state"], {"state": "cannot tell", "value": None})
-        self.assertEqual(got["claim"], {"state": "cannot tell", "value": None})
-        self.assertEqual(got["statement_hash"], {"state": "value", "value": sha(UNTIDY)})
-        self.assertEqual(world.text_of(KEPT), UNTIDY)
 
     def test_a_run_that_never_launched_says_none_and_keeps_nothing(self):
         world = scenes.scene(document(references=[{**REF, "hash": sha("different")}]))
         writes(world, UNTIDY)
         scenes.run_in(world)
         self.assertEqual(pairs(world)["statement_state"], {"state": "none", "value": None})
+        self.assertEqual(pairs(world)["statement_shape_hash"], {"state": "none", "value": None})
         self.assertFalse(world.calls("files.copy"))
 
 

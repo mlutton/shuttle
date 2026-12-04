@@ -13,7 +13,6 @@ from shuttle.core.shapes import LaunchSpec, Operations, RunState
 from shuttle.shell import (
     kinds,
     move_kept_files,
-    statement_schema,
     the_driver,
     the_reach,
 )
@@ -54,7 +53,7 @@ def put_instruction(state: RunState) -> str:
         raw.get("instruction"),
         expects,
         run_area.statement_path(state["run_area"]),
-        statement_schema.read_schema(world),
+        raw.get("statement_shape"),
         raw.get("references", []),
         the_driver.of(raw).STATEMENT,
     )

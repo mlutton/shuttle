@@ -19,6 +19,7 @@ from shuttle.core import boundary, scope_names
 from shuttle.core.drivers import table
 
 import rehearsal.real_place as real_place
+import rehearsal.statements as statements
 import rehearsal.the_boundary as the_boundary
 
 # The one place the limits of a real command live. A test whose input has no end (a device, a
@@ -91,7 +92,7 @@ class RealRun(unittest.TestCase):
 
     def document(self, script, arguments=(), request_id="r-1", limit=60):
         return {
-            "format_version": 1,
+            "format_version": 2,
             "request_id": request_id,
             "records_location": self.records,
             "place": self.place,
@@ -109,8 +110,10 @@ class RealRun(unittest.TestCase):
     @staticmethod
     def expecting_a_statement(doc, location, instruction="Do the task."):
         """The document as a kind that expects a statement takes it: the kind, where the statement
-        goes, and the instruction with its hash, which that kind must have."""
-        doc["kind"], doc["statement_location"] = "judge", location
+        goes, the shape of the statement (the example one) and the instruction with its hash, which
+        that kind must have."""
+        doc["kind"], doc["statement_location"] = "statement_in_notice", location
+        doc["statement_shape"] = statements.example_shape()
         doc["instruction"] = instruction
         doc["instruction_hash"] = hashlib.sha256(instruction.encode("utf-8")).hexdigest()
         return doc
@@ -187,8 +190,11 @@ class RealRun(unittest.TestCase):
         folder = os.path.join(self.support, "stand-in")
         os.makedirs(folder, exist_ok=True)
         written = os.path.join(folder, program)
+        # the shape the request carries goes before the script, as the statement it leaves is made
+        # from it (a script that leaves none ignores it)
+        shape = statements.shape_of(doc)
         with open(written, "w") as f:
-            f.write(f"#!{INTERPRETER}\n{script}")
+            f.write(f"#!{INTERPRETER}\nSHAPE = {shape!r}\n{script}")
         os.chmod(written, os.stat(written).st_mode | stat.S_IXUSR)
         path = os.pathsep.join([*([path_first] if path_first else []), folder, *SYSTEM_PATH])
         found = shutil.which(program, path=path)
@@ -210,7 +216,9 @@ class RealRun(unittest.TestCase):
             with open(os.path.join(folder, os.path.basename(name)), "w") as f:
                 f.write(text)
 
-    def document_for_a_tool(self, kind="build", instruction="Do the task.", **extra):
+    def document_for_a_tool(
+        self, kind="statement_in_closing_call", instruction="Do the task.", **extra
+    ):
         """A document for the first driver whose tool is a program of its own, of a kind that
         expects a statement (its location is in this test's own folder) unless `kind` is plain.
         `extra` is added to the document."""

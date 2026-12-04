@@ -15,19 +15,40 @@ from typing import NamedTuple
 
 from shuttle.core import run_area
 
-from rehearsal import scene
+from rehearsal import scene, statements
 
-# The statement a run of a kind that expects one leaves. Only the shape matters to a sample.
-STATEMENT = {
-    "claim": "done",
-    "summary": "Did it.",
-    "asked_for": "Make it work.",
-    "evidence": [{"claim": "it works", "command": "make test"}],
-    "failures": [],
-    "not_done_as_asked": [],
-    "not_tested": [],
-    "feedback": "none",
+# The shape a caller asks for in the sample of the kind whose notice asks for the statement: a
+# verdict in the caller's own words, not a builder's hand-off.
+VERDICT_SHAPE = {
+    "fields": [
+        {
+            "name": "verdict",
+            "kind": "word",
+            "words": ["pass", "fail"],
+            "about": "Whether the work does what was asked.",
+        },
+        {"name": "reasons", "kind": "text", "about": "Why, in a few sentences."},
+    ]
 }
+# Shapes published with their hash, so a caller in any language can check its own way of writing the
+# hash. The last holds characters whose writing differs between encoders: text outside ASCII (in a
+# description and in a word), a character outside the Basic Multilingual Plane, a quotation mark and a
+# backslash (a shape refuses a description with a line break or a control character).
+NON_ASCII_SHAPE = {
+    "fields": [
+        {
+            "name": "verdict",
+            "kind": "word",
+            "words": ["bestanden", "nicht bestanden", "\u00e9chou\u00e9", "\u5408\u683c"],
+            "about": 'Das Urteil \u2014 caf\u00e9, \u65e5\u672c\u8a9e, \U0001f600; say "why" with a back\\slash.',
+        }
+    ]
+}
+SHAPE_SAMPLES = (
+    ("verdict", VERDICT_SHAPE),
+    ("hand-off", statements.example_shape()),
+    ("non-ascii", NON_ASCII_SHAPE),
+)
 LOCATION = "/out/statement.json"
 # Where the executor writes its statement: inside the first run area the simulated world makes.
 INSIDE = run_area.statement_path("/tmp/shuttle-run-area-" + f"{1:032x}")
@@ -41,15 +62,17 @@ class Scenario(NamedTuple):
     outcome_record: str
 
 
-def _leaves_a_statement(world):
+def _leaves_a_statement(world, doc):
+    """The stand-in leaves the statement its request's shape asks for."""
+    statement = statements.statement_from_shape(statements.shape_of(doc))
     world.make_folder("/out")
-    world.on_call("processes.start", lambda: world.put_file(INSIDE, json.dumps(STATEMENT)))
+    world.on_call("processes.start", lambda: world.put_file(INSIDE, json.dumps(statement)))
 
 
-def _with_statement(kind):
-    doc = scene.document(kind=kind, statement_location=LOCATION)
+def _with_statement(kind, **extra):
+    doc = scene.document(kind=kind, statement_location=LOCATION, **extra)
     world = scene.scene(doc)
-    _leaves_a_statement(world)
+    _leaves_a_statement(world, doc)
     return doc, world
 
 
@@ -92,8 +115,14 @@ def _refused():
 # name, how to set the run up. `asked_for_a_human` has no row: nothing writes that ending yet.
 _RUNS = (
     ("plain-ended-by-itself", _plain),
-    ("judge-ended-by-itself", lambda: _with_statement("judge")),
-    ("build-ended-by-itself", lambda: _with_statement("build")),
+    (
+        "statement_in_notice-ended-by-itself",
+        lambda: _with_statement("statement_in_notice", statement_shape=VERDICT_SHAPE),
+    ),
+    (
+        "statement_in_closing_call-ended-by-itself",
+        lambda: _with_statement("statement_in_closing_call"),
+    ),
     ("time-limit", _time_limit),
     ("memory-limit", _memory_limit),
     ("stopped-from-outside", _stopped),

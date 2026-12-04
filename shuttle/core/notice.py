@@ -6,27 +6,20 @@ a reference wins over a file of the same name in the place) only when the docume
 its line that the executor cannot commit in the place always. A kind whose statement is asked for
 by a closing call is given the notice without its statement part, and the closing call is sent
 `closing_text`, which is not the notice. The words are fixed; only the facts
-(the statement's path, the references, the fields of the schema) are filled in. A tool that gives its
+(the statement's path, the references, the fields of the shape) are filled in. A tool that gives its
 statement as its final message is told that instead of being given a path. The path is one inside
 the run area, never the document's statement location. The place is not named: the
 notice says "the place" and nothing depends on where it is.
 """
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from shuttle.core import fixed
 from shuttle.core.shapes import StatementArrival
-
-# Wording only: Shuttle does not check that an evidence command was run. The closing call's
-# wording file says the same of the closing call.
-EVIDENCE_RULE = (
-    "Every command you give as evidence must be one you ran while doing this work and saw "
-    "succeed; if you ran none, say so in the item instead of giving one. A command that failed "
-    "goes in failures, not in evidence."
-)
 
 
 def _describe(spec: Mapping[str, Any]) -> str:
@@ -51,6 +44,38 @@ def field_lines(fields: Sequence[Mapping[str, Any]], indent: str) -> list[str]:
     return lines
 
 
+def _shape_describe(spec: Mapping[str, Any]) -> str:
+    kind = spec["kind"]
+    if kind == "word":
+        # each word as a JSON string, so it can be copied exactly whatever it holds
+        return "one of: " + ", ".join(
+            json.dumps(word, ensure_ascii=False) for word in spec["words"]
+        )
+    if kind == "text":
+        return "text that is not blank"
+    if kind == "list":
+        return "a list (it may be empty) of " + _shape_describe(spec["items"])
+    return "an object with exactly the fields listed below"
+
+
+def shape_lines(fields: Sequence[Mapping[str, Any]], indent: str) -> list[str]:
+    """The caller's fields as an indented list, every field at every depth with its kind, its
+    words and its description: a field of an object, and of an object in a list of lists, is listed
+    under the field that holds it, four spaces deeper. The setup text's own reply uses
+    `field_lines`, which stays as it was."""
+    lines: list[str] = []
+    for field in fields:
+        lines.append(
+            f"{indent}- {field['name']}: {_shape_describe(field)}. {field.get('about', '')}"
+        )
+        held = field
+        while held["kind"] == "list":
+            held = held["items"]
+        if held["kind"] == "object":
+            lines += shape_lines(held["fields"], indent + "    ")
+    return lines
+
+
 def rules(references: Sequence[Mapping[str, Any]]) -> list[str]:
     """The rules of a run the executor needs to do its work, each line after a blank one: where
     each reference is found and that it wins over a file of the same name in the place (only when
@@ -67,7 +92,7 @@ def rules(references: Sequence[Mapping[str, Any]]) -> list[str]:
 
 def notice(
     statement_path: str | None,
-    schema: Mapping[str, Any],
+    shape: Mapping[str, Any] | None,
     references: Sequence[Mapping[str, Any]],
     arrives: StatementArrival = "file",
 ) -> str:
@@ -75,14 +100,16 @@ def notice(
     that cannot write at the statement path gives its statement as its final message
     (`arrives` is "reply"), and is told so instead of being given a path."""
     lines = [f"Shuttle notice, version {fixed.NOTICE_VERSION}"]
+    if statement_path is not None and shape is None:
+        raise ValueError("a statement is asked for and the request gave no shape of it")
+    fields = shape_lines(shape["fields"], "  ") if shape is not None else []
     if statement_path is not None and arrives == "reply":
         lines += [
             "",
             "Give your statement as your final message: one JSON object with exactly these "
             "fields, and no others, and nothing else in the message (no words before or after "
             "it, no code fence):",
-            *field_lines(schema["fields"], "  "),
-            EVIDENCE_RULE,
+            *fields,
             "Execution keeps your final message exactly as you wrote it and never changes or "
             "completes it.",
         ]
@@ -91,8 +118,7 @@ def notice(
             "",
             f"Write your statement as one JSON file at this exact path: {statement_path}",
             "It must be one JSON object with exactly these fields, and no others:",
-            *field_lines(schema["fields"], "  "),
-            EVIDENCE_RULE,
+            *fields,
             "Execution keeps the file exactly as you wrote it and never changes or completes it.",
         ]
     lines += rules(references)
@@ -103,26 +129,26 @@ def with_notice(
     instruction: str | None,
     expects_statement: bool,
     statement_path: str | None,
-    schema: Mapping[str, Any],
+    shape: Mapping[str, Any] | None,
     references: Sequence[Mapping[str, Any]],
     arrives: StatementArrival = "file",
 ) -> str:
     """The instruction the executor is given: the caller's, then the notice. A kind that expects
     no statement gets the notice without its statement part; with no instruction either, the
     notice alone."""
-    text = notice(statement_path if expects_statement else None, schema, references, arrives)
+    text = notice(statement_path if expects_statement else None, shape, references, arrives)
     return text if instruction is None else instruction + "\n\n" + text
 
 
-def closing_text(wording: str, schema: Mapping[str, Any]) -> str:
-    """What the closing call is sent: the whole of it, nothing of the caller's. `wording` is the
-    driver's own text for it (its wording file, section `closing`), with `{fields}` where the
-    fields of the statement's schema go. The words say that no more work is wanted (a message into
-    a session that has done work is otherwise read as more work), that the place is read-only
-    now, that the answers come from memory, and which of the session's commands an evidence item
-    may name. The reply is the statement, in the shape the schema gives; it is kept exactly as
-    written."""
-    return fill(wording, {"fields": "\n".join(field_lines(schema["fields"], "  "))}) + "\n"
+def closing_text(wording: str, shape: Mapping[str, Any]) -> str:
+    """What the closing call is sent: Shuttle's wording for it, with the caller's fields in it. The
+    wording (the driver's file, section `closing`) has `{fields}` where they go, and says that no
+    more work is wanted (a message into a session that has done work is otherwise read as more
+    work), that the place is read-only now and that the answers come from memory. The caller's
+    words are the lines of `shape_lines` and nothing else: the check of the shape refuses any
+    character that could start a line of its own. The reply is the statement, in the shape the
+    request gave; it is kept exactly as written."""
+    return fill(wording, {"fields": "\n".join(shape_lines(shape["fields"], "  "))}) + "\n"
 
 
 def fill(template: str, values: Mapping[str, str]) -> str:
@@ -141,7 +167,8 @@ def version_of(texts: Sequence[str]) -> str:
     return digest.hexdigest()[:12]
 
 
-def closing_version(wording: str, schema: Mapping[str, Any]) -> str:
-    """The version of the closing questions: the driver's wording for the call and the lines that
-    describe the statement's fields, as `closing_text` puts them in, before anything of a run is."""
-    return version_of([wording, *field_lines(schema["fields"], "  ")])
+def closing_version(wording: str) -> str:
+    """The version of the closing questions: the driver's wording for the call, before anything of
+    a run is put in. The caller's shape is not part of it (the receipt carries the shape's hash
+    beside it), so a shape never moves Shuttle's own version."""
+    return version_of([wording])

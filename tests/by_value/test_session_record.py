@@ -184,7 +184,7 @@ def document():
         executor={"name": PROGRAM, "settings": {"model": "example-model", "effort": "low"}},
         network="off",
         changes_to_place="allowed",
-        kind="judge",
+        kind="statement_in_notice",
         instruction=INSTRUCTION,
         statement_location="/out/statement.json",
         instruction_hash=sha(INSTRUCTION),

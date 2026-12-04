@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 12
+    "record_version": 13
   },
   "receipt": {
     "ending": {
@@ -82,7 +82,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "4145865ed93f0577bbc36204f3eda8cc18595b850df324a8071a4d41ac40f2e1"
+        "value": "ce13e93a7a814f9ec6a8ed3ca928948f59f6e3ea44bf8d047ee03a20c8ff8292"
       },
       "reference_hashes": {
         "state": "none",
@@ -404,7 +404,7 @@
         "state": "none",
         "value": null
       },
-      "claim": {
+      "statement_shape_hash": {
         "state": "none",
         "value": null
       }

@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle request: the input document",
-  "x-contract-version": 1,
-  "description": "The document a caller gives `run` and `check`. The version is the document's own `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described.",
+  "x-contract-version": 2,
+  "description": "The document a caller gives `run` and `check`. The version is the document's own `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described, and that a shape stays within its limits (no two fields of an object with one name; at most 6 levels, 64 fields and items, 32768 bytes written out).",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 1
+      "const": 2
     },
     "request_id": {
       "type": "string",
@@ -25,8 +25,8 @@
     },
     "kind": {
       "enum": [
-        "build",
-        "judge",
+        "statement_in_closing_call",
+        "statement_in_notice",
         "plain"
       ]
     },
@@ -197,6 +197,9 @@
     "statement_location": {
       "type": "string"
     },
+    "statement_shape": {
+      "$ref": "#/$defs/statement_shape"
+    },
     "reach": {
       "type": "object",
       "properties": {
@@ -259,8 +262,8 @@
     "properties": {
       "kind": {
         "enum": [
-          "build",
-          "judge"
+          "statement_in_closing_call",
+          "statement_in_notice"
         ]
       }
     },
@@ -272,12 +275,221 @@
     "required": [
       "instruction",
       "instruction_hash",
-      "statement_location"
+      "statement_location",
+      "statement_shape"
     ]
   },
   "else": {
     "properties": {
-      "statement_location": false
+      "statement_location": false,
+      "statement_shape": false
+    }
+  },
+  "$defs": {
+    "statement_shape": {
+      "type": "object",
+      "properties": {
+        "fields": {
+          "$ref": "#/$defs/statement_shape_fields"
+        }
+      },
+      "required": [
+        "fields"
+      ],
+      "additionalProperties": false
+    },
+    "statement_shape_fields": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/statement_shape_field"
+      },
+      "minItems": 1
+    },
+    "statement_shape_field": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "word"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]{1,64}$"
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "words": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "about",
+            "words"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]{1,64}$"
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "about"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "list"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]{1,64}$"
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "items": {
+              "$ref": "#/$defs/statement_shape_item"
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "about",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "object"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]{1,64}$"
+            },
+            "about": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "fields": {
+              "$ref": "#/$defs/statement_shape_fields"
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "about",
+            "fields"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "statement_shape_item": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "word"
+            },
+            "words": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "minItems": 1,
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "kind",
+            "words"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "list"
+            },
+            "items": {
+              "$ref": "#/$defs/statement_shape_item"
+            }
+          },
+          "required": [
+            "kind",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "object"
+            },
+            "fields": {
+              "$ref": "#/$defs/statement_shape_fields"
+            }
+          },
+          "required": [
+            "kind",
+            "fields"
+          ],
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }

@@ -40,7 +40,6 @@ from shuttle.shell import (
     launch_executor,
     move_kept_files,
     part_call,
-    statement_schema,
     the_driver,
 )
 
@@ -122,8 +121,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     files = driver.closing_output_files(work)
     sent = parts.sent_path(work)
     wording = kinds.read_wording(world, driver.WORDING)
-    schema = statement_schema.read_schema(world)
-    text = notice.closing_text(wording["closing"], schema)
+    text = notice.closing_text(wording["closing"], raw["statement_shape"])
     world.files.write_new(sent, text)
     # The kept record of what was sent is made now, from the run's own bytes, from a second copy
     # the call is never handed: the call holds `sent` open as its standard input.
@@ -132,7 +130,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     state["closing_sent_kept"] = move_kept_files.keep_output_file(
         world, source, "closing_sent", own_copy
     )
-    state["closing_questions_version"] = notice.closing_version(wording["closing"], schema)
+    state["closing_questions_version"] = notice.closing_version(wording["closing"])
     state["closing_total"] = {count: pairs.cannot_tell() for count in tokens.COUNTS}
     context = {**the_driver.launch_context(world, raw, area), "changes_allowed": False}
     spec = driver.resume_launch(raw["executor"]["settings"], context, session_id)  # type: ignore[arg-type]

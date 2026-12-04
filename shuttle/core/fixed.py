@@ -7,11 +7,11 @@ from typing import Final
 
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
-INPUT_VERSION = 1
-RECORD_VERSION = 12
+INPUT_VERSION = 2
+RECORD_VERSION = 13
 # The version of the notice execution adds to the instruction of a kind that expects a statement
-# (shuttle.core.notice). It changes whenever the notice's fixed words do.
-NOTICE_VERSION = 2
+# (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
+NOTICE_VERSION = 3
 
 # How long the closing call may run: its own limit, one fixed value for every run. The call is
 # asked to answer from memory, so the figure is generous; the closing duration on each receipt is
@@ -130,6 +130,14 @@ REASONS_BY_ENDING = {
         "place_has_nested_repository",
         "statement_location_occupied",
         "statement_location_in_records",
+        "statement_shape_not_valid",
+        "statement_shape_not_text",
+        "statement_shape_control_character",
+        "statement_shape_unknown_field_kind",
+        "statement_shape_repeated_name",
+        "statement_shape_empty_words",
+        "statement_shape_too_deep",
+        "statement_shape_too_large",
         "no_time_limit",
         "memory_cap_unavailable",
         "records_location_mismatch",
@@ -359,7 +367,7 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "statement_state": ("text", STATES),
         "statement_hash": ("text", STATES),
         "statement_location": ("text", STATES),
-        "claim": ("text", STATES),
+        "statement_shape_hash": ("hash", STATES),
     },
 }
 RECEIPT_GROUPS = {group: tuple(fields) for group, fields in RECEIPT_FIELDS.items()}
@@ -377,6 +385,7 @@ RECEIPT_GROUPS = {group: tuple(fields) for group, fields in RECEIPT_FIELDS.items
 #   memory        a whole number of bytes in the range `shuttle.core.boundary` allows
 #   hash          a SHA-256 in lower-case hexadecimal
 #   kind          one of the kinds listed in `shuttle/data/kinds_*.txt`
+#   shape         the shape of the statement (`shuttle.core.statement_shape` says what it holds)
 #   texts         a list of strings
 #   names         a list of environment variable names
 #   executor, references, gates, reach    an object, or a list of objects, described below
@@ -401,6 +410,7 @@ REQUEST_FIELDS: dict[str, tuple[str | tuple[str, ...], str]] = {
     "references": ("references", "optional"),
     "gates": ("gates", "optional"),
     "statement_location": ("text", "only_with_statement"),
+    "statement_shape": ("shape", "only_with_statement"),
     "reach": ("reach", "optional"),
     "place": ("nonblank", "always"),  # the input check refuses a document without one
     "freeze_limit_seconds": ("time", "optional"),

@@ -40,7 +40,7 @@ def saved(name):
         return f.read().replace("thread-0001", SESSION)
 
 
-def document(kind="build", **extra):
+def document(kind="statement_in_closing_call", **extra):
     return scenes.document(
         **{
             "executor": {"name": PROGRAM, "settings": {"model": "example-model"}},
@@ -217,7 +217,7 @@ class TheClosingCall(unittest.TestCase):
         self.assertEqual(got["ending"]["ending"], "ended_by_itself")
         self.assertEqual(got["execution"]["statement_asked_by"], "closing_call")
         self.assertEqual(got["executor"]["statement_state"], "right_shape")
-        self.assertEqual(got["executor"]["claim"], "done")
+        self.assertNotIn("claim", got["executor"])
         self.assertEqual(
             self.the_closing_part(receipt),
             {
@@ -442,7 +442,7 @@ class WhenTheClosingCallIsNotMade(unittest.TestCase):
         self.assertEqual(got["ending"]["ending"], "execution_failed")
 
     def test_a_kind_without_a_closing_call_asks_once_as_before_and_says_so(self):
-        world = asked_thrice(doc=document(kind="judge"))
+        world = asked_thrice(doc=document(kind="statement_in_notice"))
         world.next_starts[PROGRAM].clear()  # one start only: no setup call, no closing call
         world.program(
             PROGRAM,
@@ -459,7 +459,9 @@ class WhenTheClosingCallIsNotMade(unittest.TestCase):
         self.assertEqual(got["execution"]["instruction_sent_kept"], "none")
 
     def test_a_driver_that_cannot_resume_asks_once_with_the_notice_and_says_so(self):
-        doc = scenes.document(kind="build", statement_location="/out/statement.json")
+        doc = scenes.document(
+            kind="statement_in_closing_call", statement_location="/out/statement.json"
+        )
         world = scenes.scene(doc)
         world.make_folder("/out")
         receipt, got = self.run_it(world)
@@ -994,7 +996,9 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
         self.assertEqual(world.calls("files.remove_in_held"), [])
 
     def test_a_driver_that_cannot_resume_has_no_setup_call(self):
-        doc = scenes.document(kind="build", statement_location="/out/statement.json")
+        doc = scenes.document(
+            kind="statement_in_closing_call", statement_location="/out/statement.json"
+        )
         world = scenes.scene(doc)
         world.make_folder("/out")
         receipt, got = self.run_it(world)

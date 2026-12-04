@@ -315,10 +315,10 @@ class WhichEndingEachNewCaseHas(unittest.TestCase):
 
 
 class TheDataAndTheDrivers(unittest.TestCase):
-    def test_build_takes_a_closing_call_and_judge_and_plain_do_not(self):
+    def test_statement_in_closing_call_takes_a_closing_call_and_the_other_kinds_do_not(self):
         world = scenes.scene()
         takes = kinds.read_closing_call_kinds(world.operations)
-        self.assertEqual(takes, frozenset({"build"}))
+        self.assertEqual(takes, frozenset({"statement_in_closing_call"}))
         with_statement = {k for k, expects in kinds.read_kinds(world.operations).items() if expects}
         self.assertLessEqual(takes, with_statement)
 
@@ -398,11 +398,11 @@ class TheDataAndTheDrivers(unittest.TestCase):
         text = notice.closing_text(wording, schema)
         self.assertIn("No more work is wanted", text)
         self.assertIn("from your memory", text)
-        self.assertIn("one you ran in this session and saw succeed", text)
+        self.assertNotIn("saw succeed", text)  # Shuttle says nothing of evidence
         self.assertIn(
             "Run no command to find an answer, and nothing beyond what a question here asks", text
         )
-        self.assertIn("A command that failed goes in failures, not in evidence.", text)
+        self.assertNotIn("evidence", text)
         self.assertIn("- claim: text that is not blank", text)
         self.assertNotIn("Shuttle notice", text)
 

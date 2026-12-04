@@ -19,6 +19,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_place = importlib.import_module("rehearsal.real_place")
 real_run = importlib.import_module("rehearsal.real_run")
+statements = importlib.import_module("rehearsal.statements")
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -60,7 +61,7 @@ class RealCommand(unittest.TestCase):
 
     def document(self, **extra):
         doc = {
-            "format_version": 1,
+            "format_version": 2,
             "request_id": "req-1",
             "records_location": self.records,
             "place": self.place,
@@ -128,7 +129,7 @@ class Refusals(RealCommand):
         taken = self.write("taken.json", "x")
         runbook = self.write("runbook.md", "contents")
         cases = (
-            ("unknown_format_version", self.document(format_version=2)),
+            ("unknown_format_version", self.document(format_version=1)),
             ("unknown_field", self.document(surprise=1)),
             ("unknown_kind", self.document(kind="nonesuch")),
             (
@@ -140,7 +141,14 @@ class Refusals(RealCommand):
                 self.document(references=[ref(os.path.join(self.root, "absent"), "x")]),
             ),
             ("reference_hash_mismatch", self.document(references=[ref(runbook, "different")])),
-            ("statement_location_occupied", self.document(kind="judge", statement_location=taken)),
+            (
+                "statement_location_occupied",
+                self.document(
+                    kind="statement_in_notice",
+                    statement_location=taken,
+                    statement_shape=statements.example_shape(),
+                ),
+            ),
             (
                 "reference_missing",  # a folder: it has no hash yet, so it is refused as missing
                 self.document(references=[{**ref(self.root, "x"), "path": self.root}]),

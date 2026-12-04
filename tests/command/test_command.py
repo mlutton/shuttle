@@ -62,7 +62,7 @@ class CommandSeam(unittest.TestCase):
 
     def document(self, request_id="req-1", exit_code=0, **extra):
         doc = {
-            "format_version": 1,
+            "format_version": 2,
             "request_id": request_id,
             "records_location": self.records,
             "place": self.place,
@@ -507,7 +507,7 @@ class CommandSeam(unittest.TestCase):
         )
 
     def test_format_version_must_be_an_integer_that_is_not_a_boolean(self):
-        for bad in (True, 1.0, "1", 2):
+        for bad in (True, 2.0, "2", 1):
             with self.subTest(bad):
                 for name in os.listdir(self.records):
                     os.remove(os.path.join(self.records, name))
@@ -588,7 +588,7 @@ class CommandSeam(unittest.TestCase):
     def test_a_document_too_broken_to_form_a_header_spends_no_id_and_writes_nothing(self):
         for name, text in [
             ("not json", "{nope"),
-            ("no request id", json.dumps({"format_version": 1})),
+            ("no request id", json.dumps({"format_version": 2})),
         ]:
             with self.subTest(name):
                 done, lines = self.run_command(text)

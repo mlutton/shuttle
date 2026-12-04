@@ -8,9 +8,9 @@
     "round": 1,
     "parent_session": "none",
     "asked_by": "none",
-    "kind": "build",
+    "kind": "statement_in_notice",
     "executor_name": "command",
-    "record_version": 12
+    "record_version": 13
   },
   "receipt": {
     "ending": {
@@ -82,7 +82,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "765a2bad176346afae5e9aa1e735bd9a157d179de86218fd5114335822bd52ac"
+        "value": "00063ce43ef0f1337eb73d3676a95e0bbf8f02aacd84455efb7381afdf36318e"
       },
       "reference_hashes": {
         "state": "none",
@@ -214,7 +214,7 @@
         "state": "value",
         "value": {
           "asked": false,
-          "reason": "driver_cannot_resume",
+          "reason": "kind_without_setup_call",
           "ended": null,
           "answer": "no_answer",
           "seconds": null
@@ -234,7 +234,7 @@
         "state": "value",
         "value": {
           "asked": false,
-          "reason": "driver_cannot_resume",
+          "reason": "kind_without_closing_call",
           "ended": null,
           "answer": "no_answer",
           "seconds": null
@@ -398,15 +398,15 @@
       },
       "statement_hash": {
         "state": "value",
-        "value": "456eff98992650095cf605a24e44418fa0aa865d34cad53c6dbf11ebebf3032f"
+        "value": "514e0520047ea75f0820502c4258762adaf1182047a2c02115be95ecba61f32d"
       },
       "statement_location": {
         "state": "value",
         "value": "/records/inj-1.statement.kept"
       },
-      "claim": {
+      "statement_shape_hash": {
         "state": "value",
-        "value": "done"
+        "value": "b1e983d75398e982b3760342c6c3180117e6fd566093740aba201f320d7d9bc4"
       }
     }
   }

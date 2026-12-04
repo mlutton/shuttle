@@ -6,7 +6,16 @@ Nothing here touches a file, the clock, the environment or a process.
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, cast
 
-from shuttle.core import boundary, exit_codes, fixed, pairs, parts, refusals, tokens
+from shuttle.core import (
+    boundary,
+    exit_codes,
+    fixed,
+    pairs,
+    parts,
+    refusals,
+    statement_shape,
+    tokens,
+)
 from shuttle.core.drivers import table
 from shuttle.core.shapes import (
     Conclusion,
@@ -603,7 +612,9 @@ def _parts_refusal(raw: Document) -> tuple[str, str] | None:
     refusal = _standard_settings_refusal(raw)
     if refusal:
         return refusal
-    refusal = _optional_limits_refusal(raw)
+    refusal = _optional_limits_refusal(raw) or (
+        statement_shape.check(raw["statement_shape"]) if "statement_shape" in raw else None
+    )
     if refusal:
         return refusal
     for field, refuse in (("references", _reference_refusal), ("gates", _gate_refusal)):
@@ -855,7 +866,7 @@ def _executor_group_all(value: Pair) -> ExecutorGroup:
         "statement_state": value,
         "statement_hash": value,
         "statement_location": value,
-        "claim": value,
+        "statement_shape_hash": value,
     }
 
 
@@ -1034,7 +1045,7 @@ def _executor_group_of(steps: Mapping[str, StepResult], launched: bool) -> Execu
         "statement_state": _from_step(kept, "statement_state"),
         "statement_hash": _from_step(kept, "statement_hash"),
         "statement_location": _from_step(kept, "statement_location"),
-        "claim": _from_step(kept, "claim"),
+        "statement_shape_hash": _from_step(kept, "statement_shape_hash"),
     }
 
 

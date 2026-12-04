@@ -705,7 +705,7 @@ class AQuestionAsTheLastMessage(unittest.TestCase):
         schema = json.loads(shipped_schema())
         examined = statement.examine(saved_text("last-message-question.txt").encode(), schema)
         self.assertTrue(observed["reply_given"])
-        self.assertTrue(examined["problems"])  # wrong shape
+        self.assertTrue(examined)  # wrong shape
         self.assertEqual(state_of(observed["group"]["waiting_question"])[0], "value")
         facts: Facts = {
             "launch": "ok",
@@ -721,7 +721,7 @@ class AQuestionAsTheLastMessage(unittest.TestCase):
     def test_a_statement_in_the_right_shape_is_judged_right(self):
         schema = json.loads(shipped_schema())
         examined = statement.examine(saved_text("last-message-statement.json").encode(), schema)
-        self.assertEqual((examined["problems"], examined["claim"]), ([], "done"))
+        self.assertEqual(examined, [])
 
 
 class TheDriverNamesNoEnding(unittest.TestCase):

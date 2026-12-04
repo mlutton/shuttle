@@ -53,6 +53,7 @@ def _kind_checks(world: Operations, raw: Document) -> list[Found | None]:
         refusals.check_statement_location(
             known.get(raw["kind"], False), location, occupied, in_records
         ),
+        refusals.check_statement_shape(known.get(raw["kind"], False), "statement_shape" in raw),
     ]
 
 

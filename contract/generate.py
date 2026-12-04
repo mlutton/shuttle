@@ -27,7 +27,7 @@ for folder in (ROOT, os.path.join(ROOT, "tests")):
     if folder not in sys.path:
         sys.path.insert(0, folder)
 
-from shuttle.core import exit_codes, fixed, parts  # noqa: E402
+from shuttle.core import exit_codes, fixed, parts, statement_shape  # noqa: E402
 from shuttle.core.drivers import table  # noqa: E402
 from shuttle.core.shapes import RecordHeader  # noqa: E402
 
@@ -93,6 +93,7 @@ def _request_type(kind_of_value):
             "additionalProperties": False,
         },
         "executor": _executor,
+        "shape": {"$ref": "#/$defs/statement_shape"},
         "references": lambda: _list_of_objects(fixed.REFERENCE_FIELDS),
         "gates": lambda: _list_of_objects(fixed.GATE_FIELDS),
     }
@@ -128,10 +129,68 @@ def _executor():
     return {"oneOf": drivers}
 
 
+def _shape_text(limit):
+    return {"type": "string", "minLength": 1, "maxLength": limit}
+
+
+def _shape_spec(named):
+    """The schema of one field of a statement shape (`named`) or of the item of a list field, one
+    branch for each field kind. What a schema cannot say (a name used twice among the fields of one
+    object, the depth and the total size) is checked when Shuttle runs."""
+    branches = []
+    for kind, members in statement_shape.KINDS.items():
+        properties = {"kind": {"const": kind}}
+        if named:
+            properties["name"] = {
+                "type": "string",
+                "pattern": f"^{_character_class()}{{1,{statement_shape.MAX_NAME}}}$",
+            }
+            properties["about"] = _shape_text(statement_shape.MAX_TEXT)
+        for member in members:
+            properties[member] = {
+                "words": {
+                    "type": "array",
+                    "items": _shape_text(statement_shape.MAX_TEXT),
+                    "minItems": 1,
+                    "maxItems": statement_shape.MAX_WORDS,
+                },
+                "items": {"$ref": "#/$defs/statement_shape_item"},
+                "fields": {"$ref": "#/$defs/statement_shape_fields"},
+            }[member]
+        branches.append(
+            {
+                "type": "object",
+                "properties": properties,
+                "required": list(properties),
+                "additionalProperties": False,
+            }
+        )
+    return {"oneOf": branches}
+
+
+def _shape_defs():
+    return {
+        "statement_shape": {
+            "type": "object",
+            "properties": {"fields": {"$ref": "#/$defs/statement_shape_fields"}},
+            "required": ["fields"],
+            "additionalProperties": False,
+        },
+        "statement_shape_fields": {
+            "type": "array",
+            "items": {"$ref": "#/$defs/statement_shape_field"},
+            "minItems": 1,
+        },
+        "statement_shape_field": _shape_spec(True),
+        "statement_shape_item": _shape_spec(False),
+    }
+
+
 def request_schema():
     fields = fixed.REQUEST_FIELDS
     with_statement = _names(FILES_WITH_STATEMENT)
     needs = [n for n, (_, r) in fields.items() if r in ("with_statement", "only_with_statement")]
+    only = [n for n, (_, r) in fields.items() if r == "only_with_statement"]
     return {
         "$schema": DRAFT,
         "title": "A Shuttle request: the input document",
@@ -140,7 +199,10 @@ def request_schema():
             "The document a caller gives `run` and `check`. The version is the document's own "
             "`format_version`. What a schema cannot say is checked when Shuttle runs: that the "
             "instruction's hash is the hash of the instruction, that the place is a clean "
-            "working copy, that each reference and the statement location are as described."
+            "working copy, that each reference and the statement location are as described, "
+            "and that a shape stays within its limits (no two fields of an object with one name; "
+            f"at most {statement_shape.MAX_DEPTH} levels, {statement_shape.MAX_SPECS} fields and "
+            f"items, {statement_shape.MAX_BYTES} bytes written out)."
         ),
         "type": "object",
         "properties": {name: _request_type(kind) for name, (kind, _) in fields.items()}
@@ -153,7 +215,8 @@ def request_schema():
         },
         "if": {"properties": {"kind": {"enum": with_statement}}, "required": ["kind"]},
         "then": {"required": needs},
-        "else": {"properties": {"statement_location": False}},
+        "else": {"properties": {n: False for n in only}},
+        "$defs": _shape_defs(),
     }
 
 
@@ -402,6 +465,14 @@ def _samples():
         if scenario.name == f"{kind}-ended-by-itself":
             files[f"samples/requests/{kind}.json"] = _text(scenario.document)
             files[f"samples/request-records/{kind}.json"] = scenario.request_record
+    for name, shape in published_samples.SHAPE_SAMPLES:
+        files[f"samples/shapes/{name}.json"] = _text(
+            {
+                "shape": shape,
+                "canonical": statement_shape.canonical(shape),
+                "sha256": statement_shape.shape_hash(shape),
+            }
+        )
     return files
 
 

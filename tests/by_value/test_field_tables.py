@@ -23,6 +23,7 @@ from shuttle.shell import check_form
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
+statements = importlib.import_module("rehearsal.statements")
 
 INSTRUCTION = "Do the task."
 # A value of each type that the check takes.
@@ -39,6 +40,7 @@ GOOD = {
     "references": [],
     "gates": [],
     "reach": {"visible": []},
+    "shape": statements.example_shape(),
 }
 # A value of the wrong type for each type.
 BAD = {
@@ -56,6 +58,7 @@ BAD = {
     "references": 5,
     "gates": 5,
     "reach": 5,
+    "shape": 5,
 }
 
 
@@ -72,7 +75,7 @@ def document(kind):
     doc["instruction"] = INSTRUCTION
     doc["statement_location"] = "/out/statement.json"
     if kind == "plain":
-        del doc["statement_location"]
+        del doc["statement_location"], doc["statement_shape"]
     return doc
 
 
@@ -93,12 +96,12 @@ def wanted(requirement, kind):
 
 class TheRequestTable(unittest.TestCase):
     def test_the_documents_the_table_describes_pass_the_check(self):
-        for kind in ("plain", "judge", "build"):
+        for kind in ("plain", "statement_in_notice", "statement_in_closing_call"):
             with self.subTest(kind):
                 self.assertEqual(verdict(document(kind)), "check: no refusal found")
 
     def test_a_field_left_out_is_refused_exactly_when_the_table_says_it_is_needed(self):
-        for kind in ("plain", "judge"):
+        for kind in ("plain", "statement_in_notice"):
             for name, (_, requirement) in fixed.REQUEST_FIELDS.items():
                 doc = document(kind)
                 doc.pop(name, None)
@@ -110,26 +113,29 @@ class TheRequestTable(unittest.TestCase):
 
     def test_a_field_of_the_wrong_type_is_refused(self):
         for name, (kind_of_value, _) in fixed.REQUEST_FIELDS.items():
-            doc = document("judge")
+            doc = document("statement_in_notice")
             doc[name] = "maybe" if isinstance(kind_of_value, tuple) else BAD[kind_of_value]
             with self.subTest(field=name):
                 self.assertTrue(verdict(doc).startswith("check: refused"))
 
     def test_a_field_the_check_refuses_empty_is_typed_as_one_that_may_not_be_empty(self):
         for name in ("parent_session", "asked_by", "place"):
-            doc = document("judge")
+            doc = document("statement_in_notice")
             doc[name] = ""
             with self.subTest(field=name):
                 self.assertTrue(verdict(doc).startswith("check: refused"))
                 self.assertEqual(fixed.REQUEST_FIELDS[name][0], "nonblank")
 
     def test_a_field_only_a_statement_kind_takes_is_refused_in_another(self):
-        doc = document("plain")
-        doc["statement_location"] = "/out/statement.json"
-        self.assertTrue(verdict(doc).startswith("check: refused"))
+        for name in ("statement_location", "statement_shape"):
+            with self.subTest(field=name):
+                alone = document("statement_in_notice")
+                doc = document("plain")
+                doc[name] = alone[name]
+                self.assertTrue(verdict(doc).startswith("check: refused"))
 
     def test_the_table_names_exactly_the_fields_the_check_knows(self):
-        self.assertEqual(sorted(document("judge")), sorted(fixed.REQUEST_FIELDS))
+        self.assertEqual(sorted(document("statement_in_notice")), sorted(fixed.REQUEST_FIELDS))
 
     def test_each_driver_names_its_settings_and_the_check_refuses_an_unknown_one(self):
         for name, driver in table.DRIVERS.items():
