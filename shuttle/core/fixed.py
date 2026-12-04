@@ -243,107 +243,183 @@ for _reason in REASONS:
     STEPS_FOR_REASON.setdefault(_reason, _INPUT)
 del _reason
 
-# The receipt: four groups, by who knows the fact.
-RECEIPT_GROUPS = {
-    "ending": (
-        "ending",
-        "reason",
-        "failed_step",
-        "reason_text",
-        "receipt_id",
-        "everything_stopped",
-    ),
-    "execution": (
-        "execution_version",
-        "host",
-        "started_at",
-        "ended_at",
-        "observed_runtime",
-        "duration_gates_seconds",
-        "duration_opening_freeze_seconds",
-        "duration_executor_seconds",
-        "duration_closing_freeze_seconds",
-        "duration_delivery_seconds",
-        "input_hash",
-        "reference_hashes",
-        "fingerprint_before",
-        "fingerprint_after",
-        "changed_nothing",
-        "files_added",
-        "files_changed",
-        "files_deleted",
-        "files_list_kept_file",
-        "delivered",
-        "delivery_branch",
-        "delivery_branch_reason",
-        "exit_code",
-        "signal",
-        "peak_memory_bytes",
-        "processor_time_seconds",
-        "session_file_kept_at",
-        "standard_output_kept",
-        "standard_error_kept",
-        "final_message_kept",
-        "instruction_sent_kept",
-        "instruction_statement_file_kept",
-        "setup_sent_kept",
-        "setup_standard_output_kept",
-        "setup_standard_error_kept",
-        "setup_final_message_kept",
-        "closing_sent_kept",
-        "closing_standard_output_kept",
-        "closing_standard_error_kept",
-        "closing_final_message_kept",
-        "statement_asked_by",
-        "setup_part",
-        "instruction_part",
-        "closing_part",
-        "anomalies",
-        "teardown_failure",
-        "stop_reason",
-        "stop_asker",
-        "setup_questions_version",
-        "closing_questions_version",
-        "setup_tokens_in",
-        "setup_tokens_out",
-        "setup_tokens_cached",
-        "instruction_tokens_in",
-        "instruction_tokens_out",
-        "instruction_tokens_cached",
-        "closing_tokens_in",
-        "closing_tokens_out",
-        "closing_tokens_cached",
-        "framework_tokens_in",
-        "framework_tokens_out",
-        "framework_tokens_cached",
-    ),
-    "executor_driver": (
-        "executor_driver_name",
-        "executor_driver_version",
-        "tool_version",
-        "model",
-        "effort",
-        "tokens_in",
-        "tokens_out",
-        "tokens_cached",
-        "activity",
-        "session_id",
-        "refused_actions",
-        "quota_level",
-        "vendor_limit_reached",
-        "vendor_limit_reset",
-        "tool_made_own_commits",
-        "load_lists_differ",
-        "load_lists_kept_file",
-        "changed_self_loaded_file",
-        "waiting_question",
-    ),
-    "executor": (
-        "statement_state",
-        "statement_hash",
-        "statement_location",
-        "claim",
-    ),
+# The receipt: four groups, by who knows the fact. Each field has its value's type, and the states
+# it can hold (the contract's outcome shape is generated from this table, so a field is added here
+# and nowhere else). A type is one of RECEIPT_VALUE_TYPES. A field a step of the run fills may be
+# any state, because a step still a stand-in gives "not built"; one execution reads itself, or a
+# driver fills, is never "not built".
+RECEIPT_VALUE_TYPES = (
+    "text",
+    "integer",
+    "number",
+    "boolean",
+    "hash",  # a SHA-256 in lower-case hexadecimal
+    "hashes",  # an object from a name to a hash
+    "kept",  # an object {kept_at, hash}: where Shuttle kept a file, and the file's hash
+    "part",  # one call's record (`shuttle.core.parts.part_record`)
+    "anomalies",  # a list of entries (`ANOMALY_KINDS`)
+    "unspecified",  # a field no step fills yet: today it holds none or not built, never a value
+)
+_SEEN = (VALUE, NONE, CANNOT_TELL)
+RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
+    "ending": {
+        "ending": ("text", _SEEN),
+        "reason": ("text", _SEEN),
+        "failed_step": ("text", _SEEN),
+        "reason_text": ("text", _SEEN),
+        "receipt_id": ("text", _SEEN),
+        "everything_stopped": ("boolean", STATES),
+    },
+    "execution": {
+        "execution_version": ("text", _SEEN),
+        "host": ("text", _SEEN),
+        "started_at": ("text", _SEEN),
+        "ended_at": ("text", _SEEN),
+        "observed_runtime": ("unspecified", STATES),
+        "duration_gates_seconds": ("number", STATES),
+        "duration_opening_freeze_seconds": ("number", STATES),
+        "duration_executor_seconds": ("number", _SEEN),
+        "duration_closing_freeze_seconds": ("number", STATES),
+        "duration_delivery_seconds": ("number", STATES),
+        "input_hash": ("hash", _SEEN),
+        "reference_hashes": ("hashes", _SEEN),
+        "fingerprint_before": ("text", STATES),
+        "fingerprint_after": ("text", STATES),
+        "changed_nothing": ("boolean", STATES),
+        "files_added": ("integer", STATES),
+        "files_changed": ("integer", STATES),
+        "files_deleted": ("integer", STATES),
+        "files_list_kept_file": ("unspecified", STATES),
+        "delivered": ("unspecified", STATES),
+        "delivery_branch": ("unspecified", STATES),
+        "delivery_branch_reason": ("unspecified", STATES),
+        "exit_code": ("integer", _SEEN),
+        "signal": ("text", _SEEN),
+        "peak_memory_bytes": ("unspecified", STATES),
+        "processor_time_seconds": ("unspecified", STATES),
+        "session_file_kept_at": ("kept", STATES),
+        "standard_output_kept": ("kept", STATES),
+        "standard_error_kept": ("kept", STATES),
+        "final_message_kept": ("kept", STATES),
+        "instruction_sent_kept": ("kept", STATES),
+        "instruction_statement_file_kept": ("kept", STATES),
+        "setup_sent_kept": ("kept", STATES),
+        "setup_standard_output_kept": ("kept", STATES),
+        "setup_standard_error_kept": ("kept", STATES),
+        "setup_final_message_kept": ("kept", STATES),
+        "closing_sent_kept": ("kept", STATES),
+        "closing_standard_output_kept": ("kept", STATES),
+        "closing_standard_error_kept": ("kept", STATES),
+        "closing_final_message_kept": ("kept", STATES),
+        "statement_asked_by": ("text", STATES),
+        "setup_part": ("part", STATES),
+        "instruction_part": ("part", STATES),
+        "closing_part": ("part", STATES),
+        "anomalies": ("anomalies", STATES),
+        "teardown_failure": ("text", STATES),
+        "stop_reason": ("text", STATES),
+        "stop_asker": ("text", STATES),
+        "setup_questions_version": ("text", STATES),
+        "closing_questions_version": ("text", STATES),
+        "setup_tokens_in": ("number", STATES),
+        "setup_tokens_out": ("number", STATES),
+        "setup_tokens_cached": ("number", STATES),
+        "instruction_tokens_in": ("number", STATES),
+        "instruction_tokens_out": ("number", STATES),
+        "instruction_tokens_cached": ("number", STATES),
+        "closing_tokens_in": ("number", STATES),
+        "closing_tokens_out": ("number", STATES),
+        "closing_tokens_cached": ("number", STATES),
+        "framework_tokens_in": ("number", STATES),
+        "framework_tokens_out": ("number", STATES),
+        "framework_tokens_cached": ("number", STATES),
+    },
+    "executor_driver": {
+        "executor_driver_name": ("text", _SEEN),
+        "executor_driver_version": ("text", _SEEN),
+        "tool_version": ("text", _SEEN),
+        "model": ("text", _SEEN),
+        "effort": ("text", _SEEN),
+        "tokens_in": ("number", _SEEN),
+        "tokens_out": ("number", _SEEN),
+        "tokens_cached": ("number", _SEEN),
+        "activity": ("integer", _SEEN),
+        "session_id": ("text", _SEEN),
+        "refused_actions": ("unspecified", _SEEN),
+        "quota_level": ("number", _SEEN),
+        "vendor_limit_reached": ("boolean", _SEEN),
+        "vendor_limit_reset": ("number", _SEEN),
+        "tool_made_own_commits": ("boolean", _SEEN),
+        "load_lists_differ": ("boolean", _SEEN),
+        "load_lists_kept_file": ("unspecified", _SEEN),
+        "changed_self_loaded_file": ("boolean", _SEEN),
+        "waiting_question": ("text", _SEEN),
+    },
+    "executor": {
+        "statement_state": ("text", STATES),
+        "statement_hash": ("text", STATES),
+        "statement_location": ("text", STATES),
+        "claim": ("text", STATES),
+    },
+}
+RECEIPT_GROUPS = {group: tuple(fields) for group, fields in RECEIPT_FIELDS.items()}
+
+# The input document, field by field: the field's type and whether the document must carry it.
+# The contract's request shape is generated from this table and `shuttle.core.decisions` reads its
+# field names from it, so a field is added here and nowhere else. A type is a word below, or a
+# tuple of the words the field may hold:
+#   text          a string
+#   nonblank      a string that is not empty
+#   id            1 to 64 characters of ID_CHARACTERS
+#   integer       a whole number (a boolean is not one)
+#   nonnegative   a whole number from 0
+#   time          a number of seconds in the range `shuttle.core.boundary` allows
+#   memory        a whole number of bytes in the range `shuttle.core.boundary` allows
+#   hash          a SHA-256 in lower-case hexadecimal
+#   kind          one of the kinds listed in `shuttle/data/kinds_*.txt`
+#   texts         a list of strings
+#   names         a list of environment variable names
+#   executor, references, gates, reach    an object, or a list of objects, described below
+# "always" is a field the document must carry; "optional" one it may leave out;
+# "with_statement" one a kind that expects a statement must carry (and another may); and
+# "only_with_statement" one such a kind must carry and any other kind must not. The instruction and
+# its hash are given together or not at all.
+REQUEST_FIELDS: dict[str, tuple[str | tuple[str, ...], str]] = {
+    "format_version": ("integer", "always"),
+    "request_id": ("id", "optional"),  # left out, Shuttle makes one and prints it
+    "records_location": ("nonblank", "always"),
+    "thread": ("nonblank", "always"),
+    "round": ("integer", "always"),
+    "kind": ("kind", "always"),
+    "parent_session": ("text", "optional"),
+    "asked_by": ("text", "optional"),
+    "time_limit_seconds": ("time", "always"),
+    "environment": ("names", "optional"),
+    "executor": ("executor", "always"),
+    "instruction": ("text", "with_statement"),
+    "instruction_hash": ("hash", "with_statement"),
+    "references": ("references", "optional"),
+    "gates": ("gates", "optional"),
+    "statement_location": ("text", "only_with_statement"),
+    "reach": ("reach", "optional"),
+    "place": ("text", "always"),  # the input check refuses a document without one
+    "freeze_limit_seconds": ("time", "optional"),
+    "memory_limit_bytes": ("memory", "optional"),
+    "network": (("on", "off"), "optional"),
+    "changes_to_place": (("allowed", "not"), "optional"),
+}
+REFERENCE_FIELDS = {
+    "name": "nonblank",
+    "path": "nonblank",
+    "hash": "nonblank",
+    "size": "nonnegative",
+    "hash_source": "nonblank",
+}
+GATE_FIELDS = {
+    "name": "nonblank",
+    "command": "nonblank",
+    "arguments": "texts",
+    "limit_seconds": "time",
 }
 
 # The mark a stand-in step puts on what it returns.

@@ -419,32 +419,9 @@ def conclude(outcome: Outcome) -> Conclusion:
 
 # ------------------------------------------------------------------ the document
 
-_DOCUMENT_FIELDS = (
-    "format_version",
-    "request_id",
-    "records_location",
-    "thread",
-    "round",
-    "kind",
-    "parent_session",
-    "asked_by",
-    "time_limit_seconds",
-    "environment",
-    "executor",
-    "instruction",
-    "instruction_hash",
-    "references",
-    "gates",
-    "statement_location",
-    "reach",
-    "place",
-    "freeze_limit_seconds",
-    "memory_limit_bytes",
-    "network",
-    "changes_to_place",
-)
-_REFERENCE_FIELDS = ("name", "path", "hash", "size", "hash_source")
-_GATE_FIELDS = ("name", "command", "arguments", "limit_seconds")
+_DOCUMENT_FIELDS = tuple(fixed.REQUEST_FIELDS)
+_REFERENCE_FIELDS = tuple(fixed.REFERENCE_FIELDS)
+_GATE_FIELDS = tuple(fixed.GATE_FIELDS)
 _EXECUTOR_FIELDS = ("name", "settings")
 _ID_CHARACTERS = fixed.ID_CHARACTERS
 _NAME_CHARACTERS = fixed.ID_CHARACTERS

@@ -26,6 +26,9 @@ from shuttle.core.shapes import (
 class Driver(Protocol):
     NAME: str
     VERSION: str
+    # The settings the driver takes, each with its type (as `fixed.REQUEST_FIELDS` says types) and
+    # whether the document must give it; the contract's request shape is generated from this.
+    SETTINGS: dict[str, tuple[str, bool]]
     # The caller's variables the driver looks at (its tool's home, say); the shell reads exactly
     # these and hands them to `login_path` and `setup_requests`.
     READS: tuple[str, ...]
