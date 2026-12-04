@@ -220,12 +220,14 @@ class AStatementIsKeptAsWritten(real_run.RealRun):
             self.assertIn(f"- {name}: ", seen)
         self.assertIn("must be one you ran while doing this work and saw succeed", seen)
 
-    def test_a_judge_run_is_asked_for_every_field_and_for_evidence_that_was_run(self):
+    def test_a_statement_in_notice_run_is_asked_for_every_field_and_for_evidence_that_was_run(self):
         self.assert_asks_for_every_field_and_for_evidence_that_was_run(
             self.the_notice_of("statement_in_notice")
         )
 
-    def test_a_build_run_on_the_command_driver_is_asked_for_the_same_fields(self):
+    def test_a_statement_in_closing_call_run_on_the_command_driver_is_asked_for_the_same_fields(
+        self,
+    ):
         self.assert_asks_for_every_field_and_for_evidence_that_was_run(
             self.the_notice_of("statement_in_closing_call")
         )

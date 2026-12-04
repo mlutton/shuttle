@@ -248,7 +248,7 @@ class RunsWithNoSetupOrClosingCallAreAsTheyWere(real_run.RealRun):
         self.assertEqual(receipt["executor_driver"]["tokens_cached"], value(0))
         self.assertEqual(self.outcome()["header"]["record_version"], fixed.RECORD_VERSION)
 
-    def test_a_judge_run_keeps_its_token_fields_and_the_new_ones_are_none(self):
+    def test_a_statement_in_notice_run_keeps_its_token_fields_and_the_new_ones_are_none(self):
         doc = self.document_for_a_tool("statement_in_notice", "Do the task.")
         code, _, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, {"HOME": self.home})
         self.assertEqual((code, err), (0, ""))

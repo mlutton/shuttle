@@ -70,7 +70,8 @@ one that does), and every key in it is one of Shuttle's own ASCII words (`fields
 keys by code point, as JCS does by UTF-16 unit, gives one order. With no number in it, the same
 bytes are also what Python's `json.dumps(shape, sort_keys=True, separators=(",", ":"),
 ensure_ascii=False).encode("utf-8")` gives, which is how Shuttle writes it. A text that cannot be
-written as UTF-8 (a lone surrogate) is refused.
+written as UTF-8 (a lone surrogate) is refused. So is an object in the shape that writes a key twice
+(`statement_shape_not_valid`), so the hash is never of a document that two readers read differently.
 
 `samples/shapes/` holds three shapes with their canonical form and hash, one with text outside
 ASCII, and a caller in any language can check how it writes the form against them. Shuttle's tests
@@ -78,8 +79,12 @@ hold the same files to the hash its code gives and to an independent writer of t
 
 The shape's own form is in `request.schema.json` (`$defs`); `shuttle/data/statement_schema.json` is
 an example to copy. What the schema cannot say is checked when Shuttle runs: no two fields of one
-object share a name, a shape is at most 6 levels deep, holds at most 64 fields and items, and is at
-most 32768 bytes written out. Each failure has its own refusal reason, which `check` reports.
+object share a name, a description or a word holds no control character (Unicode category Cc, so no
+tab or line break), no line or paragraph separator (Zl, Zp) and no bidirectional embedding, override
+or isolate control (U+202A to U+202E, U+2066 to U+2069), a shape is at most 6 levels deep, holds at
+most 64 fields and items, and is at most 32768 bytes written out. Depth counts a top-level field as
+level 1; the `items` of a list and the `fields` of an object are each one level deeper than the
+field that holds them. Each failure has its own refusal reason, which `check` reports.
 
 ### The next place
 

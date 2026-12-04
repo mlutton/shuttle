@@ -315,7 +315,7 @@ class WhichEndingEachNewCaseHas(unittest.TestCase):
 
 
 class TheDataAndTheDrivers(unittest.TestCase):
-    def test_build_takes_a_closing_call_and_judge_and_plain_do_not(self):
+    def test_statement_in_closing_call_takes_a_closing_call_and_the_other_kinds_do_not(self):
         world = scenes.scene()
         takes = kinds.read_closing_call_kinds(world.operations)
         self.assertEqual(takes, frozenset({"statement_in_closing_call"}))

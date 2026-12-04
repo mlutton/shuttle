@@ -394,7 +394,9 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         self.assertEqual((part["asked"], part["reason"]), (False, "kind_without_setup_call"))
         self.assertEqual(receipt["execution"]["setup_sent_kept"]["state"], "none")
 
-    def test_a_judge_run_is_sent_the_instruction_with_the_notice_and_has_no_setup_call(self):
+    def test_a_statement_in_notice_run_is_sent_the_instruction_with_the_notice_and_has_no_setup_call(
+        self,
+    ):
         _, ending, receipt = self.run_it(kind="statement_in_notice")
         self.assertEqual(ending, "ended_by_itself")
         prompts = self.prompts()

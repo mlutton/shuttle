@@ -16,6 +16,7 @@ words, so sorting them by code point and by UTF-16 unit give one order.
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -46,11 +47,43 @@ Refusal = tuple[str, str]
 NOT_VALID = "statement_shape_not_valid"
 NOT_TEXT = "statement_shape_not_text"
 UNKNOWN_FIELD_KIND = "statement_shape_unknown_field_kind"
+CONTROL_CHARACTER = "statement_shape_control_character"
 REPEATED_NAME = "statement_shape_repeated_name"
 EMPTY_WORDS = "statement_shape_empty_words"
 TOO_DEEP = "statement_shape_too_deep"
 TOO_LARGE = "statement_shape_too_large"
-REASONS = (NOT_VALID, NOT_TEXT, UNKNOWN_FIELD_KIND, REPEATED_NAME, EMPTY_WORDS, TOO_DEEP, TOO_LARGE)
+REASONS = (
+    NOT_VALID,
+    NOT_TEXT,
+    CONTROL_CHARACTER,
+    UNKNOWN_FIELD_KIND,
+    REPEATED_NAME,
+    EMPTY_WORDS,
+    TOO_DEEP,
+    TOO_LARGE,
+)
+
+# What a description or a word may not hold, because the notice and the closing text show it on a
+# line of its own among Shuttle's lines: a control character (category Cc: tab, line breaks, NUL,
+# escape, NEL), a line or paragraph separator (Zl, Zp) and a bidirectional embedding, override or
+# isolate control, which can make a line read in another order than it is written.
+_CONTROL = re.compile("[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+
+
+def _control(text: str) -> bool:
+    return _CONTROL.search(text) is not None
+
+
+class RepeatedKeys(dict[str, Any]):
+    """An object the request wrote with a key twice (the last value is kept, as `json` does)."""
+
+
+def pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """`object_pairs_hook` for reading a request: an object with a repeated key comes out as
+    `RepeatedKeys`, so the shape check can refuse a shape whose hash would be of an ambiguous
+    document. It is the same dictionary `json` makes otherwise."""
+    made = dict(pairs)
+    return RepeatedKeys(made) if len(made) != len(pairs) else made
 
 
 def canonical(shape: Mapping[str, Any]) -> str:
@@ -73,7 +106,7 @@ def _not_text(where: str) -> Refusal:
     )
 
 
-def _bad_text(value: object, where: str, longest: int, blank_ok: bool = False) -> Refusal | None:
+def _bad_text(value: object, where: str, longest: int, controls: bool = True) -> Refusal | None:
     """The refusal for a value that must be text of a usable length, or None."""
     if value is None or isinstance(value, bool | int | float):
         return _not_text(where)
@@ -83,8 +116,10 @@ def _bad_text(value: object, where: str, longest: int, blank_ok: bool = False) -
         value.encode("utf-8")
     except ValueError:  # UnicodeEncodeError is one
         return NOT_TEXT, f"{where} is not text that can be written as UTF-8 (a lone surrogate)"
-    if not blank_ok and not value.strip():
+    if not value.strip():
         return NOT_VALID, f"{where} must not be blank"
+    if controls and _control(value):
+        return CONTROL_CHARACTER, f"{where} holds a control or line-break character"
     if len(value) > longest:
         return TOO_LARGE, f"{where} is longer than {longest} characters"
     return None
@@ -109,7 +144,7 @@ def _named(spec: Mapping[str, Any], where: str) -> Refusal | None:
         if member not in spec:
             return NOT_VALID, f"{where} needs {member}"
     name = spec.get("name")
-    refusal = _bad_text(name, f"{where}.name", MAX_NAME)
+    refusal = _bad_text(name, f"{where}.name", MAX_NAME, controls=False)
     if refusal:
         return refusal
     if not isinstance(name, str) or not all(c in NAME_CHARACTERS for c in name):
@@ -137,8 +172,8 @@ def _spec(spec: object, depth: int, where: str, named: bool, count: list[int]) -
     count[0] += 1
     if count[0] > MAX_SPECS:
         return TOO_LARGE, f"the shape holds more than {MAX_SPECS} fields and items"
-    if not isinstance(spec, dict):
-        return NOT_VALID, f"{where} must be an object"
+    if not isinstance(spec, dict) or isinstance(spec, RepeatedKeys):
+        return NOT_VALID, f"{where} must be an object that writes each key once"
     for member, value in spec.items():
         if value is None or isinstance(value, bool | int | float):
             return _not_text(f"{where}.{member}")
@@ -182,6 +217,8 @@ def check(shape: object) -> Refusal | None:
     where = "statement_shape"
     if not isinstance(shape, dict):
         return NOT_VALID, f"{where} must be an object holding fields"
+    if isinstance(shape, RepeatedKeys):
+        return NOT_VALID, f"{where} writes a key twice"
     unknown = sorted(str(m) for m in shape if m not in SHAPE_MEMBERS)
     if unknown:
         return NOT_VALID, f"{where} has {', '.join(map(repr, unknown))}, which it does not take"

@@ -12,7 +12,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import fixed, statement_shape
+from shuttle.core import fixed, notice, statement_shape
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 statements = importlib.import_module("rehearsal.statements")
@@ -116,6 +116,46 @@ REJECTED = {
         statement_shape.TOO_LARGE,
     ),
     "a field without its description": (with_field(about=...), statement_shape.NOT_VALID),
+    "a description with a line break": (
+        with_field(about="a\nb"),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a description with a tab": (with_field(about="a\tb"), statement_shape.CONTROL_CHARACTER),
+    "a description with a carriage return": (
+        with_field(about="a\rb"),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a description with NUL": (with_field(about="a\x00b"), statement_shape.CONTROL_CHARACTER),
+    "a description with escape": (with_field(about="a\x1bb"), statement_shape.CONTROL_CHARACTER),
+    "a description with NEL": (with_field(about="a\x85b"), statement_shape.CONTROL_CHARACTER),
+    "a description with a line separator": (
+        with_field(about="a\u2028b"),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a description with a paragraph separator": (
+        with_field(about="a\u2029b"),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a description with a bidi override": (
+        with_field(about="a\u202eb"),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a description with a bidi isolate": (
+        with_field(about="a\u2067b"),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a word with a line break": (
+        with_field(words=["a\nb"]),
+        statement_shape.CONTROL_CHARACTER,
+    ),
+    "a shape that writes a key twice": (
+        statement_shape.RepeatedKeys(VERDICT),
+        statement_shape.NOT_VALID,
+    ),
+    "a field that writes a key twice": (
+        {"fields": [statement_shape.RepeatedKeys(VERDICT["fields"][1])]},
+        statement_shape.NOT_VALID,
+    ),
     "a blank description": (with_field(about=" \n"), statement_shape.NOT_VALID),
     "a description that is too long": (
         with_field(about="x" * (statement_shape.MAX_TEXT + 1)),
@@ -212,6 +252,85 @@ class WhatAShapeMayHold(unittest.TestCase):
             inner = {"kind": "list", "items": inner}
         shape = {"fields": [{"name": "l", **inner, "about": "x"}]}
         self.assertEqual(statement_shape.check(shape)[0], statement_shape.TOO_DEEP)
+
+    def test_a_document_read_with_the_hook_marks_an_object_with_a_repeated_key(self):
+        text = '{"fields": [{"name": "a", "kind": "text", "about": "x", "about": "y"}]}'
+        shape = json.loads(text, object_pairs_hook=statement_shape.pairs_hook)
+        self.assertEqual(statement_shape.check(shape)[0], statement_shape.NOT_VALID)
+        once = json.loads(json.dumps(VERDICT), object_pairs_hook=statement_shape.pairs_hook)
+        self.assertEqual(once, VERDICT)
+        self.assertIsNone(statement_shape.check(once))
+
+    def test_no_accepted_shape_can_put_a_line_break_into_the_notice_or_the_closing_text(self):
+        wording = "Shuttle closing call.\n\n{fields}\nEnd.\n"
+        for label, shape in ACCEPTED.items():
+            with self.subTest(label):
+                fixed_text = {"Shuttle closing call.", "", "End."}
+                lines = notice.closing_text(wording, shape).split("\n")[:-1]
+                for line in lines:
+                    self.assertTrue(
+                        line in fixed_text or line.lstrip().startswith("- ") or "Give" in line,
+                        repr(line),
+                    )
+                text = notice.closing_text(wording, shape)
+                self.assertEqual(len(text.splitlines()), len(text.split("\n")) - 1)
+
+    def test_every_field_at_every_depth_is_in_the_rendered_text_with_its_description(self):
+        def walk(fields):
+            for field in fields:
+                yield field
+                held = field
+                while held["kind"] == "list":
+                    held = held["items"]
+                if held["kind"] == "object":
+                    yield from walk(held["fields"])
+
+        deep = {
+            "fields": [
+                {
+                    "name": "v",
+                    "kind": "object",
+                    "about": "OBJ ABOUT",
+                    "fields": [
+                        {
+                            "name": "inner",
+                            "kind": "word",
+                            "words": ["a", "b c"],
+                            "about": "INNER ABOUT",
+                        },
+                        {
+                            "name": "ll",
+                            "kind": "list",
+                            "about": "LL ABOUT",
+                            "items": {
+                                "kind": "list",
+                                "items": {
+                                    "kind": "object",
+                                    "fields": [
+                                        {"name": "deep", "kind": "text", "about": "DEEP ABOUT"}
+                                    ],
+                                },
+                            },
+                        },
+                    ],
+                }
+            ]
+        }
+        self.assertIsNone(statement_shape.check(deep))
+        cases = [
+            (text, field)
+            for shape in (deep, *ACCEPTED.values())
+            for text in (
+                notice.closing_text("{fields}\n", shape),
+                notice.notice("/x/s.json", shape, [], "file"),
+            )
+            for field in walk(shape["fields"])
+        ]
+        for text, field in cases:
+            self.assertIn(f"- {field['name']}: ", text)
+            self.assertIn(field["about"], text)
+            for word in field.get("words", []):
+                self.assertIn(json.dumps(word, ensure_ascii=False), text)
 
     def test_the_reasons_are_the_ones_the_record_may_name(self):
         named = {r for r in fixed.REASONS if r.startswith("statement_shape_")}

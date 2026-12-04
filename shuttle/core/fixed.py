@@ -132,6 +132,7 @@ REASONS_BY_ENDING = {
         "statement_location_in_records",
         "statement_shape_not_valid",
         "statement_shape_not_text",
+        "statement_shape_control_character",
         "statement_shape_unknown_field_kind",
         "statement_shape_repeated_name",
         "statement_shape_empty_words",

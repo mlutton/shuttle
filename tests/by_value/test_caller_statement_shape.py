@@ -160,7 +160,7 @@ class TheShapeOnTheCommandDriver(unittest.TestCase):
         self,
     ):
         for label, (shape, expected) in shapes.REJECTED.items():
-            if label in ("far too deep to follow",):
+            if label in ("far too deep to follow",) or "writes a key twice" in label:
                 continue  # as the table's own check, and slow to write to a document
             with self.subTest(label):
                 doc = document()
@@ -171,6 +171,19 @@ class TheShapeOnTheCommandDriver(unittest.TestCase):
                 self.assertEqual((code, ending["reason"]), (2, expected))
                 self.assertEqual(ending["failed_step"], "input_check")
                 self.assertEqual(world.started, [])
+
+    def test_a_shape_that_writes_a_key_twice_is_refused_as_the_request_wrote_it(self):
+        text = json.dumps(document()).replace(
+            '"about": "Whether the work is right."',
+            '"about": "Whether the work is right.", "about": "Another."',
+            1,
+        )
+        self.assertIn('"Another."', text)
+        world = scenes.scene(document())
+        world.put_file(scenes.DOCUMENT, text)
+        out, err = io.StringIO(), io.StringIO()
+        check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
+        self.assertIn("check: refused: statement_shape_not_valid", out.getvalue())
 
     def test_a_shape_nested_far_deeper_than_python_follows_is_refused_by_the_check_form(self):
         doc = document()
@@ -281,7 +294,7 @@ class TheShapeOnTheCodexDriver(unittest.TestCase):
         self.assertEqual(got["statement_shape_hash"]["value"], statement_shape.shape_hash(VERDICT))
         text = world.text_of("/records/inj-1.closing-sent.kept")
         self.assertIn(
-            "- verdict: one of: correct, wrong, cannot_tell. Whether the work is right.", text
+            '- verdict: one of: "correct", "wrong", "cannot_tell". Whether the work is right.', text
         )
         self.assertIn("- findings: a list (it may be empty) of an object with exactly", text)
         self.assertNotIn("evidence", text)
@@ -333,7 +346,7 @@ class TheShapeOnTheCodexDriver(unittest.TestCase):
         scenes.run_in(world)
         sent = world.children[0].input.decode()
         self.assertIn(
-            "- verdict: one of: correct, wrong, cannot_tell. Whether the work is right.", sent
+            '- verdict: one of: "correct", "wrong", "cannot_tell". Whether the work is right.', sent
         )
         self.assertNotIn("evidence", sent)
 

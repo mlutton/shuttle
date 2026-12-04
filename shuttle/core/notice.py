@@ -13,6 +13,7 @@ notice says "the place" and nothing depends on where it is.
 """
 
 import hashlib
+import json
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -43,6 +44,38 @@ def field_lines(fields: Sequence[Mapping[str, Any]], indent: str) -> list[str]:
     return lines
 
 
+def _shape_describe(spec: Mapping[str, Any]) -> str:
+    kind = spec["kind"]
+    if kind == "word":
+        # each word as a JSON string, so it can be copied exactly whatever it holds
+        return "one of: " + ", ".join(
+            json.dumps(word, ensure_ascii=False) for word in spec["words"]
+        )
+    if kind == "text":
+        return "text that is not blank"
+    if kind == "list":
+        return "a list (it may be empty) of " + _shape_describe(spec["items"])
+    return "an object with exactly the fields listed below"
+
+
+def shape_lines(fields: Sequence[Mapping[str, Any]], indent: str) -> list[str]:
+    """The caller's fields as an indented list, every field at every depth with its kind, its
+    words and its description: a field of an object, and of an object in a list of lists, is listed
+    under the field that holds it, four spaces deeper. The setup text's own reply uses
+    `field_lines`, which stays as it was."""
+    lines: list[str] = []
+    for field in fields:
+        lines.append(
+            f"{indent}- {field['name']}: {_shape_describe(field)}. {field.get('about', '')}"
+        )
+        held = field
+        while held["kind"] == "list":
+            held = held["items"]
+        if held["kind"] == "object":
+            lines += shape_lines(held["fields"], indent + "    ")
+    return lines
+
+
 def rules(references: Sequence[Mapping[str, Any]]) -> list[str]:
     """The rules of a run the executor needs to do its work, each line after a blank one: where
     each reference is found and that it wins over a file of the same name in the place (only when
@@ -69,7 +102,7 @@ def notice(
     lines = [f"Shuttle notice, version {fixed.NOTICE_VERSION}"]
     if statement_path is not None and shape is None:
         raise ValueError("a statement is asked for and the request gave no shape of it")
-    fields = field_lines(shape["fields"], "  ") if shape is not None else []
+    fields = shape_lines(shape["fields"], "  ") if shape is not None else []
     if statement_path is not None and arrives == "reply":
         lines += [
             "",
@@ -108,14 +141,14 @@ def with_notice(
 
 
 def closing_text(wording: str, shape: Mapping[str, Any]) -> str:
-    """What the closing call is sent: the whole of it, nothing of the caller's. `wording` is the
-    driver's own text for it (its wording file, section `closing`), with `{fields}` where the
-    fields of the statement's shape go. The words say that no more work is wanted (a message into
-    a session that has done work is otherwise read as more work), that the place is read-only
-    now, that the answers come from memory, and which of the session's commands an evidence item
-    may name. The reply is the statement, in the shape the request gave; it is kept exactly as
-    written."""
-    return fill(wording, {"fields": "\n".join(field_lines(shape["fields"], "  "))}) + "\n"
+    """What the closing call is sent: Shuttle's wording for it, with the caller's fields in it. The
+    wording (the driver's file, section `closing`) has `{fields}` where they go, and says that no
+    more work is wanted (a message into a session that has done work is otherwise read as more
+    work), that the place is read-only now and that the answers come from memory. The caller's
+    words are the lines of `shape_lines` and nothing else: the check of the shape refuses any
+    character that could start a line of its own. The reply is the statement, in the shape the
+    request gave; it is kept exactly as written."""
+    return fill(wording, {"fields": "\n".join(shape_lines(shape["fields"], "  "))}) + "\n"
 
 
 def fill(template: str, values: Mapping[str, str]) -> str:

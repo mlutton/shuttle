@@ -28,7 +28,7 @@ ALL_PASSED = {check: (PASSED, "") for check in CHECKS}
 
 
 class TheKindsAndTheirChecksAreData(unittest.TestCase):
-    def test_the_shipped_file_names_build_with_the_three_checks_in_order(self):
+    def test_the_shipped_file_names_statement_in_closing_call_with_the_three_checks_in_order(self):
         self.assertEqual(
             setup.parse_kind_checks(read("kinds_with_setup_call.txt")),
             {"statement_in_closing_call": CHECKS},
@@ -210,7 +210,7 @@ class TheSetupText(unittest.TestCase):
         schema = json.loads(read("statement_schema.json"))
         text = notice.closing_text(WORDING["closing"], schema)
         self.assertTrue(text.startswith("Shuttle closing call.\n\nNo more work is wanted."))
-        self.assertIn("- claim: one of: done, partly_done, blocked, not_done.", text)
+        self.assertIn('- claim: one of: "done", "partly_done", "blocked", "not_done".', text)
         self.assertTrue(text.endswith("never changes or completes it.\n"))
 
 

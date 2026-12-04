@@ -17,8 +17,8 @@ What a caller must do:
   (`unknown_field`). The shape is the fields the statement must hold, each with a kind
   (`word`, `text`, `list` or `object`) and a description shown to the executor. A shape Shuttle
   cannot judge an answer against is refused before anything starts, with one of the reasons
-  `statement_shape_not_valid`, `statement_shape_not_text`, `statement_shape_unknown_field_kind`,
-  `statement_shape_repeated_name`, `statement_shape_empty_words`, `statement_shape_too_deep` and
+  `statement_shape_not_valid`, `statement_shape_not_text`, `statement_shape_control_character`,
+  `statement_shape_unknown_field_kind`, `statement_shape_repeated_name`, `statement_shape_empty_words`, `statement_shape_too_deep` and
   `statement_shape_too_large`. `shuttle/data/statement_schema.json` is an example shape to copy.
 - **Put a rule about evidence in your own field's description.** The sentence that every evidence
   command must be one the executor ran and saw succeed is no longer part of Shuttle's wording.

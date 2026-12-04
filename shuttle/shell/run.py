@@ -23,7 +23,17 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TextIO
 
 from shuttle import __version__
-from shuttle.core import anomalies, boundary, decisions, fixed, parts, refusals, run_area, statement
+from shuttle.core import (
+    anomalies,
+    boundary,
+    decisions,
+    fixed,
+    parts,
+    refusals,
+    run_area,
+    statement,
+    statement_shape,
+)
 from shuttle.core.shapes import (
     Conclusion,
     Decision,
@@ -78,7 +88,7 @@ def read_and_validate_document(state: RunState) -> None:
     try:
         data = state["world"].files.read(state["document_path"])
         text = data.decode("utf-8")
-        raw = json.loads(text)
+        raw = json.loads(text, object_pairs_hook=statement_shape.pairs_hook)
     except (OSError, ValueError) as error:
         facts["unreadable"] = True
         state["problem"] = (
