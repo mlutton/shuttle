@@ -1,11 +1,12 @@
 # Coding standards
 
-Read in full at review; a builder reads the rules its definition names. A machine enforces lint, format, types, nesting depth, the import rules between the package's folders, ignore comments for the import ban and the by-value tests' time budget; those are not repeated here. The rules below are judgement: the reviewer answers once each rule under the headings other than "The review" (those are about the change), follows the rules under the heading "The review" (those are about the review itself), and cites a rule by its bold name.
+Read `CODING_STANDARDS_SHARED.md` first: where the two files disagree, the shared file wins. This file holds Shuttle's own rules; it may add a rule or make one stricter, never loosen or contradict one there.
+
+A builder reads the Design sections of both files and the rules its definition names; the rest is read at review. A machine enforces lint, format, types, nesting depth, the import rules between the package's folders, ignore comments for the import ban and the by-value tests' time budget; those are not repeated here. The rules below are judgement: the reviewer answers once each rule in both files, follows as well the rules about the review itself (under the heading "The review" here, "Review" in the shared file), and cites a rule by its bold name.
 
 ## Design
-- **Functional core.** Every decision is a pure function: arguments in, a value out. Files, the clock, the environment and processes belong to the shell.
-- **Humble object.** The shell gathers facts, hands them to the core, acts on the answer. A decision found in the shell, or in a script under `checks/`, moves to a tested function.
-- **Fail closed.** A guard that cannot establish the fact it guards on refuses, in one line that names what was not done, what could not be established, and what would fix it. A helper ends with its documented last line on every path, its own crash included.
+- **Humble object in `checks/`.** Adds to the shared **Humble object**: a decision found in a script under `checks/` moves to a tested function.
+- **Fail closed.** Stricter than the shared rule on open input: a guard here that cannot read its input refuses; it does not let it through. A guard that cannot establish the fact it guards on refuses, in one line that names what was not done, what could not be established, and what would fix it. A helper ends with its documented last line on every path, its own crash included.
 - **One meaning per exit code.** Listed in the script's header.
 - **Names are data.** A file name is never split, quoted by a tool, or pasted raw into rendered text; the names table in `tests/hostile/` holds the awkward names.
 
