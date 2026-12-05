@@ -22,7 +22,7 @@ Write it to a file outside the worktree and outside the scratch folders, at the 
 `*Review by an AI agent (Claude) that did not build this change.*`
 
 Its second line gives the commit read, the base, the round and the hosted run read. Then the sections, in this order:
-- **Rule answers**: each rule about the change, held or broken, with the evidence.
+- **Rule answers**: each rule in `CODING_STANDARDS_SHARED.md` and `CODING_STANDARDS.md`, held or broken or not applicable, with the evidence.
 - **Cases tried**: each input and state, including those that held.
 - **Findings**: each typed as the standards say, with exact reproduction steps.
 - **Verdict**: one line, for the commit you read.

@@ -13,6 +13,7 @@ DOCUMENTS = [
     "AGENTS.md",
     "CLAUDE.md",
     "CODING_STANDARDS.md",
+    "CODING_STANDARDS_SHARED.md",
     "README.md",
     "docs/process.md",
     ".github/pull_request_template.md",
