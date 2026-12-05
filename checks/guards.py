@@ -44,6 +44,7 @@ GUARD_FILES = (
     "AGENTS.md",
     "CLAUDE.md",
     "CODING_STANDARDS.md",
+    "CODING_STANDARDS_SHARED.md",
     "docs/process.md",
     "tests/by_value/test_agent_documents.py",
     "tests/by_value/test_check_helpers.py",
