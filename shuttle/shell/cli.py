@@ -1,7 +1,9 @@
 """The command line: python3 -m shuttle run <input document>
        python3 -m shuttle check <input document>
+       python3 -m shuttle usage <records folder> [--from <time>] [--to <time>]
 
-Exit codes of the run form (the check form's are in shuttle/shell/check_form.py):
+Exit codes of the run form (the check form's are in shuttle/shell/check_form.py, the usage form's in
+shuttle/shell/usage.py):
   0  a record was written, the ending is ended_by_itself and the executor's exit is 0
   1  no record was written; one line on standard error says why
   2  a record was written, but the ending is not ended_by_itself or the executor's exit is not 0
@@ -17,7 +19,7 @@ from typing import TextIO
 
 from shuttle.core import decisions
 from shuttle.core.shapes import Operations, ScopeMeans
-from shuttle.shell import check_form, run, scoped_run
+from shuttle.shell import check_form, run, scoped_run, usage
 
 
 def main(
@@ -28,6 +30,10 @@ def main(
     if "refusal" in parsed:
         err.write(parsed["refusal"] + "\n")
         return 1
+    if parsed["form"] == "usage":
+        return usage.usage(
+            parsed["records_folder"], parsed.get("from"), parsed.get("to"), out, err, world
+        )
     if parsed["form"] == "check":
         return check_form.check(parsed["document_path"], out, err, world, scopes_for)
     return run.run(parsed["document_path"], out, err, world, scopes_for)

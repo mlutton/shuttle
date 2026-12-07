@@ -648,15 +648,46 @@ def validate_document(raw: object) -> DocumentCheck:
     return {"header_source": header_source, "refusal": None, "problem": None}
 
 
+_USAGE_LINE = (
+    "shuttle: usage: python3 -m shuttle run|check <input document>"
+    " | python3 -m shuttle usage <records folder> [--from <time>] [--to <time>]"
+)
+
+
+def _usage_form(arguments: Sequence[str]) -> dict[str, str]:
+    """The usage form's folder and bounds from the arguments after `usage`: one folder, and
+    `--from` and `--to` each at most once, each followed by its time, in any order."""
+    parsed: dict[str, str] = {}
+    folders: list[str] = []
+    at = 0
+    while at < len(arguments):
+        word = arguments[at]
+        if word not in ("--from", "--to"):
+            folders.append(word)
+            at += 1
+            continue
+        if word[2:] in parsed or at + 1 >= len(arguments):
+            return {"refusal": _USAGE_LINE}
+        parsed[word[2:]] = arguments[at + 1]
+        at += 2
+    if len(folders) != 1:
+        return {"refusal": _USAGE_LINE}
+    return {"form": "usage", "records_folder": folders[0], **parsed}
+
+
 def parse_command_line(argv: Sequence[str]) -> dict[str, str]:
-    """Turn the arguments after the program name into a form, or a one-line refusal."""
+    """Turn the arguments after the program name into a form, or a one-line refusal. The usage
+    form gives `records_folder` and, when given, `from` and `to` (as text, not yet checked)."""
     if len(argv) == 2 and argv[0] in ("run", "check"):
         return {"form": argv[0], "document_path": argv[1]}
+    if argv and argv[0] == "usage":
+        return _usage_form(argv[1:])
     if argv and argv[0] in ("stop", "status"):
         return {
-            "refusal": f"shuttle: the {argv[0]} form is not built yet; only 'run' and 'check' exist"
+            "refusal": f"shuttle: the {argv[0]} form is not built yet; only 'run', 'check' and "
+            "'usage' exist"
         }
-    return {"refusal": "shuttle: usage: python3 -m shuttle run|check <input document>"}
+    return {"refusal": _USAGE_LINE}
 
 
 def standard_settings(raw: Mapping[str, Any]) -> tuple[bool | None, bool | None]:
