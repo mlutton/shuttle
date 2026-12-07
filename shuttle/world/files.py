@@ -404,6 +404,79 @@ def look_in_held(path: str, name: str) -> tuple[str, bytes | None]:
         os.close(descriptor)
 
 
+def hold_walked_folder(path: str) -> None:
+    """Hold the folder at an absolute path, walked one name at a time from the root with no link
+    followed at any name: a link at any of them is a refusal, not only at the last."""
+    if path in _folders:
+        raise FileExistsError(errno.EEXIST, "folder is held already", path)
+    if not path.startswith("/") or "\0" in path or any(n in (".", "..") for n in path.split("/")):
+        raise ValueError("an absolute path with no . or .. in it is needed")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    descriptor = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        for name in (part for part in path.split("/") if part):
+            below = os.open(name, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = below
+    except OSError as error:
+        os.close(descriptor)
+        if error.errno in (errno.ELOOP, errno.ENOTDIR):  # a link, or not a folder
+            raise NotADirectoryError(error.errno, "not a folder", path) from error
+        raise
+    _folders[path] = descriptor
+
+
+def names_in_held(path: str) -> list[str]:
+    try:
+        folder = _folders[path]
+    except KeyError:
+        raise OSError(errno.EBADF, "folder is not held", path) from None
+    return sorted(os.listdir(folder))
+
+
+def _read_whole(descriptor: int, limit: int) -> bytes | None:
+    """All the bytes of a regular file, or None when there are more than `limit`."""
+    blocks: list[bytes] = []
+    left = limit + 1
+    while left > 0:
+        block = os.read(descriptor, min(_BLOCK, left))
+        if not block:
+            return b"".join(blocks)
+        blocks.append(block)
+        left -= len(block)
+    return None
+
+
+def read_in_held(path: str, name: str, limit: int) -> tuple[str, bytes | None]:
+    folder = _handle(path, name)
+    try:
+        seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        return "missing", None
+    if not stat.S_ISREG(seen.st_mode):
+        return "other", None
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    try:
+        descriptor = os.open(name, flags, dir_fd=folder)
+    except FileNotFoundError:
+        return "missing", None
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.ENXIO):  # swapped for a link or a pipe meanwhile
+            return "other", None
+        raise
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (
+            seen.st_dev,
+            seen.st_ino,
+        ):
+            return "other", None
+        data = _read_whole(descriptor, limit)
+        return ("too_big", None) if data is None else ("file", data)
+    finally:
+        os.close(descriptor)
+
+
 def remove_in_held(path: str, name: str) -> bool:
     folder = _handle(path, name)
     try:
@@ -447,6 +520,9 @@ FILES = FileOperations(
     look_at=look_at,
     hold_folder=hold_folder,
     look_in_held=look_in_held,
+    hold_walked_folder=hold_walked_folder,
+    names_in_held=names_in_held,
+    read_in_held=read_in_held,
     remove_in_held=remove_in_held,
     release_held=release_held,
 )

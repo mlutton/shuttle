@@ -61,7 +61,15 @@ _STILL_THERE = {"LoadState": "loaded", "ActiveState": "active", "Result": "succe
 _TIMED_OUT = {"LoadState": "loaded", "ActiveState": "failed", "Result": "timeout"}
 _OOM_KILLED = {"LoadState": "loaded", "ActiveState": "failed", "Result": "oom-kill"}
 HELD_READ_LIMIT = 1 << 16  # the most a look at a held name reads
-HELD_OPERATIONS = ("hold_folder", "look_in_held", "remove_in_held", "release_held")
+HELD_OPERATIONS = (
+    "hold_folder",
+    "look_in_held",
+    "remove_in_held",
+    "release_held",
+    "hold_walked_folder",
+    "names_in_held",
+    "read_in_held",
+)
 WAITS_BEFORE_GIVING_UP = 1000  # a wait that would never end is a failure of the test
 
 
@@ -607,6 +615,9 @@ class SimulatedWorld:
 
     def _list_names(self, folder, prefix):
         self._enter("files.list_names", folder, prefix)
+        return self._names_in(folder, prefix)
+
+    def _names_in(self, folder, prefix):
         if folder not in self.folders:
             if self._taken(folder):
                 raise NotADirectoryError(folder)
@@ -662,6 +673,42 @@ class SimulatedWorld:
             return False
         del self.files[where]
         return True
+
+    def _hold_walked_folder(self, path):
+        self._enter("files.hold_walked_folder", path)
+        names = path.split("/")
+        if not path.startswith("/") or "." in names or ".." in names:
+            raise ValueError("an absolute path with no . or .. in it is needed")
+        if path in self.held:
+            raise FileExistsError(path)
+        parts = [name for name in names if name]
+        for count in range(1, len(parts) + 1):  # every name of the walk, the last included
+            here = "/" + "/".join(parts[:count])
+            if here in self.links or here in self.dangling:
+                raise NotADirectoryError(here)  # a link is never followed, at any name
+            if here not in self.folders:
+                if self._taken(here):
+                    raise NotADirectoryError(here)
+                raise FileNotFoundError(here)
+        self.held.add(path)
+
+    def _names_in_held(self, path):
+        self._enter("files.names_in_held", path)
+        if path not in self.held:
+            raise OSError(f"{path} is not held")
+        return self._names_in(path, "")
+
+    def _read_in_held(self, path, name, limit):
+        self._enter("files.read_in_held", path, name, limit)
+        where = self._held_name(path, name)
+        try:
+            kind, _ = self._look(where, False)
+        except FileNotFoundError:
+            return "missing", None
+        if kind != "file":
+            return "other", None
+        data = bytes(self.files[where])
+        return ("too_big", None) if len(data) > limit else ("file", data)
 
     def _release_held(self, path):
         self._enter("files.release_held", path)

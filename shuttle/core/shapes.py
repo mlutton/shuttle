@@ -647,6 +647,26 @@ class FileOperations:
     # never followed and is not removed) and say True; anything else, or nothing there, removes
     # nothing and says False. The same errors as `look_in_held`
     release_held: Callable[[str], None]  # let go of the handle; no error when none is held
+    # The reader of the usage command (shuttle.core.usage). The same held-folder table; a folder
+    # is held by one of the two operations that take it, and let go by `release_held`.
+    hold_walked_folder: Callable[
+        [str], None
+    ]  # take the handle of the folder at an absolute path, walked one name at a time from the
+    # root with a link refused at every name, not only the last: NotADirectoryError for a link or
+    # anything that is not a folder at any name, FileNotFoundError when a name is not there,
+    # FileExistsError when it is held already, ValueError for a path that is not absolute or has
+    # a `.` or `..` in it
+    names_in_held: Callable[
+        [str], list[str]
+    ]  # every name directly in the held folder, of any kind, sorted; opens nothing; OSError when
+    # the folder is not held
+    read_in_held: Callable[
+        [str, str, int], tuple[str, bytes | None]
+    ]  # (held folder, one name in it, limit): ("file", all its bytes) for a regular file of at
+    # most `limit` bytes; ("too_big", None) for one of more; ("missing", None) when nothing is
+    # there; ("other", None) for a folder, a link (never followed), a pipe, a device or a socket.
+    # Nothing waits on a pipe. ValueError for a name that is not one name; OSError when the folder
+    # is not held or the file cannot be opened or read
 
 
 class Starter(Protocol):

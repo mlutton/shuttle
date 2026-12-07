@@ -761,6 +761,82 @@ class ContractCases:
         files.hold_folder(folder)
         files.release_held(folder)
 
+    # A folder walked from the root with no link followed at any name, listed and read whole by
+    # name (the usage command's reader). The cases skip until the operations exist.
+
+    def walked_operations(self):
+        files = self.world.files
+        if not hasattr(files, "hold_walked_folder"):
+            self.skipTest("the operations for a walked folder are not there yet")
+        return files
+
+    def test_a_walked_folder_lists_every_name_in_it_sorted_and_reads_each_one_whole(self):
+        files = self.walked_operations()
+        folder = self.harness.folder()
+        files.hold_walked_folder(folder)
+        self.addCleanup(files.release_held, folder)
+        self.assertEqual(files.names_in_held(folder), [])
+        files.write_new(f"{folder}/b", "two")
+        files.write_new(f"{folder}/a", "")
+        files.make_private_folder(f"{folder}/sub")
+        self.harness.make_a_link(f"{folder}/to-b", f"{folder}/b")
+        self.harness.make_a_name_that_leads_nowhere(f"{folder}/dangling")
+        self.harness.make_a_pipe(f"{folder}/pipe")
+        self.assertEqual(files.names_in_held(folder), ["a", "b", "dangling", "pipe", "sub", "to-b"])
+        self.assertEqual(files.read_in_held(folder, "b", 3), ("file", b"two"))  # at the limit
+        self.assertEqual(files.read_in_held(folder, "a", 0), ("file", b""))
+        self.assertEqual(files.read_in_held(folder, "b", 2), ("too_big", None))
+        self.assertEqual(files.read_in_held(folder, "none", 9), ("missing", None))
+        for name in ("sub", "to-b", "dangling", "pipe"):
+            with self.subTest(name):
+                self.assertEqual(files.read_in_held(folder, name, 9), ("other", None))
+
+    def test_a_walked_folder_refuses_a_link_at_any_name_of_its_path(self):
+        files = self.walked_operations()
+        folder = self.harness.folder()
+        outside = self.harness.folder()
+        files.make_private_folder(f"{outside}/inner")
+        self.harness.make_a_link(f"{folder}/to-outside", outside)
+        self.harness.make_a_link(f"{folder}/to-inner", f"{outside}/inner")
+        self.harness.make_a_name_that_leads_nowhere(f"{folder}/dangling")
+        files.write_new(f"{folder}/file", "x")
+        for path in (
+            f"{folder}/to-inner",  # a link at the last name
+            f"{folder}/to-outside/inner",  # a link at a name above the last
+            f"{folder}/dangling",
+            f"{folder}/file",
+        ):
+            with self.subTest(path):
+                self.assertRaisesExactly(NotADirectoryError, files.hold_walked_folder, path)
+                self.assertRaises(OSError, files.names_in_held, path)
+        self.assertRaisesExactly(FileNotFoundError, files.hold_walked_folder, f"{folder}/none")
+        self.assertRaisesExactly(
+            FileNotFoundError, files.hold_walked_folder, f"{folder}/none/deeper"
+        )
+
+    def test_a_walked_folder_wants_an_absolute_path_without_dots_and_is_held_once(self):
+        files = self.walked_operations()
+        folder = self.harness.folder()
+        for path in ("", "relative", f"{folder}/.", f"{folder}/../x", "a/b"):
+            with self.subTest(path):
+                self.assertRaisesExactly(ValueError, files.hold_walked_folder, path)
+        files.hold_walked_folder(folder)
+        self.assertRaisesExactly(FileExistsError, files.hold_walked_folder, folder)
+        self.assertRaisesExactly(FileExistsError, files.hold_folder, folder)
+        files.release_held(folder)
+        files.release_held(folder)  # nothing held, nothing asked: no error
+        self.assertRaises(OSError, files.names_in_held, folder)
+        self.assertRaises(OSError, files.read_in_held, folder, "x", 9)
+
+    def test_a_name_read_in_a_walked_folder_is_one_name(self):
+        files = self.walked_operations()
+        folder = self.harness.folder()
+        files.hold_walked_folder(folder)
+        self.addCleanup(files.release_held, folder)
+        for name in ("", ".", "..", "a/b", "/etc/passwd", "a\0b"):
+            with self.subTest(name):
+                self.assertRaisesExactly(ValueError, files.read_in_held, folder, name, 9)
+
     # -------------------------------------------------------------- processes
 
     def start(self, kind, **extra):
