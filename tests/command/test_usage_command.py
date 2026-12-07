@@ -19,8 +19,9 @@ REPO = os.path.dirname(TESTS)
 
 
 def _limits():
-    """The command's own limits, soft ones that never pass the caller's: no file it writes may
-    pass 200 MB and its memory stays under 3 GB."""
+    """The command's own limits: no file it writes may pass 200 MB and its memory stays under
+    3 GB (room for the interpreter and a 1 MiB candidate; the command has no reason to need more).
+    Never above the caller's hard limit."""
     for which, most in ((resource.RLIMIT_FSIZE, 200_000_000), (resource.RLIMIT_AS, 3_000_000_000)):
         _, hard = resource.getrlimit(which)
         soft = most if hard == resource.RLIM_INFINITY else min(most, hard)
