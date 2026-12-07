@@ -409,7 +409,7 @@ def hold_walked_folder(path: str) -> None:
     followed at any name: a link at any of them is a refusal, not only at the last."""
     if path in _folders:
         raise FileExistsError(errno.EEXIST, "folder is held already", path)
-    if not path.startswith("/") or any(n in (".", "..") for n in path.split("/")):
+    if not path.startswith("/") or "\0" in path or any(n in (".", "..") for n in path.split("/")):
         raise ValueError("an absolute path with no . or .. in it is needed")
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     descriptor = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)

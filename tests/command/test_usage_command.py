@@ -4,6 +4,7 @@ pipes, folders and size), what it prints and that it changes nothing."""
 import importlib
 import json
 import os
+import resource
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,15 @@ usage_records = importlib.import_module("by_value.usage_records")
 record, V = usage_records.record, usage_records.V
 
 REPO = os.path.dirname(TESTS)
+
+
+def _limits():
+    """The command's own limits, soft ones that never pass the caller's: no file it writes may
+    pass 200 MB and its memory stays under 3 GB."""
+    for which, most in ((resource.RLIMIT_FSIZE, 200_000_000), (resource.RLIMIT_AS, 3_000_000_000)):
+        _, hard = resource.getrlimit(which)
+        soft = most if hard == resource.RLIM_INFINITY else min(most, hard)
+        resource.setrlimit(which, (soft, hard))
 
 
 class TheUsageCommand(unittest.TestCase):
@@ -38,6 +48,7 @@ class TheUsageCommand(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=60,
+            preexec_fn=_limits,
             env={**os.environ, "TMPDIR": self.root},
         )
 
@@ -58,6 +69,21 @@ class TheUsageCommand(unittest.TestCase):
         self.assertEqual(out["overall"]["runs"], 2)
         self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 11)
         self.assertEqual([b["model"] for b in out["by_driver_model"]], ["gpt-x", "gpt-y"])
+
+    def test_a_record_of_an_older_or_newer_version_is_skipped_and_counted_with_its_number(self):
+        self.put(record("good", tokens_in=V(5)))
+        self.put(record("old", version=11, tokens_in=V(100)))
+        self.put(record("older", version=11, tokens_in=V(100)))
+        self.put(record("new", version=14, tokens_in=V(100)))
+        out = self.totals()
+        self.assertEqual(out["counts"]["unsupported_version"], 3)
+        self.assertEqual(out["unsupported_versions"], {"11": 2, "14": 1})
+        self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 5)
+
+    def test_a_candidate_that_is_not_json_is_malformed(self):
+        with open(os.path.join(self.records, "junk.outcome.json"), "w") as f:
+            f.write("{not json")
+        self.assertEqual(self.totals()["counts"]["malformed"], 1)
 
     def test_it_changes_nothing_in_the_folder(self):
         self.put(record("a", tokens_in=V(5)))

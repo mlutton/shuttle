@@ -63,14 +63,16 @@ def usage(
         return _refuse(
             err,
             "shuttle: usage: the records folder could not be opened "
-            f"({type(error).__name__}); it and every folder above it must be a folder, "
-            "not a link",
+            f"({type(error).__name__}); check that it is there, that you may read it and every "
+            "folder above it, and that none of them is a link",
         )
     try:
         results = _look_at_each(world, folder)
     except OSError as error:
         return _refuse(
-            err, f"shuttle: usage: the records folder could not be listed ({type(error).__name__})"
+            err,
+            f"shuttle: usage: the records folder could not be listed ({type(error).__name__}); "
+            "check that you may read it",
         )
     finally:
         world.files.release_held(folder)

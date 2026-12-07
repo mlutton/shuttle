@@ -305,7 +305,9 @@ def report(
     for result in results:
         if result["kind"] == "unsupported_version":
             versions[str(result["version"])] = versions.get(str(result["version"]), 0) + 1
-    pairs = sorted({(run["driver"], run["model"]) for run in inside})
+    grouped: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
+    for run in inside:
+        grouped.setdefault((run["driver"], run["model"]), []).append(run)
     return {
         "window": dict(window),
         "counts": {
@@ -320,13 +322,7 @@ def report(
         "unsupported_versions": dict(sorted(versions.items(), key=lambda item: int(item[0]))),
         "overall": _bucket(inside),
         "by_driver_model": [
-            {
-                "driver": driver,
-                "model": model,
-                **_bucket(
-                    [run for run in inside if (run["driver"], run["model"]) == (driver, model)]
-                ),
-            }
-            for driver, model in pairs
+            {"driver": driver, "model": model, **_bucket(runs)}
+            for (driver, model), runs in sorted(grouped.items())
         ],
     }
