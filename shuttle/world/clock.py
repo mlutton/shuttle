@@ -14,4 +14,8 @@ def timestamp() -> str:
     return datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds")
 
 
-CLOCK = ClockOperations(now=now, timestamp=timestamp)
+def epoch_seconds() -> int:
+    return int(time.time())
+
+
+CLOCK = ClockOperations(now=now, timestamp=timestamp, epoch_seconds=epoch_seconds)

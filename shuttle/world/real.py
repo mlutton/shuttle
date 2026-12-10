@@ -13,6 +13,7 @@ from shuttle.world.environment import ENVIRONMENT
 from shuttle.world.files import FILES
 from shuttle.world.git import GIT, freeze
 from shuttle.world.identity import IDENTITY
+from shuttle.world.pools import POOLS
 from shuttle.world.processes import PROCESSES
 from shuttle.world.processes import start as start_child
 from shuttle.world.signals import SIGNALS
@@ -26,6 +27,7 @@ OPERATIONS = Operations(
     environment=ENVIRONMENT,
     identity=IDENTITY,
     git=GIT,
+    pools=POOLS,
 )
 
 # Held apart from the world: only the scope module is handed these, by `main` in the command line.
