@@ -9,7 +9,7 @@ import hashlib
 import io
 import json
 
-from shuttle.core import boundary
+from shuttle.core import boundary, fixed
 from shuttle.shell import run
 
 from rehearsal import statements
@@ -23,7 +23,7 @@ REQUEST_ID = "inj-1"
 
 def document(command="tool", limit=30, **extra):
     doc = {
-        "format_version": 2,
+        "format_version": fixed.INPUT_VERSION,
         "request_id": REQUEST_ID,
         "records_location": RECORDS,
         "place": PLACE,

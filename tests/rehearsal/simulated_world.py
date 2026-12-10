@@ -21,6 +21,7 @@ import dataclasses
 import datetime
 import fnmatch
 import hashlib
+import json
 import os
 import signal
 
@@ -36,6 +37,7 @@ from shuttle.core.shapes import (
     IdentityOperations,
     NotARegularFile,
     Operations,
+    PoolOperations,
     ProcessOperations,
     ScopeMeans,
     SignalOperations,
@@ -73,6 +75,20 @@ HELD_OPERATIONS = (
 FOUND_IN = "/usr/bin/"  # where a program registered by a bare name is found
 PACKAGE = "/opt/shuttle-src/shuttle"  # where the simulated world says Shuttle's package is
 WAITS_BEFORE_GIVING_UP = 1000  # a wait that would never end is a failure of the test
+LIMITS_PATH = "/etc/shuttle/limits.json"
+SLOTS_FOLDER = "/var/lib/shuttle/slots"
+# The pools a limits file names, typed here so this file loads before the package knows them.
+POOLS = ("codex", "claude", "local")
+
+
+def limits_text(runs_at_once=1, typical_run_seconds=1200, retry_spread_seconds=0):
+    """A limits file with the same figures for every pool."""
+    figures = {
+        "runs_at_once": runs_at_once,
+        "typical_run_seconds": typical_run_seconds,
+        "retry_spread_seconds": retry_spread_seconds,
+    }
+    return json.dumps({"format_version": 1, "pools": {pool: figures for pool in POOLS}})
 
 
 def _shipped(name):
@@ -117,6 +133,7 @@ class SimulatedWorld:
         self.foreign = set()  # names another user owns
         self.read_only = set()  # names the owner may not write
         self.modes = {}  # the permission bits of a file made owner-only; any other file is 0o644
+        self.owners = {}  # the user number that owns a file; any other file is this user's
         self.memory_cap = (
             "held"  # what a trial scope's cgroup shows: "held", "ignored" or "unreadable"
         )
@@ -180,7 +197,18 @@ class SimulatedWorld:
                 resolve=self._resolve,
                 try_memory_cap=self._try_memory_cap,
             ),
-            clock=ClockOperations(now=self._now, timestamp=self._timestamp),
+            clock=ClockOperations(
+                now=self._now, timestamp=self._timestamp, epoch_seconds=self._epoch_seconds
+            ),
+            pools=PoolOperations(
+                limits_path=self._limits_path,
+                slots_folder=self._slots_folder,
+                read_limits=self._read_limits,
+                take_mutex=self._take_mutex,
+                try_slot=self._try_slot,
+                write_slot=self._write_slot,
+                let_go=self._let_go,
+            ),
             signals=SignalOperations(install=self._install, name_of=self._name_of),
             environment=EnvironmentOperations(read_variable=self._read_variable),
             identity=IdentityOperations(
@@ -302,6 +330,23 @@ class SimulatedWorld:
         """A lock file another process holds, as a Shuttle that is alive does. The file is made."""
         self.put_file(path, "")
         self.locked_elsewhere.add(path)
+
+    def put_limits(self, text=None, owner=0, mode=0o644):
+        """A limits file at the fixed path, root's unless said; `limits_text()` unless given."""
+        self.make_folder(LIMITS_PATH.rpartition("/")[0])
+        self.put_file(LIMITS_PATH, limits_text() if text is None else text)
+        self.owners[LIMITS_PATH] = owner
+        self.modes[LIMITS_PATH] = mode
+
+    def make_slot_folder(self):
+        return self.make_folder(SLOTS_FOLDER)
+
+    def put_held_slot(self, name, content=""):
+        """A slot another process holds, with these bytes in it."""
+        self.make_slot_folder()
+        path = f"{SLOTS_FOLDER}/{name}"
+        self.put_lock_held_elsewhere(path)
+        self.put_file(path, content)
 
     def put_foreign(self, path):
         """The name is owned by another user."""
@@ -1110,6 +1155,88 @@ class SimulatedWorld:
             f"commit {commit}\nadded {counts[0]}\nchanged {counts[1]}\ndeleted {counts[2]}\ndone\n"
         )
         return FreezeAnswer(0, text.encode())
+
+    def _limits_path(self):
+        self._enter("pools.limits_path")
+        return LIMITS_PATH
+
+    def _slots_folder(self):
+        self._enter("pools.slots_folder")
+        return SLOTS_FOLDER
+
+    def _read_limits(self, path, most):
+        self._enter("pools.read_limits", path, most)
+
+        def no_file(kind):
+            return {"kind": kind, "owner": -1, "mode": 0, "data": None}
+
+        above = path.rpartition("/")[0]
+        if above in self.files:
+            return no_file("unreadable")  # the path goes through a file
+        try:
+            kind, _ = self._look(path, False)
+        except FileNotFoundError:
+            return no_file("missing")
+        if kind != "file":
+            return no_file("not_regular")
+        data = bytes(self.files[path])
+        return {
+            "kind": "file",
+            "owner": self.owners.get(path, os.getuid()),
+            "mode": self.mode_of(path),
+            "data": None if len(data) > most else data,
+        }
+
+    def _lock_file(self, folder, name, make):
+        """The lock file's own name, made owner-only when absent and `make`."""
+        where = self._held_name(folder, name)
+        try:
+            kind, _ = self._look(where, False)
+        except FileNotFoundError:
+            if not make:
+                raise
+            self.files[where] = bytearray()
+            self.modes[where] = 0o600
+            return where
+        if kind == "folder":
+            raise IsADirectoryError(where)
+        if kind != "file":
+            raise NotARegularFile(where)
+        return where
+
+    def _taken_by_another_or_us(self, where):
+        return where in self.locks_held or where in self.locked_elsewhere
+
+    def _take_mutex(self, folder, name, seconds):
+        self._enter("pools.take_mutex", folder, name, seconds)
+        where = self._lock_file(folder, name, True)
+        if self._taken_by_another_or_us(where):
+            return False  # no time passes here, so the wait is over at once
+        self.locks_held.add(where)
+        return True
+
+    def _try_slot(self, folder, name, make):
+        self._enter("pools.try_slot", folder, name, make)
+        where = self._lock_file(folder, name, make)
+        if self._taken_by_another_or_us(where):
+            return False
+        self.locks_held.add(where)
+        return True
+
+    def _write_slot(self, folder, name, data):
+        self._enter("pools.write_slot", folder, name, data)
+        where = f"{folder}/{name}"
+        if where not in self.locks_held:
+            raise OSError(f"{where} is not held")
+        self.files[where] = bytearray(data)
+
+    def _let_go(self, folder, name):
+        self._enter("pools.let_go", folder, name)
+        self.locks_held.discard(f"{folder}/{name}")
+
+    def _epoch_seconds(self):
+        self._enter("clock.epoch_seconds")
+        return int(EPOCH.timestamp()) + int(self.t)
 
     def _now(self):
         self._enter("clock.now")
