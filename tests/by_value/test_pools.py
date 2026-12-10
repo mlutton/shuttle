@@ -154,7 +154,7 @@ class TheSlots(Refusals):
 
     def test_s5_every_other_name_is_ignored(self):
         mine = [f"{POOL}-64", f"{POOL}-2", f"{POOL}-1"]
-        others = [f"{POOL}-0", f"{POOL}-01", f"{POOL}-65", f"{POOL}.mutex", f"{POOL}-1.old"]
+        others = [f"{POOL}-0", f"{POOL}-01", f"{POOL}-03", f"{POOL}-65", f"{POOL}.mutex", f"{POOL}-1.old"]
         others += [f"{interface.POOLS[2]}-3", f"x{POOL}-3", f"{POOL}-", f"{POOL}-٣", "notes"]
         self.assertEqual(pools.slot_numbers(POOL, mine + others), [1, 2, 64])
 
