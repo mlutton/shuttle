@@ -4,6 +4,22 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 3, record 15, exit codes 1
+
+Runs can be limited in number, and a request can carry a ticket label. The limit is set on the host
+(`README.md` at the top of the repository, "Pools"); without a limits file nothing is limited. What
+a caller must do:
+
+- **Send input version 3.** `format_version` is 3; a document with 2 is refused.
+- **Accept record version 15.** The exit codes are unchanged.
+- **Wait and try again when a run ends `could_not_start`, reason `pool_full`.** The ending's
+  `retry_after_seconds` says how long to wait; it is `none` for a pool that allows no run. The
+  request id is used, so the retry is a new request with a new id.
+- **Treat `limits_not_usable` and `slots_not_usable` as a fault on the host.** The reason text says
+  what to correct there; sending the request again does not help until it is corrected.
+- **Send `ticket` if a record should carry the work it was for.** It is optional: 1 to 128 ASCII
+  letters, digits or `_ - . / # :`. Both records' headers hold it, `none` when not sent.
+
 ## input 2, record 14, exit codes 1
 
 A record says which Shuttle and which program ran. What a caller must do:

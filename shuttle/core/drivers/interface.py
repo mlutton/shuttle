@@ -22,9 +22,16 @@ from shuttle.core.shapes import (
     StatementArrival,
 )
 
+# The pools a run can belong to, by the kind of its executor (shuttle.core.pools). The limits file
+# names exactly these, whether or not a driver of each exists.
+POOLS = ("codex", "claude", "local")
+
 
 class Driver(Protocol):
     NAME: str
+    # The pool the driver's runs count against, one of POOLS; None for a driver that is never
+    # limited.
+    POOL: str | None
     VERSION: str
     # The settings the driver takes, each with its type (as `fixed.REQUEST_FIELDS` says types) and
     # whether the document must give it; the contract's request shape is generated from this.

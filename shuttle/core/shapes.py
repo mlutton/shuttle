@@ -37,6 +37,7 @@ class HeaderSource(TypedDict):
     kind: str
     parent_session: str
     asked_by: str
+    ticket: str
     executor_name: str
 
 
@@ -55,6 +56,7 @@ class RecordHeader(TypedDict):
     round: int
     parent_session: str
     asked_by: str
+    ticket: str
     kind: str
     executor_name: str
     record_version: int
@@ -258,6 +260,7 @@ class Facts(TypedDict, total=False):
     id_claim: str
     input_check: str
     executor_driver_check: str
+    pool: str  # the reason code the step that takes a pool slot refused with
     gates: str
     setup: str
     opening_freeze: str
@@ -295,6 +298,7 @@ class EndingGroup(TypedDict):
     reason_text: Pair
     receipt_id: Pair
     everything_stopped: Pair
+    retry_after_seconds: Pair
 
 
 class ProgramLook(TypedDict):
@@ -434,6 +438,8 @@ class ReceiptFacts(TypedDict):
     reason_text: str | None
     # name to hash of each reference execution checked before the start; empty when it did not
     reference_hashes: NotRequired[dict[str, str]]
+    # the wait a full pool gave; left out or None for every other run
+    retry_after_seconds: NotRequired[int | None]
 
 
 class OutcomeRecord(TypedDict):
@@ -453,6 +459,7 @@ class RunState(TypedDict, total=False):
     problems: dict[str, str]
     problem: str
     signal: str | None
+    retry_after_seconds: int
     raw: Document
     input_text: str
     input_hash: str

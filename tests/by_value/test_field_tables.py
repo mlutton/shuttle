@@ -47,6 +47,7 @@ BAD = {
     "text": 5,
     "nonblank": "",
     "id": "a.b",
+    "ticket": "a b",
     "integer": "1",
     "time": 0,
     "memory": 0,

@@ -11,7 +11,7 @@ import unittest
 from shuttle.core import decisions as core
 
 GOOD = {
-    "format_version": 2,
+    "format_version": 3,
     "request_id": "req-1",
     "records_location": "/some/records",
     "thread": "t-1",

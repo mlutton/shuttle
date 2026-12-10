@@ -27,10 +27,83 @@ Early build. It is not usable yet, and it may not be for a while. The first incr
 - A run that cannot start ends `could_not_start` with a reason code and the step that failed. The checks are pure functions in `shuttle/core/refusals.py`, tested as tables (`tests/by_value/test_refusals.py`); the shell (`shuttle/shell/input_checks.py`, `gates.py`) gathers the facts they judge: a reference file's hash and size, whether the statement location is taken, a gate's exit code.
 - The input document carries optional `instruction` with `instruction_hash` (sha256 of the instruction's UTF-8 text, given together; both are required for a kind that expects a statement and optional for a plain one), `references` (name, path, hash, size, hash_source), `gates` (name, command, arguments, limit_seconds), `statement_location`, `reach` (optional: `{"visible": [folders]}`, see "The executor's reach"), `memory_limit_bytes` (optional, see "The memory cap") and `place` (required: the path of a linked working copy of the caller's repository, see below). Not yet built from the design: the destination and branch checks, the records-location mismatch check (the design does not say how Shuttle can know a repository's records location, so there is nothing to compare yet), folder references (a folder is refused as missing, and the message says it is a folder).
 - Kinds are read from two files shipped with the code, `shuttle/data/kinds_with_statement.txt` and `shuttle/data/kinds_without_statement.txt`; a third, `shuttle/data/kinds_with_closing_call.txt`, names the kinds whose statement is asked for by a closing call ("A run in three parts"). A kind on neither of the first two is refused, and so is a run whose files cannot be read. A kind that expects a statement needs a `statement_location` that does not exist yet and is not in the records folder (`statement_location_in_records`: refused when the location, resolved through links and `..`, is the records folder or below it, so Shuttle never writes a caller-named path among its records; the line reads "statement_location '<path>' is in the records folder, where Shuttle writes only its own records; name a path outside the records folder"); a kind that expects none and is given one is refused (`unknown_field`). The kinds are `plain` (one call, no statement), `statement_in_notice` (one call; the notice asks for the statement) and `statement_in_closing_call` (a setup call, the instruction and a closing call that asks for the statement; on a driver that cannot resume a session, as `statement_in_notice`); a kind that expects a statement also needs `statement_shape` ("The statement and the references"), and a name from an earlier version (`build`, `judge`) is an unknown kind.
+- A run whose driver is in a pool is refused when the pool is full or its limit cannot be established ("Pools: a limit on runs at once").
 - Gates run in order before the executor starts, each with PATH only in its environment (and what systemd itself sets, such as `INVOCATION_ID`), each in a systemd user scope of its own with its limit as the scope's maximum runtime: nothing in the command times a gate. After a gate the scope is stopped by name, seen empty and forgotten, and why it ended is read from it, whether or not the gate's start was reported and also after a start that failed (a start that was not reported may still have made the scope), and whatever ends the wait for the gate (an error or an interrupt): the scope is stopped by name and the error goes on; the scope's name is made by the run's own record of its scopes, and only a scope that record holds is stopped. Exit 0 is yes, exit 1 is no; any other exit, a passed limit, a scope that was not seen settled or a failed start is failed. A gate whose scope was not seen empty, because its stop or the look at it raised or the look did not show it settled, is also listed among the boxes not seen empty in the receipt's anomalies list (`gate`), and the refusal's reason says so in the same sentence the other sites use; it stays a failed gate, and the run is refused as for any failed gate. The scope's tool exits 1 when it cannot make the scope, which would read as a no, so the gate's command is started through one line of shell that says on a pipe that it is about to start; a gate that never said so is failed. The first answer that is not yes refuses the run, and its name and answer are the reason text.
 - A scope that ended and was collected reads, to the service manager, the same as a name nothing ever made (not found, inactive, success), so the reason a scope ended also says whether anything showed that its thing started (`seen_to_start` in `shuttle/shell/scoped_run.py`). The witness is, by site: a gate, the line it writes before its command starts; the instruction call, the setup call and the closing call, bubblewrap's status report saying the box was made and the executor forked; a freeze, none: its one command runs to its end and returns only an exit status and the script's output, which cannot tell git failing from the scope never being made, so a freeze that returned is "no way to tell" (`seen_to_start` is `None`) and reads as it did, and one whose command could not be started reads as never started; and, at every site, the unit found loaded or active by a read the module made (the reads before the stop of a capped scope, and the read after the stop, where a failed unit is still loaded). With no witness, the reason reads `never_started` and not `ended`; "seen empty" is unchanged. A scope whose kind has no start report (a freeze), whose report could not be read, or whose command returned with nothing to read, is not told it never started. A gate's line is written by a shell, so a gate that ran but could not write it reads as never started; it is failed either way. A limit or a kill for the cap is never read as a scope that never started. What a site does with it is its own: the instruction call still reads a launch that did not start the executor from the report; a gate is failed as it is when its start was not reported; a setup or closing call whose scope was never seen to start is a call that failed, not one that ended by itself, whatever its tool's exit status; and a freeze result has a sentence for it that no freeze can reach today. No record field gains a value from it.
 - The request id may be left out: one is generated and printed first. An id is used once: a run is refused when its request record or its outcome record exists, and neither is touched. That refusal, a document too broken to form a header, and (awaiting the owner's decision) a document holding a credential-like environment value write no record at all, print one line on standard error, and exit non-zero; the last is refused before the id is claimed, so no record keeps the value and the id is not spent. The check form still reports `credential_like_value` for it.
 - `python3 -m shuttle check <input document>` runs every check a run would make, including the gates and whether the id is used and the records location is a folder that exists and can be written, and launches no executor (it does start the gates, which are read-only by their nature), writes no record and claims no id. It prints the request id, then (when it found a refusal) the outcome record the run would have written, on one line, then `check: no refusal found` or `check: refused: <reason>`, then a last line saying that passing is not a promise. Exit 0 means the check ran to its end, passing or refusing; non-zero means the document could not be read far enough to check.
+
+## Pools: a limit on runs at once
+
+A host can limit how many runs of one kind of executor go at once. Each driver declares its pool: the Codex driver's runs are in pool `codex`; the command driver is in none and is never limited. The pools are `codex`, `claude` and `local` (`shuttle/core/drivers/interface.py`); only `codex` has a driver today. A run holds one slot of its pool, its calls included, for as long as Shuttle's process lives. Shuttle keeps no queue and never waits for a slot: a run over the limit is refused, before anything starts, with the seconds to wait.
+
+**The two paths are fixed.** No request, argument or environment variable names another.
+
+- `/etc/shuttle/limits.json`, the limits file, owned by root. With nothing there, there is no limit.
+- `/var/lib/shuttle/slots`, the slot folder, owned by the user who runs Shuttle. Shuttle never makes it.
+
+The limits file names all three pools, with every key and no other, in whole numbers: `runs_at_once` from 0 to 64, `typical_run_seconds` from 1 to 86400 and `retry_spread_seconds` from 0 to 3600. It is at most 65536 bytes.
+
+```json
+{"format_version": 1,
+ "pools": {"codex":  {"runs_at_once": 3, "typical_run_seconds": 1200, "retry_spread_seconds": 300},
+           "claude": {"runs_at_once": 6, "typical_run_seconds": 1200, "retry_spread_seconds": 300},
+           "local":  {"runs_at_once": 1, "typical_run_seconds": 1200, "retry_spread_seconds": 300}}}
+```
+
+The host's owner sets it up once:
+
+```sh
+sudo install -d -m 0755 /etc/shuttle /var/lib/shuttle
+sudo install -d -m 0700 -o "$USER" /var/lib/shuttle/slots
+sudo install -m 0644 -o root -g root limits.json /etc/shuttle/limits.json
+```
+
+**The slots.** A slot is a file named `<pool>-<N>`, N from 1 to 64 with no leading zero, and each pool has a lock file `<pool>.mutex`; every other name in the folder is ignored. Shuttle makes these files readable and writable by their owner only and never removes one. A slot is held while a process holds its lock, and by nothing else; the kernel gives the lock back when the process ends, a hard kill included. Under the pool's mutex Shuttle counts the locked slots of the pool, the ones numbered above the limit too, and when there is room takes the lowest number not locked and writes into it the time it started, in whole seconds since the Unix epoch.
+
+**What is passed and what is refused.** The rows are the whole of it (`shuttle/core/pools.py` decides, `tests/by_value/test_pools.py` holds them).
+
+| Row | Input | Answer |
+|---|---|---|
+| L1 | Driver with no pool | pass; neither path is looked at |
+| L2 | Nothing at the limits path (the folder `/etc/shuttle` absent too) | pass, no limits; no slot folder needed |
+| L3 | The path cannot be looked at, or the file is there and cannot be opened or read | `limits_not_usable` |
+| L4 | A link, folder, pipe or anything not a regular file | `limits_not_usable` |
+| L5 | Owner is not uid 0 | `limits_not_usable` |
+| L6 | Group or others may write it | `limits_not_usable` |
+| L7 | Over 65536 bytes; not UTF-8; anything the JSON reader raises on; a key given twice; not an object | `limits_not_usable` |
+| L8 | `format_version` not 1; a missing or unknown key; a missing or unknown pool; a value of the wrong type or out of range | `limits_not_usable` |
+| S1 | Slot folder missing, a link, not a folder or not to be listed (limit 1 or more, as for S2 to S4) | `slots_not_usable` |
+| S2 | A slot or mutex name of the pool that is a link or not a regular file, or cannot be opened or made | `slots_not_usable` |
+| S3 | Mutex not had within 5 seconds | `slots_not_usable` |
+| S4 | The chosen slot cannot be locked or written | `slots_not_usable`; the lock is let go |
+| S5 | A name that is not a slot or mutex name of the pool | ignored |
+| S6 | A slot whose lock is free, whatever it holds | free |
+| S7 | A slot whose lock is taken | held |
+| S8 | A held slot whose content is not a start, cannot be read, or is later than now | held; its start counts as now |
+| S9 | Locked fewer than `runs_at_once` | pass, one slot taken |
+| S10 | Locked `runs_at_once` or more, limit 1 or more | `pool_full` with the wait |
+| S11 | `runs_at_once` 0 | `pool_full`, no wait; decided from the limits file alone, the slot folder is not looked at |
+| S12 | A signal during the step | as any signal before the launch |
+| S13 | Any other error in the step of a run | `could_not_start`, `execution_error`, failed step `pool` |
+| S14 | Any other error from the pool look in the check form | exit 1, one line: the check could not be completed |
+
+A refused run ends `could_not_start` at the failed step `pool`, exit 2, and its reason text is one line saying what was not done, what could not be established and what would fix it. The ending's `retry_after_seconds` has a value only for `pool_full` with a limit above 0: the time until enough of the runs going have lasted `typical_run_seconds` for one more to fit, at least 30 seconds, plus up to `retry_spread_seconds` so that callers refused together do not all return together. The request id of a refused run is used, so a retry is a new request with a new id. The check form reports the same refusals, after the driver's check and before the gates; it may make the pool's mutex file, makes no slot file and keeps no slot.
+
+**The boundary.** The executor can read the limits file (`/etc` is read-only in its box) and can write neither fixed path (`/var` is not in the box), unless a request names the slot folder as below.
+
+**What the limit does not do.** It stops accidents, not intent. Each of these goes round it or upsets the count:
+
+- a start of the vendor's program without Shuttle;
+- a `command` request that lists a vendor login folder in `reach.visible`;
+- a user who deletes or replaces a slot file;
+- a request that lists the slot folder in `reach.visible`, whose executor can lock a file there while it lives;
+- a request whose `statement_location` is a new name in the slot folder;
+- a request whose `place` is the slot folder (made a git checkout), which binds it writable;
+- a run ending `stop_not_confirmed`, whose slot frees when Shuttle exits while something it started may still run;
+- the folders above the limits file are not checked.
+
+The count is for one host and one user (the slot folder's owner).
 
 ## The place and the fingerprints
 
@@ -198,6 +271,7 @@ Two records are written per run, both JSON:
 - Records sit beside each other in the records location, named `<request id>.<kind>.json`, with the four kinds (`request`, `outcome`, `stop`, `liveness`) in the one list of fixed values (`RECORD_KINDS`) and every name made in one place (`record_name`).
 - Only the request and outcome records are written; the names of the stop record and the liveness file are reserved and nothing more is defined for them.
 - A request id cannot hold a dot.
+- The input document's `ticket` is optional: a label for the work a run is for, 1 to 128 ASCII letters, digits or `_ - . / # :`. The header of both records holds it, `none` when it was not given. Anything else is refused with no record, as a `parent_session` that is not text is. Shuttle reads nothing from it and the executor is not told it.
 - A receipt is built only from pairs: a bare string where a pair belongs, or a field left out, is refused.
 - A step says "looked, found nothing" by returning an empty value (an empty text, list or dictionary); a key it leaves out, or `None`, reads as "cannot tell".
 - What execution observed is turned into pairs without ever handing the builder one it refuses: an empty text (an empty host name, say) is `none`, and anything JSON cannot hold, or a number that is not finite, is `cannot tell` for that field alone.

@@ -54,7 +54,7 @@ class ACopyOfShuttle(unittest.TestCase):
     def record(self, run_from=None, form="check", path=None, **extra):
         """The record the command run from `run_from` gives for a refused document."""
         document = {
-            "format_version": 2,
+            "format_version": 3,
             "request_id": "r-1",
             "records_location": self.records,
             "place": self.place,

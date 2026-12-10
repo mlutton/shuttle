@@ -6,7 +6,7 @@ The maintainers' notes are the source for the reasons. A correction is a pull re
 
 Where the notes say a reason was not recorded, the record says so; it does not supply one.
 
-All six records were last rendered on 2026-11-28, against `main` at `71aa930`; records 0002, 0003 and 0004 were amended on 2026-11-30 (see each one's amendment section), which the maintainers are to carry back to their notes.
+Record 0007 was written with the change it records. Records 0001 to 0006 were last rendered on 2026-11-28, against `main` at `71aa930`; records 0002, 0003 and 0004 were amended on 2026-11-30 (see each one's amendment section), which the maintainers are to carry back to their notes.
 
 - [0001](0001-the-reach-is-hidden-unless-declared.md): the executor's reach is hidden unless declared.
 - [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md): the boundary is a systemd user scope around bubblewrap.
@@ -14,3 +14,4 @@ All six records were last rendered on 2026-11-28, against `main` at `71aa930`; r
 - [0004](0004-a-run-can-carry-a-memory-cap.md): a run can carry a memory cap, held by the scope.
 - [0005](0005-a-run-sweeps-the-areas-of-runs-that-are-gone.md): a run sweeps the run areas of runs that are gone.
 - [0006](0006-a-run-keeps-its-evidence.md): a run keeps its evidence: the executor's output, standard error, final message and session record.
+- [0007](0007-a-limit-on-runs-at-once-is-a-lock-per-slot.md): a limit on runs at once is a lock held per slot, set by a file root owns.

@@ -1,9 +1,9 @@
 """The check form: python3 -m shuttle check <input document>
 
 Runs every check a run would make before it launches (the document, the input checks, the
-executor driver's check, the gates, and whether the request id is already used and the records
+executor driver's check, whether the driver's pool has room, the gates, and whether the request id is already used and the records
 location can take a record) and nothing more. It launches no executor, but it does start the
-gates; it writes no record and does not claim the request id. An absent request
+gates; it writes no record, does not claim the request id and keeps no pool slot. An absent request
 id is generated and printed first, as a run prints it. A refusal is printed as the outcome
 record a run would have written, on one line; the last two lines are a verdict and the words
 that passing is not a promise.
@@ -27,7 +27,21 @@ from shuttle.core.shapes import (
     ReceiptFacts,
     RunState,
 )
-from shuttle.shell import gates, input_checks, records, run, scoped_run, the_driver
+from shuttle.shell import gates, input_checks, pool_slot, records, run, scoped_run, the_driver
+
+
+class _PoolLookFailed(Exception):
+    """The look at the driver's pool raised; its one argument is the error's name."""
+
+
+def _pool_refusal(state: RunState) -> Found | None:
+    try:
+        refusal, wait = pool_slot.look(state["world"], state["raw"], keep=False)
+    except BaseException as error:  # an interrupt too: the check ends with its one line
+        raise _PoolLookFailed(type(error).__name__) from error
+    if wait is not None:
+        state["retry_after_seconds"] = wait
+    return refusal
 
 
 def _id_claim_refusal(state: RunState) -> Found | None:
@@ -70,6 +84,7 @@ def _every_check(state: RunState) -> list[Found | None]:
     reason, text = run.driver_check(state, refusals.first_refusal(inputs) is None)
     if reason:
         found.append({"reason": reason, "step": "executor_driver_check", "problem": text or ""})
+    found.append(_pool_refusal(state))
     gate_refusal, _ = gates.run_gates(world, state["scopes"], raw.get("gates", []), lambda: None)
     missing = the_driver.missing_setup_source(world, raw)
     setup: Found | None = None
@@ -102,6 +117,10 @@ def _receipt(state: RunState, decision: Decision, problems: str) -> Receipt:
         "executor_driver_observations": None,
         "stand_ins": {},
         "reason_text": problems,
+        # a wait only where the full pool is the refusal the record names
+        "retry_after_seconds": state.get("retry_after_seconds")
+        if decision["failed_step"] == "pool"
+        else None,
     }
     return decisions.build_receipt(decision, facts)
 
@@ -130,6 +149,16 @@ def _conclude(state: RunState) -> Conclusion:
     return refusals.conclude_check(refusal, text)
 
 
+def _not_completed(error_name: str) -> Conclusion:
+    return decisions.conclude(
+        {
+            "kind": "unreadable",
+            "problem": f"the check could not be completed ({error_name}); "
+            "nothing was launched or written; it says nothing about the input",
+        }
+    )
+
+
 def check(
     document_path: str,
     out: TextIO,
@@ -156,14 +185,10 @@ def check(
         state["scopes"] = scopes_for(source["request_id"], state["run_part"])
     try:
         conclusion = _conclude(state)
+    except _PoolLookFailed as error:
+        conclusion = _not_completed(error.args[0])
     except Exception as error:  # fail closed: say what was not done
-        conclusion = decisions.conclude(
-            {
-                "kind": "unreadable",
-                "problem": f"the check could not be completed ({type(error).__name__}); "
-                "nothing was launched or written; it says nothing about the input",
-            }
-        )
+        conclusion = _not_completed(type(error).__name__)
     for line in conclusion["stdout"]:
         out.write(line + "\n")
     for line in conclusion["stderr"]:

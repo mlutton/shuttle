@@ -75,17 +75,18 @@ class TheUsageCommand(unittest.TestCase):
         self.put(record("good", tokens_in=V(5)))
         self.put(record("old", version=11, tokens_in=V(100)))
         self.put(record("older", version=11, tokens_in=V(100)))
-        self.put(record("new", version=15, tokens_in=V(100)))
+        self.put(record("new", version=16, tokens_in=V(100)))
         out = self.totals()
         self.assertEqual(out["counts"]["unsupported_version"], 3)
-        self.assertEqual(out["unsupported_versions"], {"11": 2, "15": 1})
+        self.assertEqual(out["unsupported_versions"], {"11": 2, "16": 1})
         self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 5)
 
-    def test_a_record_of_the_version_written_now_is_counted(self):
-        self.put(record("now", version=14, tokens_in=V(7)))
+    def test_a_record_of_the_version_written_now_is_counted_with_one_of_the_version_before(self):
+        self.put(record("now", version=15, tokens_in=V(7)))
+        self.put(record("before", version=14, tokens_in=V(5)))
         out = self.totals()
         self.assertEqual(out["unsupported_versions"], {})
-        self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 7)
+        self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 12)
 
     def test_a_candidate_that_is_not_json_is_malformed(self):
         with open(os.path.join(self.records, "junk.outcome.json"), "w") as f:

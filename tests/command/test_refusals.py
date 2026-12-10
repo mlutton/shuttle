@@ -61,7 +61,7 @@ class RealCommand(unittest.TestCase):
 
     def document(self, **extra):
         doc = {
-            "format_version": 2,
+            "format_version": 3,
             "request_id": "req-1",
             "records_location": self.records,
             "place": self.place,

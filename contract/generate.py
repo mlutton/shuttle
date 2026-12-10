@@ -50,6 +50,11 @@ def _character_class():
     return f"[{chars}-]"
 
 
+def _ticket_class():
+    chars = fixed.TICKET_CHARACTERS.replace("-", "")
+    return f"[{chars}-]"
+
+
 # ------------------------------------------------------------------ the request
 
 _SIMPLE = {
@@ -81,6 +86,10 @@ def _request_type(kind_of_value):
             "type": "integer",
             "minimum": boundary.SHORTEST_MEMORY_LIMIT_BYTES,
             "maximum": boundary.LONGEST_MEMORY_LIMIT_BYTES,
+        },
+        "ticket": {
+            "type": "string",
+            "pattern": f"^{_ticket_class()}{{1,{fixed.TICKET_LENGTH}}}$",
         },
         "names": {
             "type": "array",
