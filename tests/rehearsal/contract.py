@@ -1212,7 +1212,7 @@ class ContractCases:
         ):
             with self.subTest(key):
                 where, _ = self.harness.checkout(self.A_PACKAGE)
-                self.package(where)  # skips here, before a harness method that is not there
+                self.package(where)  # a world with no such look skips before `put` asks its harness
                 put(where)
                 found = self.package(where)
                 self.assertEqual((found[key], found["changed"]), (True, None))

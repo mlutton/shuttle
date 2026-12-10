@@ -189,7 +189,7 @@ class SimulatedWorld:
                 process_number=self._process_number,
                 home_folder=self._home_folder,
                 runtime_folder=self._runtime_folder,
-                # wired as soon as the operations have it, as `look_at_package` below is
+                # conditional, as `look_at_package` below: this file also loads without the field
                 **(
                     {"package_folder": self._package_folder}
                     if "package_folder" in {f.name for f in dataclasses.fields(IdentityOperations)}
