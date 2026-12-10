@@ -70,6 +70,8 @@ HELD_OPERATIONS = (
     "names_in_held",
     "read_in_held",
 )
+FOUND_IN = "/usr/bin/"  # where a program registered by a bare name is found
+PACKAGE = "/opt/shuttle-src/shuttle"  # where the simulated world says Shuttle's package is
 WAITS_BEFORE_GIVING_UP = 1000  # a wait that would never end is a failure of the test
 
 
@@ -122,6 +124,7 @@ class SimulatedWorld:
         self.refs = {}  # reference -> commit, as the freeze made them
         self.commits = {}  # commit -> {"files": name to bytes, "parent": commit or None}
         self.places = {}  # place -> {"head": commit, "committed": {name: bytes}, "nested": [names]}
+        self.package = PACKAGE  # no checkout is there unless a test makes one above it
         self.operations = Operations(
             files=FileOperations(
                 read=self._read,
@@ -186,12 +189,23 @@ class SimulatedWorld:
                 process_number=self._process_number,
                 home_folder=self._home_folder,
                 runtime_folder=self._runtime_folder,
+                # wired as soon as the operations have it, as `look_at_package` below is
+                **(
+                    {"package_folder": self._package_folder}
+                    if "package_folder" in {f.name for f in dataclasses.fields(IdentityOperations)}
+                    else {}
+                ),
             ),
             git=GitOperations(
                 look_at_place=self._look_at_place,
                 git_folders=self._git_folders,
                 ref_tips=self._ref_tips,
                 commits_beyond=self._commits_beyond,
+                **(
+                    {"look_at_package": self._look_at_package}
+                    if "look_at_package" in {f.name for f in dataclasses.fields(GitOperations)}
+                    else {}
+                ),
             ),
         )
         # held apart from the operations, as the real world holds them; the run is handed them
@@ -780,7 +794,15 @@ class SimulatedWorld:
         self._enter("processes.find_program", command)
         if command not in self.programs:
             return None
-        return command if command.startswith("/") else f"/usr/bin/{command}"
+        return command if command.startswith("/") else FOUND_IN + command
+
+    def _command_of(self, started):
+        """The registered program a start names: by the name it was registered under, or by the
+        path `find_program` gave for it. None when neither."""
+        if started in self.programs:
+            return started
+        name = started.removeprefix(FOUND_IN)
+        return name if name != started and name in self.programs else None
 
     def _open_report(self):
         self._enter("processes.open_report")
@@ -838,13 +860,14 @@ class SimulatedWorld:
         if any("\0" in part for part in argv):
             raise ValueError("embedded null byte")
         executor, unit, gate = self._what_runs(argv)
-        if not executor or executor[0] not in self.programs:
+        command = self._command_of(executor[0]) if executor else None
+        if command is None:
             raise FileNotFoundError(executor[0] if executor else "")
-        queue = self.next_starts.get(executor[0])
-        again = any(a == executor[0] for a in self.started_programs)
-        behaviour = queue.pop(0) if queue and again else self.programs[executor[0]]
+        queue = self.next_starts.get(command)
+        again = command in self.started_programs
+        behaviour = queue.pop(0) if queue and again else self.programs[command]
         behaviour = self._answered(behaviour, given, executor)
-        self.started_programs.append(executor[0])
+        self.started_programs.append(command)
         self._make_files(behaviour, output_to, error_to)
         self.started.append((list(argv), dict(environment)))
         child = _Child(executor, behaviour, unit)
@@ -991,6 +1014,37 @@ class SimulatedWorld:
             ],
             "filtered": [],
         }
+
+    def _package_folder(self):
+        self._enter("identity.package_folder")
+        return self.package
+
+    def _look_at_package(self, folder, environment):
+        """A package is in a checkout when the folder above it is a place. A place may be marked
+        `marked` (a path git was told not to look at), `submodules` or `filtered`: git is not
+        asked whether anything changed in one."""
+        self._enter("git.look_at_package", folder, dict(environment))
+        facts = {
+            "top_is_parent": False,
+            "tracked": False,
+            "head": None,
+            "marked": False,
+            "submodules": False,
+            "filtered": False,
+            "changed": None,
+        }
+        top, _, name = folder.rpartition("/")
+        held = self.places.get(top)
+        if held is None:
+            return facts
+        facts["top_is_parent"] = True
+        facts["head"] = held["head"]
+        facts["tracked"] = f"{name}/__init__.py" in held["committed"]
+        for key in ("marked", "submodules", "filtered"):
+            facts[key] = bool(held.get(key))
+        if not (facts["marked"] or facts["submodules"] or facts["filtered"]):
+            facts["changed"] = self._in_place(top) != held["committed"]
+        return facts
 
     def _git_folders(self, place, environment):
         self._enter("git.git_folders", place, dict(environment))

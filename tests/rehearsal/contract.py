@@ -1150,6 +1150,80 @@ class ContractCases:
         self.look(where)
         self.assertEqual(self.harness.everything_in(where), before)
 
+    # ------------------------------------------------------- git: the package's checkout
+
+    def package(self, where):
+        """What looking at the package folder `shuttle` below `where` finds."""
+        if not hasattr(self.world.git, "look_at_package"):
+            self.skipTest("the world has no look at a package yet")
+        environment = place.git_environment(self.harness.environment()["PATH"])
+        return self.world.git.look_at_package(f"{where}/shuttle", environment)
+
+    NO_CHECKOUT = {
+        "top_is_parent": False,
+        "tracked": False,
+        "head": None,
+        "marked": False,
+        "submodules": False,
+        "filtered": False,
+        "changed": None,
+    }
+    A_PACKAGE = {"shuttle/__init__.py": "x = 1\n", "other": "y\n"}
+
+    def found_clean(self, head):
+        return {
+            **self.NO_CHECKOUT,
+            "top_is_parent": True,
+            "tracked": True,
+            "head": head,
+            "changed": False,
+        }
+
+    def test_a_package_at_the_top_of_a_clean_checkout_is_tracked_and_unchanged(self):
+        where, head = self.harness.checkout(self.A_PACKAGE)
+        self.assertEqual(self.package(where), self.found_clean(head))
+
+    def test_a_package_in_no_checkout_or_below_the_top_of_one_has_nothing_to_find(self):
+        self.assertEqual(self.package(self.harness.folder()), self.NO_CHECKOUT)
+        where, _ = self.harness.checkout({"vendor/shuttle/__init__.py": "x\n"})
+        self.assertEqual(self.package(f"{where}/vendor"), self.NO_CHECKOUT)
+
+    def test_a_package_the_checkout_does_not_track_is_said_not_to_be(self):
+        where, _ = self.harness.checkout({"other": "y\n"})
+        self.harness.edit(where, "shuttle/__init__.py", "x = 1\n")
+        self.assertIs(self.package(where)["tracked"], False)
+
+    def test_a_changed_a_removed_and_a_new_file_anywhere_are_each_a_change(self):
+        for name, change in (
+            ("changed", lambda where: self.harness.edit(where, "other", "z\n")),
+            ("removed", lambda where: self.harness.remove(where, "other")),
+            ("new", lambda where: self.harness.edit(where, "new", "n\n")),
+        ):
+            with self.subTest(name):
+                where, _ = self.harness.checkout(self.A_PACKAGE)
+                change(where)
+                self.assertIs(self.package(where)["changed"], True)
+
+    def test_a_marked_path_a_submodule_or_a_filter_stops_the_look_before_the_change(self):
+        for key, put in (
+            ("marked", lambda where: self.harness.assume_unchanged(where, "other")),
+            ("submodules", lambda where: self.harness.submodule(where, "inner")),
+            ("filtered", lambda where: self.harness.filter_attribute(where, "other")),
+        ):
+            with self.subTest(key):
+                where, _ = self.harness.checkout(self.A_PACKAGE)
+                self.package(where)  # skips here, before a harness method that is not there
+                put(where)
+                found = self.package(where)
+                self.assertEqual((found[key], found["changed"]), (True, None))
+
+    def test_looking_at_a_package_changes_nothing_in_its_checkout_not_even_its_index(self):
+        where, _ = self.harness.checkout(self.A_PACKAGE)
+        self.harness.edit(where, "other", "changed\n")
+        before = self.harness.everything_in(where)
+        self.package(where)
+        self.assertEqual(self.harness.everything_in(where), before)
+
     # --------------------------------------------------------------- git: freezing
 
     def freeze(self, where, opening, request_id="contract-1"):
