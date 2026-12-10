@@ -15,7 +15,7 @@ import sys
 import tempfile
 import unittest
 
-from shuttle.core import boundary, scope_names
+from shuttle.core import boundary, fixed, scope_names
 from shuttle.core.drivers import table
 
 import rehearsal.real_place as real_place
@@ -32,6 +32,7 @@ DEFAULT_LIMITS = {
 }
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+POOL_LAUNCHER = os.path.join(REPO, "tests", "rehearsal", "pool_launcher.py")
 
 
 # What the boundary needs on a PATH besides a stand-in's folder: the system's own two folders.
@@ -77,6 +78,11 @@ class RealRun(unittest.TestCase):
         self.support = os.path.join(self.root, "support")
         os.mkdir(self.records)
         os.mkdir(self.support)
+        # Where a run on a stand-in tool looks for the limits file and the slot folder, so no
+        # test reads the machine's own.
+        self.pool_limits = os.path.join(self.root, "limits.json")
+        self.pool_slots = os.path.join(self.root, "slots")
+        os.mkdir(self.pool_slots)
         real_place.make_checkout(self.place)
 
     def script(self, name, text):
@@ -92,7 +98,7 @@ class RealRun(unittest.TestCase):
 
     def document(self, script, arguments=(), request_id="r-1", limit=60):
         return {
-            "format_version": 2,
+            "format_version": fixed.INPUT_VERSION,
             "request_id": request_id,
             "records_location": self.records,
             "place": self.place,
@@ -129,7 +135,20 @@ class RealRun(unittest.TestCase):
         assert why, "a raised limit needs its reason"
         self.limits[which] = size
 
-    def start(self, doc, path_first=None, variables=None, form="run", root=None):
+    def write_pool_limits(self, runs_at_once):
+        """A limits file in the test's own folder, with the same figures for every pool."""
+        figures = {
+            "runs_at_once": runs_at_once,
+            "typical_run_seconds": 1200,
+            "retry_spread_seconds": 0,
+        }
+        # a tool driver's pool has the driver's name; the program's is never written here
+        pools = {pool: figures for pool in (*tool_driver_names(), "claude", "local")}
+        with open(self.pool_limits, "w") as f:
+            json.dump({"format_version": 1, "pools": pools}, f)
+        os.chmod(self.pool_limits, 0o644)
+
+    def start(self, doc, path_first=None, variables=None, form="run", root=None, command=None):
         """The real command, started; the caller waits for it with `communicate`. With
         `path_first`, that folder comes first on the command's PATH; `variables` are added to its
         environment (its TMPDIR is this test's own `self.temporary` unless `variables` names one); `form` is the command's name (`run` unless given) and `root` the folder the
@@ -139,7 +158,7 @@ class RealRun(unittest.TestCase):
         with open(path, "w") as f:
             json.dump(doc, f)
         proc = subprocess.Popen(
-            [sys.executable, "-m", "shuttle", form, path],
+            [sys.executable, *(command or ("-m", "shuttle")), form, path],
             cwd=REPO,
             env={**self.environment(path_first), "TMPDIR": self.temporary, **(variables or {})},
             stdout=subprocess.PIPE,
@@ -205,7 +224,8 @@ class RealRun(unittest.TestCase):
         # as visible; a document of the test's own is given the same reach.
         reach = doc.setdefault("reach", {})
         reach["visible"] = [*reach.get("visible", []), self.support, *INTERPRETER_FOLDERS]
-        return self.start(doc, None, {**(variables or {}), "PATH": path})
+        launcher = (POOL_LAUNCHER, self.pool_limits, self.pool_slots)
+        return self.start(doc, None, {**(variables or {}), "PATH": path}, command=launcher)
 
     def make_the_callers_tool_home(self, driver, home):
         """A made-up login and settings file where `driver` says the caller's own are."""

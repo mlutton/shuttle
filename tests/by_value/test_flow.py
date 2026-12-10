@@ -10,6 +10,7 @@ ORDER = [
     "read_and_validate_document",
     "claim_request_id",
     "run_input_checks_and_executor_driver_check",
+    "take_a_pool_slot",
     "run_gates",
     "set_up_run_area",
     "take_opening_fingerprint",
@@ -40,7 +41,7 @@ def runs(facts):
 
 
 class StepsRun(unittest.TestCase):
-    def test_the_seventeen_steps_are_in_the_order_of_a_run(self):
+    def test_the_eighteen_steps_are_in_the_order_of_a_run(self):
         self.assertEqual(list(core.STEP_ORDER), ORDER)
         self.assertEqual([name for name, _ in run.STEPS], ORDER)
 
@@ -62,6 +63,7 @@ class StepsRun(unittest.TestCase):
         for facts in (
             {"header_source": {}, "input_check": "unknown_field"},
             {"header_source": {}, "id_claim": "ok", "executor_driver_check": "tool_not_installed"},
+            {"header_source": {}, "id_claim": "ok", "pool": "pool_full"},
             {"header_source": {}, "id_claim": "ok", "gates": "failed"},
             {"header_source": {}, "id_claim": "ok", "launch": "stopped_before"},
         ):
@@ -119,6 +121,7 @@ class ErrorsAndInterrupts(unittest.TestCase):
             "run_input_checks_and_executor_driver_check": {
                 "executor_driver_check": "execution_error"
             },
+            "take_a_pool_slot": {"pool": "execution_error"},
             "run_gates": {"gates": "failed"},
             "set_up_run_area": {"setup": "failed"},
             "take_opening_fingerprint": {"opening_freeze": "failed"},

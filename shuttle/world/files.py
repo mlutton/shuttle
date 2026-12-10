@@ -352,7 +352,7 @@ def hold_folder(path: str) -> None:
         raise
 
 
-def _handle(path: str, name: str) -> int:
+def handle_of(path: str, name: str) -> int:
     """The handle of the held folder, once `name` is one name in a folder."""
     if not name or name in (".", "..") or "/" in name or "\0" in name:
         raise ValueError("not one name in a folder")
@@ -375,7 +375,7 @@ def _kind_of(mode: int) -> str:
 
 
 def look_in_held(path: str, name: str) -> tuple[str, bytes | None]:
-    folder = _handle(path, name)
+    folder = handle_of(path, name)
     try:
         seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
     except FileNotFoundError:
@@ -448,7 +448,7 @@ def _read_whole(descriptor: int, limit: int) -> bytes | None:
 
 
 def read_in_held(path: str, name: str, limit: int) -> tuple[str, bytes | None]:
-    folder = _handle(path, name)
+    folder = handle_of(path, name)
     try:
         seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
     except FileNotFoundError:
@@ -478,7 +478,7 @@ def read_in_held(path: str, name: str, limit: int) -> tuple[str, bytes | None]:
 
 
 def remove_in_held(path: str, name: str) -> bool:
-    folder = _handle(path, name)
+    folder = handle_of(path, name)
     try:
         seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
     except FileNotFoundError:

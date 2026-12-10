@@ -8,9 +8,10 @@
     "round": 1,
     "parent_session": "none",
     "asked_by": "none",
+    "ticket": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 14
+    "record_version": 15
   },
   "receipt": {
     "ending": {
@@ -37,6 +38,10 @@
       "everything_stopped": {
         "state": "value",
         "value": true
+      },
+      "retry_after_seconds": {
+        "state": "none",
+        "value": null
       }
     },
     "execution": {
@@ -94,7 +99,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "5023567f7cf63decebd679be9d1886e9f8a6ddc475be4749379f12ae19e19b53"
+        "value": "4ebaa44181937804dc7272e669b8f8b46a37bc06dbf7545eb314f7475e8956ba"
       },
       "reference_hashes": {
         "state": "none",

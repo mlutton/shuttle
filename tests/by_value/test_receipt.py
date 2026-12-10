@@ -414,6 +414,7 @@ LAUNCHED_RUN = {
         "reason_text": "none",
         "receipt_id": "value",
         "everything_stopped": "not built",
+        "retry_after_seconds": "none",
     },
     "execution": {
         "execution_version": "value",
@@ -520,6 +521,7 @@ REFUSED_RUN = {
         "reason_text": "value",
         "receipt_id": "value",
         "everything_stopped": "none",
+        "retry_after_seconds": "none",
     },
     "execution": {
         "execution_version": "value",
@@ -765,6 +767,7 @@ class Header(unittest.TestCase):
             "kind": "plain",
             "parent_session": "none",
             "asked_by": "none",
+            "ticket": "none",
         }
         header = core.build_header("request", source, "rec-1", "2026-01-01T00:00:00Z")
         self.assertEqual(
@@ -778,6 +781,7 @@ class Header(unittest.TestCase):
                 "round": 4,
                 "parent_session": "none",
                 "asked_by": "none",
+                "ticket": "none",
                 "kind": "plain",
                 "executor_name": "command",
                 "record_version": fixed.RECORD_VERSION,

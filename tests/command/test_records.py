@@ -27,6 +27,7 @@ HEADER_SOURCE = {
     "kind": "plain",
     "parent_session": "none",
     "asked_by": "none",
+    "ticket": "none",
 }
 
 

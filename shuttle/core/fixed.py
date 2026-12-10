@@ -7,8 +7,8 @@ from typing import Final
 
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
-INPUT_VERSION = 2
-RECORD_VERSION = 14
+INPUT_VERSION = 3
+RECORD_VERSION = 15
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -95,6 +95,9 @@ STATES = (VALUE, NONE, CANNOT_TELL, NOT_BUILT)
 # them, so a record's name, `<id>.<kind>.json`, reads back to its id and kind unambiguously.
 ID_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
+TICKET_CHARACTERS = ID_CHARACTERS + "./#:"
+TICKET_LENGTH = 128
+
 # The kinds of record that live beside each other under one request id. Only the request and
 # outcome records are written; the stop record and the liveness file have their names reserved
 # here and nothing more is defined for them yet.
@@ -158,6 +161,9 @@ REASONS_BY_ENDING = {
         "tool_not_installed",
         "program_not_visible",
         "no_login",
+        "pool_full",
+        "limits_not_usable",
+        "slots_not_usable",
         "request_id_used",
         "credential_like_value",
         "gate_said_no",
@@ -197,6 +203,7 @@ STEPS_BY_ENDING = {
         "gates",
         "input_check",
         "executor_driver_check",
+        "pool",
         "id_claim",
         "setup",
         "opening_freeze",
@@ -225,6 +232,9 @@ STEPS_FOR_REASON = {
     "tool_not_installed": ("executor_driver_check",),
     "program_not_visible": ("executor_driver_check",),
     "no_login": ("executor_driver_check",),
+    "pool_full": ("pool",),
+    "limits_not_usable": ("pool",),
+    "slots_not_usable": ("pool",),
     "gate_said_no": ("gates",),
     "gate_failed": ("gates",),
     "setup_failed": ("setup",),
@@ -277,6 +287,9 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "reason_text": ("text", _SEEN),
         "receipt_id": ("text", _SEEN),
         "everything_stopped": ("boolean", STATES),
+        # how long a caller refused for a full pool should wait; a value only for that refusal
+        # of a pool whose limit is above 0
+        "retry_after_seconds": ("integer", _SEEN),
     },
     "execution": {
         "execution_version": ("text", _SEEN),
@@ -388,6 +401,7 @@ RECEIPT_GROUPS = {group: tuple(fields) for group, fields in RECEIPT_FIELDS.items
 #   time          a number of seconds in the range `shuttle.core.boundary` allows
 #   memory        a whole number of bytes in the range `shuttle.core.boundary` allows
 #   hash          a SHA-256 in lower-case hexadecimal
+#   ticket        1 to TICKET_LENGTH characters of TICKET_CHARACTERS
 #   kind          one of the kinds listed in `shuttle/data/kinds_*.txt`
 #   shape         the shape of the statement (`shuttle.core.statement_shape` says what it holds)
 #   texts         a list of strings
@@ -406,6 +420,7 @@ REQUEST_FIELDS: dict[str, tuple[str | tuple[str, ...], str]] = {
     "kind": ("kind", "always"),
     "parent_session": ("nonblank", "optional"),
     "asked_by": ("nonblank", "optional"),
+    "ticket": ("ticket", "optional"),  # kept in both records; Shuttle reads nothing from it
     "time_limit_seconds": ("time", "always"),
     "environment": ("names", "optional"),
     "executor": ("executor", "always"),

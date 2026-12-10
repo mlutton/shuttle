@@ -121,10 +121,10 @@ There are three version numbers, each its own: the input document's (`format_ver
 records' (`record_version` in the header of both records) and the exit codes'. Each shape file
 and `exit-codes.json` states its own version in `x-contract-version`.
 
-- Adding an optional field, or a state or value that a caller who does not know it can ignore, is
-  not breaking and does not raise the version of the document or record it is in.
-- Removing a field, changing what a field means, or changing what a request must carry raises the
-  version.
+- Any change to a shape raises the version of the document or record it is in, an added optional
+  field or value included.
+- A change that removes a field, changes what a field means, or changes what a request must carry
+  breaks a caller; the changelog entry says what the caller must do.
 - A caller refuses a version it does not know.
 
 Shuttle's tests lock this. `lock.json` holds a hash of each shape beside the version it was

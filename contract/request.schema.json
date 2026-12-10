@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle request: the input document",
-  "x-contract-version": 2,
+  "x-contract-version": 3,
   "description": "The document a caller gives `run` and `check`. The version is the document's own `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described, and that a shape stays within its limits (no two fields of an object with one name; at most 6 levels, 64 fields and items, 32768 bytes written out).",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 2
+      "const": 3
     },
     "request_id": {
       "type": "string",
@@ -37,6 +37,10 @@
     "asked_by": {
       "type": "string",
       "minLength": 1
+    },
+    "ticket": {
+      "type": "string",
+      "pattern": "^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./#:-]{1,128}$"
     },
     "time_limit_seconds": {
       "type": "number",

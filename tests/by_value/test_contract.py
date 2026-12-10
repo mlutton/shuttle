@@ -156,6 +156,7 @@ class TheRecordsTheTestsAssembleFitTheOutcomeShape(unittest.TestCase):
                 "round": 1,
                 "parent_session": "none",
                 "asked_by": "none",
+                "ticket": "none",
                 "kind": "plain",
                 "executor_name": "command",
                 "record_version": fixed.RECORD_VERSION,

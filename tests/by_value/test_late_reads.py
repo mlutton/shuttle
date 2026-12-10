@@ -199,7 +199,12 @@ def view(world, lines, state):
     execution = receipt["execution"]
     return {
         "lines": lines,
-        "ending": receipts.flat(receipt)["ending"],
+        # without the wait a full pool gives, which the saved cells have no pool to fill
+        "ending": {
+            name: pair
+            for name, pair in receipts.flat(receipt)["ending"].items()
+            if name != "retry_after_seconds"
+        },
         "parts": {
             name: execution.get(name) for name in ("setup_part", "instruction_part", "closing_part")
         },

@@ -45,6 +45,7 @@ from shuttle.core.shapes import (
 )
 
 NAME = "codex"
+POOL: str | None = "codex"
 VERSION = "1"
 STATEMENT: StatementArrival = "reply"
 READS: tuple[str, ...] = ("CODEX_HOME", "HOME")

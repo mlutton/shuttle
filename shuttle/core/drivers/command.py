@@ -26,6 +26,8 @@ from shuttle.core.shapes import (
 )
 
 NAME = "command"
+# Never limited: the command gets no copy of a vendor login.
+POOL: str | None = None
 VERSION = "1"
 STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()

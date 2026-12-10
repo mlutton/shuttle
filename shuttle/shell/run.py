@@ -1,4 +1,4 @@
-"""The run form: the sixteen steps of a run, in order, as a thin shell.
+"""The run form: the steps of a run, in order, as a thin shell.
 
 Each step gathers facts from the world (files, the clock, a process) into one
 facts dictionary and hands every decision to shuttle.core.decisions. The world is
@@ -55,6 +55,7 @@ from shuttle.shell import (
     move_kept_files,
     opening_fingerprint,
     own_commits,
+    pool_slot,
     records,
     scoped_run,
     session_record,
@@ -342,6 +343,7 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
             "reference_hashes": decisions.verified_reference_hashes(
                 state.get("raw"), facts.get("input_check")
             ),
+            "retry_after_seconds": state.get("retry_after_seconds"),
         },
     )
 
@@ -412,6 +414,7 @@ STEPS = (
     ("read_and_validate_document", step_read_and_validate_document),
     ("claim_request_id", step_claim_request_id),
     ("run_input_checks_and_executor_driver_check", step_run_input_checks_and_executor_driver_check),
+    ("take_a_pool_slot", pool_slot.step),
     ("run_gates", step_run_gates),
     ("set_up_run_area", set_up_run_area.step),
     ("take_opening_fingerprint", opening_fingerprint.step),

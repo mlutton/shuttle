@@ -29,12 +29,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
 
-AFTER_THE_CLAIM = [name for name, _ in run.STEPS][2:16]  # steps 3 to 16
+AFTER_THE_CLAIM = [name for name, _ in run.STEPS][2:17]
 CNS, EF = "could_not_start", "execution_failed"
 
 # Step that raises -> (ending, reason, failed step), from the table of cases.
 IF_IT_RAISES = {
     "run_input_checks_and_executor_driver_check": (CNS, "execution_error", "executor_driver_check"),
+    "take_a_pool_slot": (CNS, "execution_error", "pool"),
     "run_gates": (CNS, "gate_failed", "gates"),
     "set_up_run_area": (CNS, "setup_failed", "setup"),
     "take_opening_fingerprint": (CNS, "freeze_failed", "opening_freeze"),
@@ -51,14 +52,14 @@ IF_IT_RAISES = {
 }
 
 # Signal fact set during a step -> ending.
-IF_SIGNALLED = {name: (CNS, "stopped", "none") for name in AFTER_THE_CLAIM[:5]}  # steps 3 to 7
+IF_SIGNALLED = {name: (CNS, "stopped", "none") for name in AFTER_THE_CLAIM[:6]}
 IF_SIGNALLED.update(
     {
         name: ("stopped_from_outside", "signal", "none")
         for name in ("launch_executor", "wait_for_the_end")
     }
 )
-IF_SIGNALLED.update({name: ("ended_by_itself", "none", "none") for name in AFTER_THE_CLAIM[7:]})
+IF_SIGNALLED.update({name: ("ended_by_itself", "none", "none") for name in AFTER_THE_CLAIM[8:]})
 
 # The operation that is the way into a step, and which call of it (the input checks look at the
 # place first; the fingerprint looks again): the failure (or the signal) is made there. A step

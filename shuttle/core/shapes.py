@@ -37,6 +37,7 @@ class HeaderSource(TypedDict):
     kind: str
     parent_session: str
     asked_by: str
+    ticket: str
     executor_name: str
 
 
@@ -55,6 +56,7 @@ class RecordHeader(TypedDict):
     round: int
     parent_session: str
     asked_by: str
+    ticket: str
     kind: str
     executor_name: str
     record_version: int
@@ -258,6 +260,7 @@ class Facts(TypedDict, total=False):
     id_claim: str
     input_check: str
     executor_driver_check: str
+    pool: str  # the reason code the step that takes a pool slot refused with
     gates: str
     setup: str
     opening_freeze: str
@@ -295,6 +298,7 @@ class EndingGroup(TypedDict):
     reason_text: Pair
     receipt_id: Pair
     everything_stopped: Pair
+    retry_after_seconds: Pair
 
 
 class ProgramLook(TypedDict):
@@ -434,6 +438,8 @@ class ReceiptFacts(TypedDict):
     reason_text: str | None
     # name to hash of each reference execution checked before the start; empty when it did not
     reference_hashes: NotRequired[dict[str, str]]
+    # the wait a full pool gave; left out or None for every other run
+    retry_after_seconds: NotRequired[int | None]
 
 
 class OutcomeRecord(TypedDict):
@@ -453,6 +459,7 @@ class RunState(TypedDict, total=False):
     problems: dict[str, str]
     problem: str
     signal: str | None
+    retry_after_seconds: int
     raw: Document
     input_text: str
     input_hash: str
@@ -772,6 +779,7 @@ class ClockOperations:
 
     now: Callable[[], float]  # seconds on a clock that only goes forward
     timestamp: Callable[[], str]  # UTC, ISO 8601, milliseconds, for records
+    epoch_seconds: Callable[[], int]  # whole seconds since the Unix epoch
 
 
 @dataclass(frozen=True, slots=True)
@@ -871,6 +879,47 @@ class GitOperations:
     ]  # (package folder, environment): looks only, changes nothing, runs no filter; OSError when git cannot be run or cannot answer
 
 
+class LimitsFacts(TypedDict):
+    """What opening the limits file found. Kind, owner, mode and size are those of the file that
+    was opened, never of a second look at its name."""
+
+    kind: Literal["missing", "unreadable", "not_regular", "file"]
+    owner: int  # the owner's user number; -1 unless the kind is "file"
+    mode: int  # the permission bits; 0 unless the kind is "file"
+    data: bytes | None  # the file's bytes; None unless it is a "file" of no more than asked for
+
+
+@dataclass(frozen=True, slots=True)
+class PoolOperations:
+    """The limit on runs at once (shuttle.core.pools): the two fixed paths, and the lock files of
+    the slot folder. A folder named here was taken with `FileOperations.hold_folder`, and a file
+    in it is one name in that very folder: no link is followed and nothing waits on a pipe. A lock
+    is held by this process until `let_go` or its end, however it ends, and is not shared with a
+    child that is started. ValueError for a name that is not one name; OSError (NotARegularFile for
+    a link, a pipe, a device or a socket, IsADirectoryError for a folder) when a file cannot be
+    opened, made or locked, and when the folder is not held."""
+
+    limits_path: Callable[[], str]
+    slots_folder: Callable[[], str]
+    read_limits: Callable[
+        [str, int], LimitsFacts
+    ]  # (path, most bytes): looks and reads; never raises for what is at the path, never waits
+    take_mutex: Callable[
+        [str, str, float], bool
+    ]  # (held folder, name, seconds): lock the file, made owner-only when absent, waiting at most
+    # that long; False when it was not had
+    try_slot: Callable[
+        [str, str, bool], bool
+    ]  # (held folder, name, make): lock the file without waiting: True and now held, False when
+    # another holds it (this process's own hold included). With `make` an absent file is made
+    # owner-only; without it, FileNotFoundError
+    write_slot: Callable[
+        [str, str, bytes], None
+    ]  # (held folder, name, data): the held file holds exactly these bytes; OSError when it is
+    # not held
+    let_go: Callable[[str, str], None]  # (held folder, name): no error when none is held
+
+
 @dataclass(frozen=True, slots=True)
 class Operations:
     """The world, as one set of operations."""
@@ -883,3 +932,4 @@ class Operations:
     environment: EnvironmentOperations
     identity: IdentityOperations
     git: GitOperations
+    pools: PoolOperations

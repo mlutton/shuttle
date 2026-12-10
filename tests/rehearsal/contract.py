@@ -676,6 +676,107 @@ class ContractCases:
         self.assertRaisesExactly(NotADirectoryError, self.world.files.remove_tree, path)
         self.assertEqual(self.world.files.read(path), b"x")
 
+    # ------------------------------------------------------------ the limit on runs at once
+
+    def a_held_folder(self):
+        folder = self.harness.folder()
+        self.world.files.hold_folder(folder)
+        self.addCleanup(self.world.files.release_held, folder)
+        return folder
+
+    def test_the_limits_file_read_gives_the_owner_mode_and_bytes_of_what_was_opened(self):
+        path = self.fresh("limits.json")
+        self.world.files.write_new(path, "abcdef")
+        facts = self.world.pools.read_limits(path, 6)
+        self.assertEqual(
+            (facts["kind"], facts["owner"], facts["data"]), ("file", os.getuid(), b"abcdef")
+        )
+        self.assertEqual(facts["mode"], self.harness.mode_of(path))
+        self.assertIsNone(self.world.pools.read_limits(path, 5)["data"])
+
+    def test_nothing_at_the_limits_path_is_missing_and_a_path_through_a_file_is_unreadable(self):
+        folder = self.harness.folder()
+        for path in (f"{folder}/none", f"{folder}/no-folder/limits.json"):
+            self.assertEqual(self.world.pools.read_limits(path, 10)["kind"], "missing")
+        self.world.files.write_new(f"{folder}/file", "x")
+        through = self.world.pools.read_limits(f"{folder}/file/limits.json", 10)
+        self.assertEqual(through["kind"], "unreadable")
+
+    def test_a_link_a_folder_a_pipe_or_a_device_at_the_limits_path_is_not_a_regular_file(self):
+        folder = self.harness.folder()
+        self.world.files.write_new(f"{folder}/file", "x")
+        self.harness.make_a_name_that_leads_nowhere(f"{folder}/dangling")
+        for path in (
+            self.harness.make_a_link(f"{folder}/link", f"{folder}/file"),
+            f"{folder}/dangling",
+            folder,
+            self.harness.make_a_pipe(f"{folder}/pipe"),
+            self.harness.a_device(),
+        ):
+            with self.subTest(path=path):
+                facts = self.world.pools.read_limits(path, 10)
+                self.assertEqual((facts["kind"], facts["data"]), ("not_regular", None))
+
+    def test_a_mutex_is_made_owner_only_and_had_once_until_it_is_let_go(self):
+        folder, pools = self.a_held_folder(), self.world.pools
+        self.assertIs(pools.take_mutex(folder, "a.mutex", 0), True)
+        self.assertEqual(self.harness.mode_of(f"{folder}/a.mutex"), 0o600)
+        self.assertIs(pools.take_mutex(folder, "a.mutex", 0.05), False)
+        pools.let_go(folder, "a.mutex")
+        self.assertIs(pools.take_mutex(folder, "a.mutex", 0), True)
+        pools.let_go(folder, "a.mutex")
+
+    def test_a_mutex_another_process_holds_is_not_had_and_the_wait_for_it_ends(self):
+        folder = self.a_held_folder()
+        self.world.files.write_new(f"{folder}/a.mutex", "")
+        self.harness.hold_the_lock_elsewhere(f"{folder}/a.mutex")
+        self.assertIs(self.world.pools.take_mutex(folder, "a.mutex", 0.1), False)
+
+    def test_a_slot_is_made_only_when_asked_held_once_and_holds_what_was_written(self):
+        folder, pools = self.a_held_folder(), self.world.pools
+        self.assertRaisesExactly(FileNotFoundError, pools.try_slot, folder, "a-1", False)
+        self.assertEqual(self.world.files.list_names(folder, ""), [])
+        self.assertIs(pools.try_slot(folder, "a-1", True), True)
+        self.assertEqual(self.harness.mode_of(f"{folder}/a-1"), 0o600)
+        self.assertIs(pools.try_slot(folder, "a-1", False), False)
+        for data in (b"1234567\n", b"4\n"):
+            pools.write_slot(folder, "a-1", data)
+            self.assertEqual(self.world.files.read_in_held(folder, "a-1", 20), ("file", data))
+        pools.let_go(folder, "a-1")
+        self.assertRaises(OSError, pools.write_slot, folder, "a-1", b"5\n")
+        self.assertIs(pools.try_slot(folder, "a-1", False), True)
+        pools.let_go(folder, "a-1")
+        pools.let_go(folder, "a-1")  # nothing held: no error
+
+    def test_a_slot_another_process_holds_is_not_had(self):
+        folder = self.a_held_folder()
+        self.world.files.write_new(f"{folder}/a-1", "")
+        self.harness.hold_the_lock_elsewhere(f"{folder}/a-1")
+        self.assertIs(self.world.pools.try_slot(folder, "a-1", True), False)
+
+    def test_a_lock_name_that_is_not_a_regular_file_raises_and_is_never_followed(self):
+        folder, pools = self.a_held_folder(), self.world.pools
+        self.world.files.write_new(f"{folder}/file", "x")
+        self.harness.make_a_link(f"{folder}/a-1", f"{folder}/file")
+        self.harness.make_a_name_that_leads_nowhere(f"{folder}/a-2")
+        self.harness.make_a_pipe(f"{folder}/a-3")
+        self.world.files.make_private_folder(f"{folder}/a-4")
+        for name in ("a-1", "a-2", "a-3"):
+            with self.subTest(name):
+                self.assertRaisesExactly(NotARegularFile, pools.try_slot, folder, name, True)
+                self.assertRaisesExactly(NotARegularFile, pools.take_mutex, folder, name, 0)
+        self.assertRaisesExactly(IsADirectoryError, pools.try_slot, folder, "a-4", True)
+        self.assertEqual(self.world.files.read(f"{folder}/file"), b"x")
+        self.assertFalse(self.world.files.exists(f"{folder}/nowhere"))
+        self.assertRaisesExactly(ValueError, pools.try_slot, folder, "a/b", True)
+        self.assertRaises(OSError, pools.try_slot, f"{folder}/a-4", "a-1", True)
+
+    def test_the_whole_seconds_since_the_epoch_are_a_whole_number_that_does_not_go_back(self):
+        first = self.world.clock.epoch_seconds()
+        self.assertIs(type(first), int)
+        self.assertGreater(first, 1_700_000_000)
+        self.assertGreaterEqual(self.world.clock.epoch_seconds(), first)
+
     # ------------------------------------------------------------ held folders
     # A folder held by a handle taken once: what is looked at and removed in it is by name in that
     # folder, never by a path walked again. The cases skip until the operations exist, so this

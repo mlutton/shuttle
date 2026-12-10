@@ -13,6 +13,7 @@ from shuttle.core import (
     pairs,
     parts,
     place,
+    pools,
     refusals,
     statement_shape,
     tokens,
@@ -70,7 +71,7 @@ def decide_ending(facts: Facts) -> Decision:
 
     The facts, by step of a run (a step that did not run has no fact):
       id_claim: "ok", "used" or "unusable".
-      input_check, executor_driver_check: None, or the reason code of the refusal.
+      input_check, executor_driver_check, pool: None, or the reason code of the refusal.
       gates: "ok", "no" or "failed". setup, opening_freeze: "ok" or "failed".
       launch: "ok", "failed" (the executor was never reported forked), "program_not_started" (it
         was, and the program was never reported running) or "stopped_before".
@@ -119,7 +120,7 @@ def _decide_before_launch(f: Mapping[str, object]) -> Decision | None:
         return _decision(_CNS, "records_location_unusable", "id_claim")
     if claim != "ok":
         return _before_launch_error("id_claim")
-    for step in ("input_check", "executor_driver_check"):
+    for step in ("input_check", "executor_driver_check", "pool"):
         reason = f.get(step)
         if reason is None:
             continue
@@ -247,6 +248,7 @@ STEP_ORDER = (
     "read_and_validate_document",
     "claim_request_id",
     "run_input_checks_and_executor_driver_check",
+    "take_a_pool_slot",
     "run_gates",
     "set_up_run_area",
     "take_opening_fingerprint",
@@ -271,6 +273,7 @@ _STEP_FAILURES: dict[str, tuple[str | None, Facts]] = {
         "executor_driver_check",
         {"executor_driver_check": "execution_error"},
     ),
+    "take_a_pool_slot": ("pool", {"pool": "execution_error"}),
     "run_gates": ("gates", {"gates": "failed"}),
     "set_up_run_area": ("setup", {"setup": "failed"}),
     "take_opening_fingerprint": ("opening_freeze", {"opening_freeze": "failed"}),
@@ -318,6 +321,7 @@ def _failed_before_launch(f: Mapping[str, object]) -> bool:
     return bool(
         f.get("input_check")
         or f.get("executor_driver_check")
+        or f.get("pool")
         or f.get("gates") in ("no", "failed")
         or f.get("setup") == "failed"
         or f.get("opening_freeze") == "failed"
@@ -483,6 +487,11 @@ def _header_problem(raw: object) -> str | None:
     for field in ("parent_session", "asked_by"):
         if field in raw and not _text(raw[field]):
             return f"{field} is not text"
+    if "ticket" in raw and not pools.usable_ticket(raw["ticket"]):
+        return (
+            f"ticket is not 1 to {fixed.TICKET_LENGTH} ASCII letters, digits or '_', '-', '.', "
+            "'/', '#' or ':'"
+        )
     return None
 
 
@@ -499,6 +508,7 @@ def _header_source(raw: Document) -> HeaderSource:
         "kind": raw["kind"],
         "parent_session": raw.get("parent_session", fixed.NONE),
         "asked_by": raw.get("asked_by", fixed.NONE),
+        "ticket": raw.get("ticket", fixed.NONE),
         "executor_name": name,
     }
 
@@ -814,6 +824,7 @@ def build_header(
         "round": header_source["round"],
         "parent_session": header_source["parent_session"],
         "asked_by": header_source["asked_by"],
+        "ticket": header_source["ticket"],
         "kind": header_source["kind"],
         "executor_name": header_source["executor_name"],
         "record_version": fixed.RECORD_VERSION,
@@ -1158,6 +1169,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "reason_text": pairs.of_text(reason),
         "receipt_id": pairs.observed(facts["receipt_id"]),
         "everything_stopped": _from_step(steps.get("stop_confirmation"), "everything_stopped"),
+        "retry_after_seconds": pairs.observed(facts.get("retry_after_seconds")),
     }
     commit = facts["execution_commit"]
     found_at, resolves_to = _program_pairs(facts["program_look"])
@@ -1279,6 +1291,7 @@ def minimal_receipt(decision: Mapping[str, object]) -> Receipt:
         "reason_text": unknown,
         "receipt_id": unknown,
         "everything_stopped": unknown,
+        "retry_after_seconds": unknown,
     }
     return {
         "ending": ending,
