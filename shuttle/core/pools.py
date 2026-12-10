@@ -7,8 +7,7 @@ held: not its content, which only says when its holder started, so that a refuse
 told how long to wait. The shell (`shuttle.shell.pool_slot`) gathers the facts; the time and the
 fresh id the wait needs are handed in as values.
 
-Every line made here is one line that says what was not done, what could not be established and
-what would fix it.
+Every refusal made here is one line that says what was not done, why, and what would fix it.
 """
 
 import json
@@ -142,7 +141,7 @@ def slot_name(pool: str, number: int) -> str:
 
 def slot_numbers(pool: str, names: Iterable[str]) -> list[int]:
     """The numbers of the pool's slots among the names in the slot folder, in order; every other
-    name is ignored, `<pool>-01` and `<pool>-65` among them."""
+    name is ignored, `<pool>-01` among them."""
     there = set(names)
     return [n for n in range(1, MOST_RUNS_AT_ONCE + 1) if slot_name(pool, n) in there]
 

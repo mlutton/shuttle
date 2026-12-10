@@ -95,7 +95,6 @@ STATES = (VALUE, NONE, CANNOT_TELL, NOT_BUILT)
 # them, so a record's name, `<id>.<kind>.json`, reads back to its id and kind unambiguously.
 ID_CHARACTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
 
-# The characters and the most of them the caller's ticket label may hold.
 TICKET_CHARACTERS = ID_CHARACTERS + "./#:"
 TICKET_LENGTH = 128
 

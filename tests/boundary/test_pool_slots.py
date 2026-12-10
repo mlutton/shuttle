@@ -1,9 +1,8 @@
-"""The limit on runs at once with real processes: a stand-in tool, a limit of one, and a slot the
-kernel gives back when Shuttle's process ends.
+"""The limit on runs at once with real processes, because it is the kernel that gives a slot back
+when a process ends.
 
-The limits file and the slot folder are the test's own (the harness starts a run on a stand-in
-tool through a launcher that points it at them). None keeps time: the stand-in says it is up
-through a pipe the test reads and is let go through one the test writes.
+The limits file and the slot folder are the test's own. None keeps time: the stand-in says it is
+up through a pipe the test reads and is let go through one the test writes.
 """
 
 import importlib
@@ -15,8 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
 real_run = importlib.import_module("rehearsal.real_run")
 
-# Says where each of its own open descriptors leads (on the first pipe), then waits for one byte
-# on the second, which it opens for reading and writing so that it never sees an end of file.
+# The second pipe is opened for reading and writing so that the stand-in never sees an end of file.
 HOLDS = """
 import json, os, sys
 sys.stdin.read()

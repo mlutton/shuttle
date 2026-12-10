@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
 
-AFTER_THE_CLAIM = [name for name, _ in run.STEPS][2:17]  # steps 3 to 17
+AFTER_THE_CLAIM = [name for name, _ in run.STEPS][2:17]
 CNS, EF = "could_not_start", "execution_failed"
 
 # Step that raises -> (ending, reason, failed step), from the table of cases.
@@ -52,7 +52,7 @@ IF_IT_RAISES = {
 }
 
 # Signal fact set during a step -> ending.
-IF_SIGNALLED = {name: (CNS, "stopped", "none") for name in AFTER_THE_CLAIM[:6]}  # steps 3 to 8
+IF_SIGNALLED = {name: (CNS, "stopped", "none") for name in AFTER_THE_CLAIM[:6]}
 IF_SIGNALLED.update(
     {
         name: ("stopped_from_outside", "signal", "none")

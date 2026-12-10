@@ -18,8 +18,7 @@ LIMITS_PATH = "/etc/shuttle/limits.json"
 SLOTS_FOLDER = "/var/lib/shuttle/slots"
 
 _MUTEX_TRY_SECONDS = 0.02
-# The descriptor of every lock held here, by folder and name. Each is closed on exec, so a child
-# that is started never keeps a lock alive.
+# Every lock's descriptor is closed on exec, so a child that is started never keeps a lock alive.
 _held: dict[tuple[str, str], int] = {}
 
 

@@ -1,4 +1,4 @@
-"""The run form: the eighteen steps of a run, in order, as a thin shell.
+"""The run form: the steps of a run, in order, as a thin shell.
 
 Each step gathers facts from the world (files, the clock, a process) into one
 facts dictionary and hands every decision to shuttle.core.decisions. The world is

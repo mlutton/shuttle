@@ -14,7 +14,7 @@ from shuttle.world import pools as world_pools
 from by_value import test_box
 from rehearsal.simulated_world import limits_text
 
-POOL = interface.POOLS[1]  # a pool is a name here; the middle one has no driver
+POOL = interface.POOLS[1]  # a pool is a name here
 PATH = "/the/limits.json"
 FOLDER = "/the/slots"
 NOW = 1_000_000

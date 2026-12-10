@@ -3,8 +3,7 @@
 It comes before the gates, so nothing has been started when it refuses. The count is taken under
 the pool's mutex, so two runs cannot both see the last free slot. A slot a run takes is never let
 go here: it is held until the process ends. The check form makes the same look and keeps nothing.
-Every decision is shuttle.core.pools'; Shuttle never makes the slot folder and never removes a
-file in it.
+Shuttle never makes the slot folder and never removes a file in it.
 """
 
 from shuttle.core import pools
@@ -21,8 +20,7 @@ Look = tuple[Found | None, int | None]
 
 
 def _seen(world: Operations, folder: str, name: str) -> tuple[bool, bytes | None]:
-    """(whether the slot's lock is taken, its content when it is and can be read). A free lock
-    that was had to find that out is let go at once."""
+    """(whether the slot's lock is taken, its content when it is and can be read)."""
     if world.pools.try_slot(folder, name, False):
         world.pools.let_go(folder, name)
         return False, None
