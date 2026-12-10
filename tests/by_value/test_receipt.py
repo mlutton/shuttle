@@ -27,7 +27,14 @@ STAND_INS = {
 def ran_facts(**changes):
     facts = {
         "receipt_id": "r-1",
+        "request_id": "r-1",
         "execution_version": "9.9.9",
+        "execution_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "program_look": {
+            "returned": True,
+            "found_at": "/usr/bin/tool",
+            "resolves_to": "/usr/bin/tool",
+        },
         "host": "somehost",
         "input_hash": "abc123",
         "launched": True,
@@ -410,6 +417,9 @@ LAUNCHED_RUN = {
     },
     "execution": {
         "execution_version": "value",
+        "execution_commit": "value",
+        "program_found_at": "value",
+        "program_resolves_to": "value",
         "host": "value",
         "started_at": "value",
         "ended_at": "value",
@@ -423,6 +433,7 @@ LAUNCHED_RUN = {
         "reference_hashes": "none",
         "fingerprint_before": "not built",
         "fingerprint_after": "not built",
+        "closing_reference": "not built",
         "changed_nothing": "not built",
         "files_added": "not built",
         "files_changed": "not built",
@@ -512,6 +523,9 @@ REFUSED_RUN = {
     },
     "execution": {
         "execution_version": "value",
+        "execution_commit": "value",
+        "program_found_at": "value",
+        "program_resolves_to": "value",
         "host": "value",
         "started_at": "none",
         "ended_at": "none",
@@ -525,6 +539,7 @@ REFUSED_RUN = {
         "reference_hashes": "none",
         "fingerprint_before": "none",
         "fingerprint_after": "none",
+        "closing_reference": "none",
         "changed_nothing": "none",
         "files_added": "none",
         "files_changed": "none",

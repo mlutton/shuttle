@@ -233,7 +233,7 @@ def step(state: RunState) -> None:
     source = facts["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
-    context = the_driver.launch_context(world, raw, state["run_area"])
+    context = the_driver.launch_context(state)
     spec = driver.setup_launch(raw["executor"]["settings"], context)
     files = driver.closing_output_files(prepared["folder"])
     facts["setup_call_made"] = True

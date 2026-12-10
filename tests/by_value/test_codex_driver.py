@@ -52,7 +52,14 @@ def saved(events=None, last_message=None, record=None):
 
 
 def context(**extra):
-    return {"place": "/place", "run_area": AREA, "network": False, "changes_allowed": True, **extra}
+    return {
+        "program": "codex",
+        "place": "/place",
+        "run_area": AREA,
+        "network": False,
+        "changes_allowed": True,
+        **extra,
+    }
 
 
 def state_of(pair):

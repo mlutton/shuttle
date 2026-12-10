@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "statement_in_notice",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "input": "{\"format_version\": 2, \"request_id\": \"inj-1\", \"records_location\": \"/records\", \"place\": \"/place\", \"thread\": \"t\", \"round\": 1, \"kind\": \"statement_in_notice\", \"time_limit_seconds\": 30, \"executor\": {\"name\": \"command\", \"settings\": {\"command\": \"tool\", \"arguments\": []}}, \"statement_location\": \"/out/statement.json\", \"statement_shape\": {\"fields\": [{\"name\": \"verdict\", \"kind\": \"word\", \"words\": [\"pass\", \"fail\"], \"about\": \"Whether the work does what was asked.\"}, {\"name\": \"reasons\", \"kind\": \"text\", \"about\": \"Why, in a few sentences.\"}]}, \"instruction\": \"Do the task.\", \"instruction_hash\": \"c41d214df5a7fe54bd73a8a6e0bcb00ebbb1294150da17f325d66944241d4c17\"}"
 }

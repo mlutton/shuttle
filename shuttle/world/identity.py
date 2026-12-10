@@ -34,10 +34,16 @@ def runtime_folder() -> str:
     return f"/run/user/{os.getuid()}"
 
 
+def package_folder() -> str:
+    """The folder of the package this module is part of."""
+    return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+
 IDENTITY = IdentityOperations(
     host_name=host_name,
     new_id=new_id,
     process_number=process_number,
     home_folder=home_folder,
     runtime_folder=runtime_folder,
+    package_folder=package_folder,
 )

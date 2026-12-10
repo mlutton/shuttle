@@ -198,7 +198,7 @@ def _exec_argv(settings: Settings, context: LaunchContext, last_message: str | N
     mode, the sandbox, the event stream on standard output and, for the first call, the final
     message in a file. The resumed call is given no such file: its reply is read from its own
     event stream."""
-    argv = [PROGRAM, "exec", "-C", context["place"], "-m", settings["model"]]
+    argv = [context["program"], "exec", "-C", context["place"], "-m", settings["model"]]
     if "effort" in settings:
         argv += ["-c", f'model_reasoning_effort="{settings["effort"]}"']
     argv += ["-s", "workspace-write" if context["changes_allowed"] else "read-only"]

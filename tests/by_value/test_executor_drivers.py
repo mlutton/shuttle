@@ -82,7 +82,8 @@ class TheTable(unittest.TestCase):
         )
         self.assertIsNone(command.login_path({"HOME": "/h"}))
         self.assertEqual(command.setup_requests(settings, {}), [])
-        self.assertEqual(command.launch(settings, {})["argv"], ["tool", "a"])
+        context = {"program": "/usr/bin/tool"}
+        self.assertEqual(command.launch(settings, context)["argv"], ["/usr/bin/tool", "a"])
         nothing = {"events": None, "last_message": None, "session_record": None}
         self.assertFalse(command.observe(settings, nothing)["reply_given"])
 
@@ -223,7 +224,7 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
             (ending["ending"], ending["reason"], ending["failed_step"]),
             ("could_not_start", "program_not_started", "launch"),
         )
-        self.assertIn(repr(PROGRAM), ending["reason_text"])
+        self.assertIn(repr(f"/usr/bin/{PROGRAM}"), ending["reason_text"])
         self.assertEqual(receipt["execution"]["exit_code"], "none")
 
     def test_a_memory_cap_takes_the_same_path_for_this_driver_as_for_the_command_driver(self):
@@ -264,7 +265,7 @@ class ARunNamingTheCodexDriver(unittest.TestCase):
         self.run_it(world)
         argv, _ = world.started[-1]
         self.assertFalse(any(INSTRUCTION in part for part in argv))
-        self.assertIn(PROGRAM, argv)
+        self.assertIn(f"/usr/bin/{PROGRAM}", argv)
         self.assertIn(INSTRUCTION, world.children[-1].input.decode())
 
     def test_the_notice_asks_a_reply_driver_for_its_final_message_and_a_command_for_a_file(self):

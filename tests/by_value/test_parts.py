@@ -359,6 +359,7 @@ class TheDataAndTheDrivers(unittest.TestCase):
             self.assertFalse(command.is_session_id(text))
 
     CONTEXT: LaunchContext = {
+        "program": "codex",
         "place": "/p",
         "run_area": "/area",
         "network": False,

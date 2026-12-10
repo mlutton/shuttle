@@ -12,6 +12,7 @@ from shuttle.core import (
     fixed,
     pairs,
     parts,
+    place,
     refusals,
     statement_shape,
     tokens,
@@ -31,6 +32,7 @@ from shuttle.core.shapes import (
     HeaderSource,
     Outcome,
     Pair,
+    ProgramLook,
     Receipt,
     ReceiptFacts,
     RecordHeader,
@@ -904,6 +906,9 @@ def _executor_group_all(value: Pair) -> ExecutorGroup:
 def _execution_group_of(value: Pair) -> ExecutionGroup:
     return {
         "execution_version": value,
+        "execution_commit": value,
+        "program_found_at": value,
+        "program_resolves_to": value,
         "host": value,
         "started_at": value,
         "ended_at": value,
@@ -917,6 +922,7 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "reference_hashes": value,
         "fingerprint_before": value,
         "fingerprint_after": value,
+        "closing_reference": value,
         "changed_nothing": value,
         "files_added": value,
         "files_changed": value,
@@ -966,6 +972,31 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "framework_tokens_out": value,
         "framework_tokens_cached": value,
     }
+
+
+def _program_pairs(look: ProgramLook | None) -> tuple[Pair, Pair]:
+    """(where the program was found, what that leads to). A step never reached looked for
+    nothing; one that raised before its look returned cannot tell."""
+    if look is None:
+        return pairs.none(), pairs.none()
+    if not look["returned"]:
+        return pairs.cannot_tell(), pairs.cannot_tell()
+    return pairs.observed(look["found_at"]), pairs.observed(look["resolves_to"])
+
+
+def _closing_reference(steps: Mapping[str, StepResult], request_id: str) -> Pair:
+    """The reference that holds the closing commit. The freeze writes it exactly when its commit
+    differs from the opening one (`place.FREEZE_SCRIPT`), so the two fingerprints say whether it
+    was written; a freeze never taken wrote none, and a failed one cannot tell."""
+    after = _from_step(steps.get("closing_freeze"), "fingerprint")
+    if after["state"] != fixed.VALUE:
+        return after
+    before = _from_step(steps.get("opening_fingerprint"), "fingerprint")
+    if before["state"] != fixed.VALUE:
+        return pairs.cannot_tell()
+    if before["value"] == after["value"]:
+        return pairs.none()
+    return pairs.value(place.freeze_reference(request_id))
 
 
 def _version(result: StepResult | None, key: str) -> Pair:
@@ -1128,8 +1159,13 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "receipt_id": pairs.observed(facts["receipt_id"]),
         "everything_stopped": _from_step(steps.get("stop_confirmation"), "everything_stopped"),
     }
+    commit = facts["execution_commit"]
+    found_at, resolves_to = _program_pairs(facts["program_look"])
     saw: dict[str, Pair] = {
         "execution_version": pairs.observed(facts["execution_version"]),
+        "execution_commit": pairs.cannot_tell() if commit is None else pairs.value(commit),
+        "program_found_at": found_at,
+        "program_resolves_to": resolves_to,
         "host": pairs.observed(facts["host"]),
         "started_at": pairs.observed(facts["started_at"]),
         "ended_at": pairs.observed(facts["ended_at"]),
@@ -1148,6 +1184,7 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "reference_hashes": pairs.observed(facts.get("reference_hashes", {})),
         "fingerprint_before": _from_step(steps.get("opening_fingerprint"), "fingerprint"),
         "fingerprint_after": _from_step(steps.get("closing_freeze"), "fingerprint"),
+        "closing_reference": _closing_reference(steps, facts["request_id"]),
         "changed_nothing": _changed_nothing(steps),
         "files_added": _from_step(steps.get("closing_freeze"), "files_added"),
         "files_changed": _from_step(steps.get("closing_freeze"), "files_changed"),

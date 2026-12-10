@@ -8,6 +8,7 @@ check of a stand-in for the Codex driver's tool, and no test starts a tool.
 
 import importlib
 import io
+import json
 import os
 import sys
 import unittest
@@ -253,6 +254,86 @@ class TheCheckFormOnTheSimulatedWorld(unittest.TestCase):
         _, text = self.check(world)
         self.assertIn("program_not_visible", text)
         self.assertIn("'/opt/real'", text)
+
+
+class WhatTheRecordSaysOfTheProgram(unittest.TestCase):
+    """`program_found_at` and `program_resolves_to`, for each way a run can go."""
+
+    GATE = {"name": "quota", "command": "gate-tool", "arguments": [], "limit_seconds": 5}
+
+    def pairs_of(self, receipt):
+        execution = receipt["execution"]
+        return tuple(execution.get(n) for n in ("program_found_at", "program_resolves_to"))
+
+    def run_it(self, world):
+        scenes.run_in(world)
+        receipt = scenes.outcome(world)["receipt"]
+        return receipt["ending"]["reason"]["value"], self.pairs_of(receipt)
+
+    def found(self, at="/usr/bin/tool", leads_to=None):
+        return tuple({"state": "value", "value": path} for path in (at, leads_to or at))
+
+    def both(self, state):
+        return ({"state": state, "value": None},) * 2
+
+    def test_found_for_a_run_that_ends_by_itself(self):
+        self.assertEqual(self.run_it(scenes.scene()), (None, self.found()))
+
+    def test_found_where_the_box_does_not_show_it(self):
+        world = scenes.scene(scenes.document(command="/opt/hidden/bin/tool"))
+        world.program("/opt/hidden/bin/tool")
+        self.assertEqual(
+            self.run_it(world), ("program_not_visible", self.found("/opt/hidden/bin/tool"))
+        )
+
+    def test_found_by_a_link_names_both_the_link_and_the_file(self):
+        world = scenes.scene()
+        world.links["/usr/bin/tool"] = "/opt/real/tool"
+        self.assertEqual(
+            self.run_it(world),
+            ("program_not_visible", self.found("/usr/bin/tool", "/opt/real/tool")),
+        )
+
+    def test_found_when_a_gate_then_says_no(self):
+        world = scenes.scene(scenes.document(gates=[self.GATE]))
+        world.program("gate-tool", exit_code=1)
+        self.assertEqual(self.run_it(world), ("gate_said_no", self.found()))
+
+    def test_found_when_an_input_check_refuses_the_reach(self):
+        world = scenes.scene(scenes.document(reach={"visible": ["/opt/absent"]}))
+        self.assertEqual(self.run_it(world), ("visible_missing", self.found()))
+
+    def test_found_in_the_check_forms_record_of_a_used_id(self):
+        world = scenes.scene()
+        scenes.run_in(world)
+        out = io.StringIO()
+        check_form.check(scenes.DOCUMENT, out, io.StringIO(), world.operations, world.scopes_for)
+        line = next(x for x in out.getvalue().splitlines() if x.startswith("{"))
+        receipt = json.loads(line)["receipt"]
+        self.assertEqual(receipt["ending"]["reason"]["value"], "request_id_used")
+        self.assertEqual(self.pairs_of(receipt), self.found())
+
+    def test_not_found_reads_none(self):
+        world = scenes.scene(scenes.document(command="no-such-tool"))
+        self.assertEqual(self.run_it(world), ("tool_not_installed", self.both("none")))
+
+    def test_a_document_refused_for_its_shape_reads_none(self):
+        world = scenes.scene(scenes.document(surprise=1))
+        self.assertEqual(self.run_it(world), ("unknown_field", self.both("none")))
+
+    def test_a_stop_from_outside_before_the_look_reads_none(self):
+        world = scenes.scene()
+        world.on_call("git.look_at_package", lambda: world.deliver("SIGTERM"))
+        _, held = self.run_it(world)
+        self.assertEqual(held, self.both("none"))
+
+    def test_a_step_that_raises_before_the_look_returns_reads_cannot_tell(self):
+        for operation in ("git.look_at_place", "processes.find_program"):
+            with self.subTest(operation):
+                world = scenes.scene()
+                world.will_raise(operation, FileNotFoundError("injected"))
+                _, held = self.run_it(world)
+                self.assertEqual(held, self.both("cannot tell"))
 
 
 if __name__ == "__main__":

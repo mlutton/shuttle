@@ -19,8 +19,8 @@ neither the ending nor the exit code, which is decided from the receipt that was
 import contextlib
 import hashlib
 import json
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, TextIO
+from collections.abc import Callable, Sequence
+from typing import TextIO
 
 from shuttle import __version__
 from shuttle.core import (
@@ -29,6 +29,7 @@ from shuttle.core import (
     decisions,
     fixed,
     parts,
+    place,
     refusals,
     run_area,
     statement,
@@ -65,6 +66,17 @@ from shuttle.shell import (
     the_driver,
     wait_for_the_end,
 )
+
+
+def read_own_commit(world: Operations) -> str | None:
+    """The commit of the Shuttle that is running, or None when it cannot be told. Never an
+    error: what Shuttle cannot say about itself changes nothing about a run."""
+    try:
+        environment = place.git_environment(world.environment.read_variable("PATH"))
+        facts = world.git.look_at_package(world.identity.package_folder(), environment)
+        return place.package_commit(facts)
+    except Exception:
+        return None
 
 
 def step_read_and_validate_document(state: RunState) -> None:
@@ -176,6 +188,7 @@ def step_run_input_checks_and_executor_driver_check(state: RunState) -> None:
     """The input checks that need the world, then the executor driver's check. Each is recorded
     under its own fact, so a run that fails both says the input check first."""
     world, facts = state["world"], state["facts"]
+    state["program_look"] = {"returned": False, "found_at": None, "resolves_to": None}
     refusal = refusals.first_refusal(input_checks.run_input_checks(world, state["raw"]))
     if refusal:
         facts["input_check"] = refusal["reason"]
@@ -183,19 +196,23 @@ def step_run_input_checks_and_executor_driver_check(state: RunState) -> None:
     location = state["raw"].get("statement_location")
     if isinstance(location, str):
         state["statement_parent"] = world.boundary.resolve(statement.location_parent(location))
-    reason, text = driver_check(world, state["raw"], refusal is None)
+    reason, text = driver_check(state, refusal is None)
     if reason:
         facts["executor_driver_check"] = reason
         state["problems"]["executor_driver_check"] = text or ""
 
 
-def driver_check(
-    world: Operations, raw: Mapping[str, Any], inputs_accepted: bool
-) -> tuple[str | None, str | None]:
+def driver_check(state: RunState, inputs_accepted: bool) -> tuple[str | None, str | None]:
     """The executor driver's check, and the check of the environment variables the document names;
-    `inputs_accepted` is whether the input checks found nothing to refuse."""
+    `inputs_accepted` is whether the input checks found nothing to refuse. What the look for the
+    program found is kept in the run's state: the record says it, and it is what a call starts."""
+    world, raw = state["world"], state["raw"]
     names = raw.get("environment", [])
-    driver_facts, program = the_driver.gather(world, raw, inputs_accepted)
+
+    def looked(found_at: str | None, resolves_to: str | None) -> None:
+        state["program_look"] = {"returned": True, "found_at": found_at, "resolves_to": resolves_to}
+
+    driver_facts, program = the_driver.gather(world, raw, inputs_accepted, looked)
     return decisions.executor_driver_check(
         raw["executor"],
         names,
@@ -307,7 +324,10 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
         decision,
         {
             "receipt_id": world.identity.new_id(),
+            "request_id": header_source_of(state)["request_id"],
             "execution_version": __version__,
+            "execution_commit": state.get("execution_commit"),
+            "program_look": state.get("program_look"),
             "host": world.identity.host_name(),
             "input_hash": state.get("input_hash"),
             "launched": facts.get("launch") == "ok",
@@ -536,6 +556,8 @@ def _the_run(steps: Sequence[tuple[str, Callable[[RunState], None]]], state: Run
     """
     try:
         _install_handlers(state)
+        # once, before any step can refuse: every record says which Shuttle wrote it
+        state["execution_commit"] = read_own_commit(state["world"])
         for name, step in steps:
             state["facts"].update(decisions.facts_after_signal(state["facts"], state["signal"]))
             if decisions.step_runs(name, state["facts"]):

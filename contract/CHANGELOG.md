@@ -4,6 +4,20 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 2, record 14, exit codes 1
+
+A record says which Shuttle and which program ran. What a caller must do:
+
+- **Accept record version 14.** The input version and the exit codes are unchanged.
+- **Read the four new fields of the receipt's `execution` group** as `README.md` says:
+  `execution_commit`, `program_found_at`, `program_resolves_to` and `closing_reference`.
+- **Expect the found path to be what starts.** Every executor call is handed the path the check
+  found, not the name, so the box does not look the name up again.
+- **Check a command written as a path.** A relative command with a slash is the file found from the
+  folder Shuttle was started in, not a file inside the place. A `..` after a link is removed as
+  text: the file started is the one at the written-out path, and where there is none the run ends
+  `could_not_start`, reason `program_not_started`.
+
 ## input 2, record 13, exit codes 1
 
 The caller supplies the shape of the statement, and the kinds are named for what Shuttle does.

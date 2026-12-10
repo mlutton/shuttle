@@ -10,7 +10,7 @@
     "asked_by": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 13
+    "record_version": 14
   },
   "input": "{\"format_version\": 2, \"request_id\": \"inj-1\", \"records_location\": \"/records\", \"place\": \"/place\", \"thread\": \"t\", \"round\": 1, \"kind\": \"plain\", \"time_limit_seconds\": 30, \"executor\": {\"name\": \"command\", \"settings\": {\"command\": \"tool\", \"arguments\": []}}}"
 }

@@ -8,7 +8,7 @@ from typing import Final
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
 INPUT_VERSION = 2
-RECORD_VERSION = 13
+RECORD_VERSION = 14
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -280,6 +280,9 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
     },
     "execution": {
         "execution_version": ("text", _SEEN),
+        "execution_commit": ("text", _SEEN),
+        "program_found_at": ("text", _SEEN),
+        "program_resolves_to": ("text", _SEEN),
         "host": ("text", _SEEN),
         "started_at": ("text", _SEEN),
         "ended_at": ("text", _SEEN),
@@ -293,6 +296,7 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "reference_hashes": ("hashes", _SEEN),
         "fingerprint_before": ("text", STATES),
         "fingerprint_after": ("text", STATES),
+        "closing_reference": ("text", STATES),
         "changed_nothing": ("boolean", STATES),
         "files_added": ("integer", STATES),
         "files_changed": ("integer", STATES),

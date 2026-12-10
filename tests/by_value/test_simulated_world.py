@@ -72,6 +72,8 @@ CALLS = {
     "identity.process_number": (),
     "identity.home_folder": (),
     "identity.runtime_folder": (),
+    "identity.package_folder": (),
+    "git.look_at_package": ("/place/shuttle", {}),
     "git.look_at_place": ("/place", {}),
     "git.git_folders": ("/place", {}),
     "git.ref_tips": ("/place", {}),

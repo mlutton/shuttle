@@ -108,7 +108,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     """Make the closing call and say how it went (the part's record, with `reply`, what the
     driver found in the call's event stream, for the step that keeps the statement)."""
     world, raw, facts = state["world"], state["raw"], state["facts"]
-    driver, area = the_driver.of(raw), state["run_area"]
+    driver = the_driver.of(raw)
     source = facts["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
@@ -132,7 +132,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     )
     state["closing_questions_version"] = notice.closing_version(wording["closing"])
     state["closing_total"] = {count: pairs.cannot_tell() for count in tokens.COUNTS}
-    context = {**the_driver.launch_context(world, raw, area), "changes_allowed": False}
+    context = {**the_driver.launch_context(state), "changes_allowed": False}
     spec = driver.resume_launch(raw["executor"]["settings"], context, session_id)  # type: ignore[arg-type]
     made = part_call.make_the_call(
         state,

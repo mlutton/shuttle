@@ -210,6 +210,13 @@ class RealHarness:
         real_place.write(where, ".gitattributes", f"{name} filter=anything\n")
         real_place.commit_everything(where)
 
+    def assume_unchanged(self, where, name):
+        real_place.git(where, "update-index", "--assume-unchanged", name)
+
+    def submodule(self, where, name):
+        head = real_place.git(where, "rev-parse", "HEAD")
+        real_place.git(where, "update-index", "--add", "--cacheinfo", f"160000,{head},{name}")
+
     def commit_everything(self, where):
         return real_place.commit_everything(where)
 

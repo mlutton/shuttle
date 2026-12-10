@@ -298,6 +298,7 @@ class TheClosingFreeze(unittest.TestCase):
         self.assertEqual(ending_of(world), (EF, "closing_freeze_failed", "closing_freeze"))
         saw = execution_of(world)
         self.assertEqual(saw["fingerprint_before"], head)
+        self.assertEqual(saw.get("closing_reference"), "cannot tell")
         for field in (
             "fingerprint_after",
             "changed_nothing",
@@ -341,6 +342,18 @@ class TheClosingFreeze(unittest.TestCase):
         before = world._in_place(PLACE)
         scenes.run_in(world)
         self.assertEqual(world._in_place(PLACE), before)
+
+
+class WhichShuttleRan(unittest.TestCase):
+    def test_a_look_that_raises_reads_cannot_tell_and_changes_neither_ending_nor_exit_code(self):
+        for operation in ("identity.package_folder", "git.look_at_package"):
+            with self.subTest(operation):
+                plain, world = a_world(), a_world()
+                world.will_raise(operation, OSError("injected"))
+                expected, got = scenes.run_in(plain), scenes.run_in(world)
+                self.assertEqual((got[0], got[1][-1], got[2]), (expected[0], expected[1][-1], ""))
+                self.assertEqual(ending_of(world), ending_of(plain))
+                self.assertEqual(execution_of(world).get("execution_commit"), "cannot tell")
 
 
 if __name__ == "__main__":
