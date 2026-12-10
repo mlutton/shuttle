@@ -16,7 +16,8 @@ A record says which Shuttle and which program ran. What a caller must do:
 - **Check a command written as a path.** A relative command with a slash is the file found from the
   folder Shuttle was started in, not a file inside the place. A `..` after a link is removed as
   text: the file started is the one at the written-out path, and where there is none the run ends
-  `could_not_start`, reason `program_not_started`.
+  `could_not_start`, reason `program_not_started`, or `program_not_visible` where the box does not
+  show that path.
 
 ## input 2, record 13, exit codes 1
 

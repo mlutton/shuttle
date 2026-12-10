@@ -556,7 +556,7 @@ def _the_run(steps: Sequence[tuple[str, Callable[[RunState], None]]], state: Run
     """
     try:
         _install_handlers(state)
-        # once, before any step can refuse: every record says which Shuttle wrote it
+        # once, before any step can refuse, so a refused run's outcome says which Shuttle wrote it
         state["execution_commit"] = read_own_commit(state["world"])
         for name, step in steps:
             state["facts"].update(decisions.facts_after_signal(state["facts"], state["signal"]))

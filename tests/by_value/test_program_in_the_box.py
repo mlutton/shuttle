@@ -257,8 +257,6 @@ class TheCheckFormOnTheSimulatedWorld(unittest.TestCase):
 
 
 class WhatTheRecordSaysOfTheProgram(unittest.TestCase):
-    """`program_found_at` and `program_resolves_to`, for each way a run can go."""
-
     GATE = {"name": "quota", "command": "gate-tool", "arguments": [], "limit_seconds": 5}
 
     def pairs_of(self, receipt):

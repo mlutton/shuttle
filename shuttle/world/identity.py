@@ -35,7 +35,6 @@ def runtime_folder() -> str:
 
 
 def package_folder() -> str:
-    """The folder of the package this module is part of."""
     return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 

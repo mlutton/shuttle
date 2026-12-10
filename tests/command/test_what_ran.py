@@ -1,9 +1,8 @@
 """The command seam: the record's `execution_commit`, through the real command run from a copy of
 the package in a scratch repository.
 
-Each test makes the repository as one row of the rule says, runs the command from it with a
-document that is refused (so nothing is launched and no boundary is needed), and reads the field
-from the record. The decision by value is in tests/by_value/test_place.py.
+The document each test gives is refused, so nothing is launched and no boundary is needed. The
+decision by value is in tests/by_value/test_place.py.
 """
 
 import importlib

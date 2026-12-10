@@ -709,8 +709,6 @@ class TheCodexDriverForTheSetupCall(unittest.TestCase):
 
 
 class ARunOfThreeCalls(unittest.TestCase):
-    """The whole run of three calls on the simulated world, for what the calls are handed."""
-
     def run_it(self, world):
         scenes.run_in(world)
         return flat(scenes.outcome(world)["receipt"])
