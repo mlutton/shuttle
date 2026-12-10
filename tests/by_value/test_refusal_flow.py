@@ -197,7 +197,7 @@ class Gates(RefusalCase):
         doc = scenes.document(gates=[GATE, dict(GATE, name="disk")])
         world, code, _, err = self.run_it(doc, gate={"exit_code": 0})
         self.assertEqual(code, 0, err)
-        self.assertEqual(ran(world), ["gate", "gate", "tool"])
+        self.assertEqual(ran(world), ["gate", "gate", "/usr/bin/tool"])
         self.assertEqual(ending_of(world)[0], "ended_by_itself")
 
     def test_the_first_gate_that_does_not_say_yes_stops_the_rest(self):

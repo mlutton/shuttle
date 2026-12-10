@@ -81,7 +81,14 @@ REAL_STEPS = {
 def facts(**changes):
     base = {
         "receipt_id": "r-1",
+        "request_id": "r-1",
         "execution_version": "9.9.9",
+        "execution_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "program_look": {
+            "returned": True,
+            "found_at": "/usr/bin/tool",
+            "resolves_to": "/usr/bin/tool",
+        },
         "host": "somehost",
         "input_hash": "abc123",
         "launched": True,
@@ -178,6 +185,13 @@ for _source, _, _field in SOURCES:
         REAL_STEP_OF[_source] = (_step, _key)
 
 
+def fed_by(source, field):
+    """The fields a source feeds: its own, and for the two fingerprints the closing reference,
+    which is decided from the pair of them."""
+    fingerprint = source in REAL_STEP_OF and REAL_STEP_OF[source][1] == "fingerprint"
+    return {field, ("execution", "closing_reference")} if fingerprint else {field}
+
+
 def every_field(receipt):
     return {
         (group, name): held for group, fields in receipt.items() for name, held in fields.items()
@@ -192,8 +206,9 @@ class AnOddValueCostsOnlyItsOwnField(unittest.TestCase):
                 with self.subTest(source=source, odd=what):
                     receipt = core.build_receipt(ENDED, make(odd))  # the builder does not refuse
                     self.assertEqual(core.check_receipt(receipt), [])
-                    others = {k: v for k, v in every_field(receipt).items() if k != field}
-                    self.assertEqual(others, {k: v for k, v in baseline.items() if k != field})
+                    own = fed_by(source, field)
+                    others = {k: v for k, v in every_field(receipt).items() if k not in own}
+                    self.assertEqual(others, {k: v for k, v in baseline.items() if k not in own})
 
     def test_the_one_field_says_none_for_nothing_and_cannot_tell_for_what_cannot_be_held(self):
         for source, make, field in SOURCES:
@@ -218,9 +233,10 @@ class AnOddValueCostsOnlyItsOwnField(unittest.TestCase):
             state = fixed.NOT_BUILT if key == "files_list" else fixed.CANNOT_TELL
             with self.subTest(source):
                 self.assertEqual(receipt[field], {"state": state, "value": None})
+                own = fed_by(source, field)
                 self.assertEqual(
-                    {k: v for k, v in receipt.items() if k != field},
-                    {k: v for k, v in baseline.items() if k != field},
+                    {k: v for k, v in receipt.items() if k not in own},
+                    {k: v for k, v in baseline.items() if k not in own},
                 )
 
     def test_the_baseline_has_every_source_as_a_value(self):

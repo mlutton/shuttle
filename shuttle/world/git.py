@@ -9,7 +9,7 @@ import re
 import subprocess
 from collections.abc import Mapping, Sequence
 
-from shuttle.core.shapes import FreezeAnswer, GitOperations, PlaceFacts
+from shuttle.core.shapes import FreezeAnswer, GitOperations, PackageFacts, PlaceFacts
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -115,6 +115,52 @@ def look_at_place(place: str, environment: Mapping[str, str]) -> PlaceFacts:
     }
 
 
+def look_at_package(folder: str, environment: Mapping[str, str]) -> PackageFacts:
+    facts: PackageFacts = {
+        "top_is_parent": False,
+        "tracked": False,
+        "head": None,
+        "marked": False,
+        "submodules": False,
+        "filtered": False,
+        "changed": None,
+    }
+    parent, name = os.path.split(folder)
+    top = _git(parent, environment, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or os.path.realpath(os.fsdecode(top.stdout.rstrip(b"\n"))) != (
+        os.path.realpath(parent)
+    ):
+        return facts
+    facts["top_is_parent"] = True
+    commit = _git(parent, environment, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    text = os.fsdecode(commit.stdout).strip()
+    if commit.returncode == 0 and _COMMIT_ID.fullmatch(text):
+        facts["head"] = text
+    # `-v` tags each path ("H" for an ordinary one) and `-s` gives its mode
+    listed = _git(parent, environment, "ls-files", "-v", "-s", "-z")
+    if listed.returncode != 0:
+        raise OSError(f"git ls-files failed with status {listed.returncode}")
+    wanted = os.fsencode(f"{name}/__init__.py")
+    for entry in listed.stdout.split(b"\0"):
+        if not entry:
+            continue
+        head, _, path = entry.partition(b"\t")
+        tag, mode = head.split(b" ")[:2]
+        facts["tracked"] = facts["tracked"] or path == wanted
+        facts["marked"] = facts["marked"] or tag != b"H"
+        facts["submodules"] = facts["submodules"] or mode == b"160000"
+    # before the status: comparing a file with a driver's attribute would run the driver, and
+    # a submodule's own filters are not seen from here
+    facts["filtered"] = bool(_filtered_paths(parent, environment))
+    if facts["head"] is None or facts["marked"] or facts["submodules"] or facts["filtered"]:
+        return facts
+    status = _git(parent, environment, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
+    if status.returncode != 0:
+        raise OSError(f"git status failed with status {status.returncode}")
+    facts["changed"] = bool(status.stdout)
+    return facts
+
+
 def git_folders(place: str, environment: Mapping[str, str]) -> list[str]:
     found: list[str] = []
     for option in ("--git-dir", "--git-common-dir"):
@@ -199,4 +245,5 @@ GIT = GitOperations(
     git_folders=git_folders,
     ref_tips=ref_tips,
     commits_beyond=commits_beyond,
+    look_at_package=look_at_package,
 )

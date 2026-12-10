@@ -5,7 +5,7 @@ names a driver. What is gathered is looked at, never opened: whether the program
 whether the login's name is there, and whether each source the driver's setup needs is there.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from shuttle.core import boundary, decisions, run_area
@@ -39,17 +39,23 @@ def caller_variables(world: Operations, driver: Driver) -> dict[str, str]:
 
 
 def gather(
-    world: Operations, raw: Mapping[str, Any], inputs_accepted: bool
+    world: Operations,
+    raw: Mapping[str, Any],
+    inputs_accepted: bool,
+    looked: Callable[[str | None, str | None], None],
 ) -> tuple[DriverFacts, boundary.ProgramFacts]:
     """What the driver's check reads, and what the decision on whether the box shows its program
     reads: where the caller's machine finds the program the driver asks for and the file that
     leads to (looked at only when it is found), with the paths the box would show. Those are
     gathered only when the input checks passed: a document refused for its place, reach or
-    references has no reach to judge the program against, and is refused anyway."""
+    references has no reach to judge the program against, and is refused anyway. `looked` is
+    handed the two paths as soon as the look returns, so a later failure does not lose them."""
     driver = of(raw)
     login = driver.login_path(caller_variables(world, driver))
     network, changes = decisions.standard_settings(raw)
     found = world.processes.find_program(driver.program(raw["executor"]["settings"]))
+    resolves_to = None if found is None else world.boundary.resolve(found)
+    looked(found, resolves_to)
     driver_facts: DriverFacts = {
         "tool_found": found is not None,
         "login_found": login is not None and world.files.exists(login),
@@ -59,7 +65,7 @@ def gather(
     program: boundary.ProgramFacts = {
         "found_at": found,
         "folder_leads_to": None,
-        "resolves_to": None,
+        "resolves_to": resolves_to,
         "shown": None,
         "records": None,
         "runtime": None,
@@ -67,18 +73,24 @@ def gather(
     }
     if found is not None and inputs_accepted:
         program["folder_leads_to"] = world.boundary.resolve(boundary.folder_of(found))
-        program["resolves_to"] = world.boundary.resolve(found)
         program["shown"] = the_reach.shown(world, raw)
         program["records"] = world.boundary.resolve(raw["records_location"])
         program["runtime"], program["home"] = the_reach.account_folders(world)
     return driver_facts, program
 
 
-def launch_context(world: Operations, raw: Mapping[str, Any], run_area: str) -> LaunchContext:
+def launch_context(state: RunState) -> LaunchContext:
     """What a launch command is built from; a standard setting the document left out is the
-    cautious one (the check has refused a driver that needs it)."""
+    cautious one (the check has refused a driver that needs it). The program is the path the
+    check's look found: a call never looks the name up again."""
+    world, raw, run_area = state["world"], state["raw"], state["run_area"]
+    look = state.get("program_look")
+    program = None if look is None else look["found_at"]
+    if program is None:
+        raise RuntimeError("no program: the check did not find one")
     network, changes = decisions.standard_settings(raw)
     return {
+        "program": program,
         "place": world.boundary.resolve(raw["place"]),
         "run_area": run_area,
         "network": network is True,

@@ -52,3 +52,42 @@ class AProgramInAListedFolder(real_run.RealRun):
         code, lines, _ = self.run_to_the_end(doc)
         self.assertEqual((code, lines[-1]), (2, "could_not_start"))
         self.assertFalse(os.path.exists(witness))
+
+
+class AProgramNamedBare(real_run.RealRun):
+    def put_program(self, folder, name, says, witness):
+        path = os.path.join(folder, name)
+        with open(path, "w") as f:
+            f.write(f"#!{real_run.INTERPRETER}\nopen({witness!r}, 'w').write({says!r})\n")
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+        return path
+
+    def test_is_the_one_found_before_the_gates_though_a_gate_puts_another_earlier_on_path(self):
+        # both folders are under the support folder, which the document lists as visible
+        earlier, later = (os.path.join(self.support, n) for n in ("earlier", "later"))
+        os.mkdir(earlier)
+        os.mkdir(later)
+        witness = os.path.join(self.place, "witness.txt")
+        found = self.put_program(later, "the-program", "found at the check", witness)
+        spare = self.put_program(self.support, "spare", "put there by the gate", witness)
+        copies = self.script(
+            "gate.py", "import shutil, sys\nshutil.copy(sys.argv[1], sys.argv[2])\n"
+        )
+        doc = self.document("unused")
+        doc["executor"]["settings"] = {"command": "the-program", "arguments": []}
+        doc["gates"] = [
+            {
+                "name": "puts-another",
+                "command": real_run.INTERPRETER,
+                "arguments": [copies, spare, os.path.join(earlier, "the-program")],
+                "limit_seconds": 30,
+            }
+        ]
+        path = os.pathsep.join([earlier, later, *real_run.SYSTEM_PATH])
+        code, lines, err = self.run_to_the_end(doc, variables={"PATH": path})
+        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        self.assertTrue(os.path.exists(os.path.join(earlier, "the-program")))  # the gate did it
+        with open(witness) as f:
+            self.assertEqual(f.read(), "found at the check")
+        execution = self.outcome("r-1")["receipt"]["execution"]
+        self.assertEqual(execution.get("program_found_at"), {"state": "value", "value": found})

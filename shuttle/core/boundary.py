@@ -137,9 +137,9 @@ class ProgramFacts(TypedDict):
     """What the shell found of the program a run needs, for `hidden_program`. `found_at` is where
     the caller's machine finds it (the absolute path of the name, a link not followed),
     `folder_leads_to` the folder of that path with links resolved and `resolves_to` the file the
-    path leads to. All but `found_at` are None when it is not found or when the input checks
-    refused the document (it has no reach to judge the program against). `shown` is also None
-    when the document names no place to build it from. `records`, `runtime` and `home`
+    path leads to. All are None when it is not found. When the input checks refused the document
+    (it has no reach to judge the program against) all but `found_at` and `resolves_to` are
+    None. `shown` is also None when the document names no place to build it from. `records`, `runtime` and `home`
     are the resolved folders a listing may not touch (see `refusals.listing_problem`)."""
 
     found_at: str | None
@@ -607,8 +607,7 @@ def program_not_started_line(program: str | None) -> str:
         f"the box was started and {which} was never reported as running; either it could not be "
         "executed (the program, or the interpreter its first line names, is missing, not "
         "executable, or in a folder the box does not show: a folder is shown only when listed "
-        "under reach.visible, and a relative command is looked for in the place), or the box "
-        "could not be made (a folder the document lists, or the place, is gone); check that "
+        "under reach.visible), or the box could not be made (a folder the document lists, or the place, is gone); check that "
         "each of those exists and can be run or read"
     )
 

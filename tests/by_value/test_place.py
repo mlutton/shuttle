@@ -361,7 +361,14 @@ class WhatTheReceiptSaysOfTheTwoFingerprints(unittest.TestCase):
             self.ENDED,
             {
                 "receipt_id": "r",
+                "request_id": "r-1",
                 "execution_version": "1",
+                "execution_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "program_look": {
+                    "returned": True,
+                    "found_at": "/usr/bin/tool",
+                    "resolves_to": "/usr/bin/tool",
+                },
                 "host": "h",
                 "input_hash": "x",
                 "launched": True,
@@ -446,6 +453,35 @@ class WhatTheToolMadeOfCommits(unittest.TestCase):
                 self.assertEqual(
                     place.own_commits(confirmed, tips, beyond), {"state": state, "value": value}
                 )
+
+
+class TheCommitShuttleItselfIsAt(unittest.TestCase):
+    CLEAN = {
+        "top_is_parent": True,
+        "tracked": True,
+        "head": "a" * 40,
+        "marked": False,
+        "submodules": False,
+        "filtered": False,
+        "changed": False,
+    }
+
+    def test_is_told_only_for_a_clean_checkout_that_tracks_the_package_below_its_top(self):
+        self.assertEqual(place.package_commit(self.CLEAN), "a" * 40)
+
+    def test_is_not_told_when_any_one_fact_is_otherwise(self):
+        for name, value in (
+            ("top_is_parent", False),
+            ("tracked", False),
+            ("head", None),
+            ("marked", True),
+            ("submodules", True),
+            ("filtered", True),
+            ("changed", True),
+            ("changed", None),
+        ):
+            with self.subTest(name, value=value):
+                self.assertIsNone(place.package_commit({**self.CLEAN, name: value}))
 
 
 if __name__ == "__main__":

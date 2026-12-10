@@ -92,7 +92,7 @@ def setup_requests(settings: Settings, environment: Mapping[str, str]) -> list[S
 
 def launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
     """The command and its arguments. The environment is built by the core."""
-    return {"argv": [settings["command"]] + list(settings["arguments"])}
+    return {"argv": [context["program"]] + list(settings["arguments"])}
 
 
 def is_session_id(text: str) -> bool:

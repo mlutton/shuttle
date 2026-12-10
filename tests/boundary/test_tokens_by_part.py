@@ -162,10 +162,12 @@ class EachPartHasItsFigures(real_run.RealRun):
     def the_rest_of_the_receipt_is_as_in_an_ordinary_run(self, receipt):
         """Every field that is no token figure reads the state it reads in an ordinary run (the
         fields that are not a value there are named), and the run ended as an ordinary one."""
+        # execution_commit says where the code under test sits, not how the run went: a copy with
+        # no git data, as the pre-push hook checks, cannot tell it
         states = {
             name: held["state"]
             for name, held in receipt["execution"].items()
-            if "tokens" not in name
+            if "tokens" not in name and name != "execution_commit"
         }
         self.assertEqual(
             {name for name, state in states.items() if state != "value"}, ORDINARY_NOT_A_VALUE

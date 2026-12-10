@@ -79,8 +79,8 @@ class TheBoxCouldNotStartTheProgram(real_run.RealRun):
         os.makedirs(os.path.join(hidden, "inner"))
         self.a_program(hidden, "program", self.writes_witness(SHELL))
         os.symlink(os.path.join(hidden, "inner"), os.path.join(self.support, "link"))
-        # The check reads the path as text, as /support/program, which the box shows; the kernel
-        # goes through the link to the hidden folder first, and the box has no such link target.
+        # The look finds the file through the link and gives the path as text, /support/program,
+        # which the box shows and which is not there: that path is what the call starts.
         receipt, witness = self.run_command(os.path.join(self.support, "link", "..", "program"))
         self.assert_not_started(receipt, witness)
 

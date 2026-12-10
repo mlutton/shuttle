@@ -105,6 +105,7 @@ class DriverFacts(TypedDict):
 class LaunchContext(TypedDict):
     """What a driver's launch command is built from besides its settings."""
 
+    program: str  # the path the one look found the program at: what every call starts
     place: str
     run_area: str
     network: bool
@@ -296,8 +297,21 @@ class EndingGroup(TypedDict):
     everything_stopped: Pair
 
 
+class ProgramLook(TypedDict):
+    """The one look for the program, once the step that makes it was reached. `returned` is False
+    when the step raised before the look gave an answer; both paths are None when nothing was
+    found."""
+
+    returned: bool
+    found_at: str | None
+    resolves_to: str | None
+
+
 class ExecutionGroup(TypedDict):
     execution_version: Pair
+    execution_commit: Pair
+    program_found_at: Pair
+    program_resolves_to: Pair
     host: Pair
     started_at: Pair
     ended_at: Pair
@@ -311,6 +325,7 @@ class ExecutionGroup(TypedDict):
     reference_hashes: Pair
     fingerprint_before: Pair
     fingerprint_after: Pair
+    closing_reference: Pair
     changed_nothing: Pair
     files_added: Pair
     files_changed: Pair
@@ -401,7 +416,10 @@ class ReceiptFacts(TypedDict):
     """What `decisions.build_receipt` is handed besides the decision."""
 
     receipt_id: str
+    request_id: str
     execution_version: str
+    execution_commit: str | None  # None when Shuttle's own commit cannot be told
+    program_look: ProgramLook | None  # None when the step that looks was never reached
     host: str
     input_hash: str | None
     launched: bool
@@ -442,6 +460,8 @@ class RunState(TypedDict, total=False):
     ended_at: str
     clock_start: float
     run_part: str
+    execution_commit: str | None
+    program_look: ProgramLook
     program: str  # the program the executor was asked to run, as the launch names it
     scopes_for: Callable[
         [str, str], Any
@@ -780,6 +800,24 @@ class IdentityOperations:
     runtime_folder: Callable[
         [], str
     ]  # the folder the system keeps this user's runtime files in (their systemd and D-Bus sockets), whatever the environment says
+    package_folder: Callable[
+        [], str
+    ]  # the folder of the Shuttle package that is running, links resolved
+
+
+class PackageFacts(TypedDict):
+    """What looking at the checkout around Shuttle's package found. When the folder above the
+    package is not the top of a checkout, nothing else is looked at; when a path is marked,
+    there is a submodule, a path has a filter attribute or there is no commit, git is not asked
+    what changed."""
+
+    top_is_parent: bool
+    tracked: bool  # the package's `__init__.py` is tracked
+    head: str | None  # the commit the checkout is at
+    marked: bool  # a path git was told to assume unchanged or to skip
+    submodules: bool
+    filtered: bool  # a tracked path has a `filter` attribute
+    changed: bool | None  # a changed, staged, deleted or new unignored file; None: not asked
 
 
 class PlaceFacts(TypedDict):
@@ -828,6 +866,9 @@ class GitOperations:
     commits_beyond: Callable[
         [str, Mapping[str, str], Sequence[str]], int
     ]  # (place, environment, tips): how many commits are reachable from the checked-out commit or any reference of the place (not those under `refs/shuttle/`) and not from `tips`. Looks only; OSError when git cannot answer, as when a tip is no longer in the repository
+    look_at_package: Callable[
+        [str, Mapping[str, str]], PackageFacts
+    ]  # (package folder, environment): looks only, changes nothing, runs no filter; OSError when git cannot be run or cannot answer
 
 
 @dataclass(frozen=True, slots=True)

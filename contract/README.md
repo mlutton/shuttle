@@ -89,9 +89,25 @@ field that holds them. Each failure has its own refusal reason, which `check` re
 ### The next place
 
 A caller makes the next place from the closing commit's id in the record: the field
-`execution.fingerprint_after`. A caller that uses the reference `refs/shuttle/freeze/<request id>`
-checks that it still leads to that commit before it uses it. A run that changed nothing writes no
-reference, and its closing commit is the opening commit.
+`execution.fingerprint_after`. `execution.closing_reference` names the reference that holds it,
+`refs/shuttle/freeze/<request id>`. A caller that uses the reference checks that it still leads to
+that commit before it uses it. A run that changed nothing writes no reference: its closing commit is
+the opening commit, and `closing_reference` is `none`. It is `none` too when no freeze was taken,
+and `cannot tell` when the freeze failed.
+
+### What ran
+
+Three more fields of `execution` say what produced a record:
+
+- `execution_commit`: the commit of the Shuttle that wrote the record, beside `execution_version`.
+  `cannot tell` unless Shuttle runs from a clean git checkout of its own.
+- `program_found_at`: the path the executor program was found at. Every call of the executor starts
+  that path.
+- `program_resolves_to`: the file that path led to, once links were followed, when Shuttle checked.
+
+The two program fields are `none` when the program was not found or the run was refused before
+Shuttle looked for it. They do not name an interpreter the file asks for, or what a wrapper goes on
+to start.
 
 ## Exit codes
 

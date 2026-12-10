@@ -15,7 +15,7 @@ from collections.abc import Sequence
 
 from shuttle.core import boundary, pairs
 from shuttle.core.refusals import Found
-from shuttle.core.shapes import FreezeAnswer, Pair, PlaceFacts, StepResult
+from shuttle.core.shapes import FreezeAnswer, PackageFacts, Pair, PlaceFacts, StepResult
 
 _INPUT = "input_check"
 
@@ -143,6 +143,22 @@ def opening_result(refusal: Found | None, facts: PlaceFacts | None, seconds: flo
     if refusal or facts is None or facts["head"] is None:
         return {"ok": False, "duration_seconds": seconds}
     return {"ok": True, "fingerprint": facts["head"], "duration_seconds": seconds}
+
+
+def package_commit(facts: PackageFacts) -> str | None:
+    """The commit Shuttle's own code is at, or None when it cannot be told: only a checkout whose
+    top is the folder above the package, that tracks it and holds no change, says which code is
+    running. Anything that keeps git from seeing a change, or would run a command to see it,
+    leaves the answer untold."""
+    told = (
+        facts["top_is_parent"]
+        and facts["tracked"]
+        and not facts["marked"]
+        and not facts["submodules"]
+        and not facts["filtered"]
+        and facts["changed"] is False
+    )
+    return facts["head"] if told else None
 
 
 def own_commits(

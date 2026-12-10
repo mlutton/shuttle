@@ -4,13 +4,20 @@ of the fixed lists that go with it. Nothing here starts a process; the run itsel
 simulated world in test_closing_call.py and on the real boundary in tests/boundary/test_setup_call.py.
 """
 
+import importlib
 import json
 import os
+import sys
 import unittest
 
 from shuttle.core import decisions, fixed, notice, parts, run_area, setup
 from shuttle.core.drivers import codex, command
 from shuttle.shell import kinds
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+scenes = importlib.import_module("rehearsal.scene")
+flat = importlib.import_module("rehearsal.receipts").flat
+closing = importlib.import_module("by_value.test_closing_call")
 
 DATA = kinds.DATA_FOLDER
 
@@ -595,7 +602,13 @@ class TheSessionIdsOfTheTwoStreams(unittest.TestCase):
 
 
 class TheCodexDriverForTheSetupCall(unittest.TestCase):
-    CONTEXT = {"place": "/place", "run_area": "/area", "network": False, "changes_allowed": True}
+    CONTEXT = {
+        "program": "codex",
+        "place": "/place",
+        "run_area": "/area",
+        "network": False,
+        "changes_allowed": True,
+    }
 
     def lines(self, *events):
         return [(json.dumps(e).encode(), False) for e in events]
@@ -693,6 +706,27 @@ class TheCodexDriverForTheSetupCall(unittest.TestCase):
         ):
             with self.assertRaises(RuntimeError):
                 call()
+
+
+class ARunOfThreeCalls(unittest.TestCase):
+    def run_it(self, world):
+        scenes.run_in(world)
+        return flat(scenes.outcome(world)["receipt"])
+
+    def test_each_call_is_started_by_the_path_the_program_was_found_at(self):
+        world = closing.asked_thrice()
+        got = self.run_it(world)
+        calls = [argv for argv, _ in world.started if "bwrap" in argv]
+        first = [argv[argv.index("--", argv.index("bwrap") + 1) + 1] for argv in calls]
+        self.assertEqual(first, ["/usr/bin/codex"] * 3)
+        self.assertEqual(got["execution"].get("program_found_at"), "/usr/bin/codex")
+
+    def test_a_run_ended_by_a_place_the_setup_call_changed_names_the_closing_reference(self):
+        got = self.run_it(closing.asked_thrice(setup={"change_place": True}))
+        self.assertEqual(got["ending"]["reason"], "place_changed_by_setup")
+        self.assertEqual(
+            got["execution"].get("closing_reference"), f"refs/shuttle/freeze/{scenes.REQUEST_ID}"
+        )
 
 
 if __name__ == "__main__":

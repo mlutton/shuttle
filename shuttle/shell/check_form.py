@@ -66,7 +66,8 @@ def _every_check(state: RunState) -> list[Found | None]:
         ]
     inputs = input_checks.run_input_checks(world, raw)
     found: list[Found | None] = [_id_claim_refusal(state), *inputs]
-    reason, text = run.driver_check(world, raw, refusals.first_refusal(inputs) is None)
+    state["program_look"] = {"returned": False, "found_at": None, "resolves_to": None}
+    reason, text = run.driver_check(state, refusals.first_refusal(inputs) is None)
     if reason:
         found.append({"reason": reason, "step": "executor_driver_check", "problem": text or ""})
     gate_refusal, _ = gates.run_gates(world, state["scopes"], raw.get("gates", []), lambda: None)
@@ -86,7 +87,10 @@ def _receipt(state: RunState, decision: Decision, problems: str) -> Receipt:
     world = state["world"]
     facts: ReceiptFacts = {
         "receipt_id": world.identity.new_id(),
+        "request_id": run.header_source_of(state)["request_id"],
         "execution_version": __version__,
+        "execution_commit": state.get("execution_commit"),
+        "program_look": state.get("program_look"),
         "host": world.identity.host_name(),
         "input_hash": state.get("input_hash"),
         "launched": False,
@@ -143,6 +147,7 @@ def check(
         "problems": {},
         "signal": None,
     }
+    state["execution_commit"] = run.read_own_commit(world)
     run.read_and_validate_document(state)
     run.print_request_id(state)
     state["run_part"] = world.identity.new_id()  # no record holds it: the check's own scopes only

@@ -11,6 +11,7 @@ of the file).
 """
 
 import json
+import os
 from typing import NamedTuple
 
 from shuttle.core import run_area
@@ -136,6 +137,8 @@ def scenarios():
     made = []
     for name, setup in _RUNS:
         doc, world = setup()
+        # a clean checkout above the package, so a sample shows a commit
+        world.make_place(os.path.dirname(world.package), {"shuttle/__init__.py": ""})
         scene.run_in(world)
         records = f"{scene.RECORDS}/{scene.REQUEST_ID}"
         made.append(

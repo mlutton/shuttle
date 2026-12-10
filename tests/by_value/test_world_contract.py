@@ -144,6 +144,12 @@ class SimulatedHarness:
     def filter_attribute(self, where, name):
         self.world.places[where]["filtered"].append(name)
 
+    def assume_unchanged(self, where, name):
+        self.world.places[where]["marked"] = True
+
+    def submodule(self, where, name):
+        self.world.places[where]["submodules"] = True
+
     def commit_everything(self, where):
         return self.world.commit_everything(where)
 

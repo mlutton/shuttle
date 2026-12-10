@@ -33,7 +33,14 @@ HEADER_SOURCE = {
 def facts():
     return {
         "receipt_id": "r-1",
+        "request_id": "r-1",
         "execution_version": "1",
+        "execution_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "program_look": {
+            "returned": True,
+            "found_at": "/usr/bin/tool",
+            "resolves_to": "/usr/bin/tool",
+        },
         "host": "h",
         "input_hash": "x",
         "launched": False,

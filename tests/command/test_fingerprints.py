@@ -182,6 +182,7 @@ class AScriptThatChangesNothing(FingerprintCase):
             (saw["files_added"], saw["files_changed"], saw["files_deleted"]), (0, 0, 0)
         )
         self.assertEqual(self.git("for-each-ref", "refs/shuttle"), "")  # nothing was made
+        self.assertEqual(saw.get("closing_reference"), "none")
 
 
 class AScriptThatAddsChangesAndDeletes(FingerprintCase):
@@ -198,6 +199,9 @@ class AScriptThatAddsChangesAndDeletes(FingerprintCase):
         self.assertEqual(saw["fingerprint_before"], self.head)
         after = saw["fingerprint_after"]
         self.assertNotEqual(after, self.head)
+        named = saw.get("closing_reference")
+        self.assertEqual(named, "refs/shuttle/freeze/r-1")
+        self.assertEqual(self.git("rev-parse", named), after)
         # the commit is on a reference of Shuttle's own, whose parent is the opening commit
         self.assertEqual(
             self.git("for-each-ref", "refs/shuttle", "--format=%(refname) %(objectname)"),

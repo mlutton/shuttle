@@ -126,7 +126,7 @@ def resume_the_session(state: RunState, session_id: str) -> tuple[LaunchSpec, st
         "last_message": parts.reply_path(folder),
     }
     state["instruction_files_in_area"] = False
-    context = the_driver.launch_context(world, raw, state["run_area"])
+    context = the_driver.launch_context(state)
     return driver.resume_launch(raw["executor"]["settings"], context, session_id), sent
 
 
@@ -137,7 +137,7 @@ def step(state: RunState) -> None:
     session_id = state.get("setup_session_id")
     if session_id is None:
         spec = the_driver.of(raw).launch(
-            raw["executor"]["settings"], the_driver.launch_context(world, raw, state["run_area"])
+            raw["executor"]["settings"], the_driver.launch_context(state)
         )
         instruction_file = put_instruction(state)
     else:
