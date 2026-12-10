@@ -3,8 +3,8 @@
     python3 pool_launcher.py <limits file> <slot folder> <form> <input document>
 
 The shipped command has no option that moves either path; only this launcher hands it a world
-that does, so no test reads the machine's own limits file or slot folder. It is also the one place
-a user number of 0 is made up: a test cannot make a file that root owns.
+that does, so no test reads the machine's own limits file or slot folder. It also gives the test's
+own limits file as root's: a test cannot make a file that root owns.
 """
 
 import dataclasses

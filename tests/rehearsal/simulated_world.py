@@ -77,7 +77,6 @@ PACKAGE = "/opt/shuttle-src/shuttle"  # where the simulated world says Shuttle's
 WAITS_BEFORE_GIVING_UP = 1000  # a wait that would never end is a failure of the test
 LIMITS_PATH = "/etc/shuttle/limits.json"
 SLOTS_FOLDER = "/var/lib/shuttle/slots"
-# The pools a limits file names, typed here so this file loads before the package knows them.
 POOLS = ("codex", "claude", "local")
 
 

@@ -676,7 +676,6 @@ class ContractCases:
         self.assertRaisesExactly(NotADirectoryError, self.world.files.remove_tree, path)
         self.assertEqual(self.world.files.read(path), b"x")
 
-    # ------------------------------------------------------------ held folders
     # ------------------------------------------------------------ the limit on runs at once
 
     def a_held_folder(self):
@@ -778,6 +777,7 @@ class ContractCases:
         self.assertGreater(first, 1_700_000_000)
         self.assertGreaterEqual(self.world.clock.epoch_seconds(), first)
 
+    # ------------------------------------------------------------ held folders
     # A folder held by a handle taken once: what is looked at and removed in it is by name in that
     # folder, never by a path walked again. The cases skip until the operations exist, so this
     # harness can come first in a change that adds them.

@@ -32,7 +32,6 @@ DEFAULT_LIMITS = {
 }
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-# Starts the command with the limit on runs at once read from a test's own folders.
 POOL_LAUNCHER = os.path.join(REPO, "tests", "rehearsal", "pool_launcher.py")
 
 
@@ -80,7 +79,7 @@ class RealRun(unittest.TestCase):
         os.mkdir(self.records)
         os.mkdir(self.support)
         # Where a run on a stand-in tool looks for the limits file and the slot folder, so no
-        # test reads the machine's own. No file is there unless the test writes one.
+        # test reads the machine's own.
         self.pool_limits = os.path.join(self.root, "limits.json")
         self.pool_slots = os.path.join(self.root, "slots")
         os.mkdir(self.pool_slots)
