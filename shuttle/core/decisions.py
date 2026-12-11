@@ -533,17 +533,42 @@ def _executor_refusal(executor: object) -> tuple[str, str] | None:
     return driver.settings_refusal(settings)
 
 
+def _later_addition_refusal(raw: Document, version: int) -> tuple[str, str] | None:
+    """(reason, problem) when the document uses something added after the version it names, else
+    None. Nothing has judged the executor yet, so its name is looked up only when it is text."""
+    fields = ", ".join(
+        f"{field} (added in format_version {added})"
+        for field, added in sorted(fixed.FIELD_ADDED_IN.items())
+        if field in raw and added > version
+    )
+    if fields:
+        return "unknown_field", f"unknown field in format_version {version}: {fields}"
+    executor = raw.get("executor")
+    name = executor.get("name") if isinstance(executor, dict) else None
+    if isinstance(name, str) and fixed.EXECUTOR_ADDED_IN.get(name, version) > version:
+        return (
+            "unknown_executor",
+            f"unknown executor in format_version {version}: {name} "
+            f"(added in format_version {fixed.EXECUTOR_ADDED_IN[name]})",
+        )
+    return None
+
+
 def _document_refusal(raw: Document) -> tuple[str, str] | None:
     """(reason, problem) when a document whose header can be formed is refused, else None."""
-    if not _plain_int(raw.get("format_version")) or raw["format_version"] != fixed.INPUT_VERSION:
+    version = raw.get("format_version")
+    if type(version) is not int or not (
+        fixed.OLDEST_INPUT_VERSION <= version <= fixed.INPUT_VERSION
+    ):
         return (
             "unknown_format_version",
-            f"format_version must be the integer {fixed.INPUT_VERSION}",
+            "format_version must be an integer from "
+            f"{fixed.OLDEST_INPUT_VERSION} to {fixed.INPUT_VERSION}",
         )
     unknown = _unknown_names(raw, _DOCUMENT_FIELDS)
     if unknown:
         return "unknown_field", f"unknown field: {unknown}"
-    refusal = _executor_refusal(raw.get("executor"))
+    refusal = _later_addition_refusal(raw, version) or _executor_refusal(raw.get("executor"))
     if refusal:
         return refusal
     if not _usable_time_limit(raw.get("time_limit_seconds")):

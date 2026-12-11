@@ -506,6 +506,11 @@ class CommandSeam(unittest.TestCase):
             ("could_not_start", "launch_failed", "launch"),
         )
 
+    def test_the_check_form_accepts_a_document_of_an_older_input_version(self):
+        path = os.path.join(self.root, "input.json")
+        done, lines = self.run_command(self.document(format_version=2), argv=["check", path])
+        self.assertIn("check: no refusal found", lines, done.stdout + done.stderr)
+
     def test_format_version_must_be_an_integer_that_is_not_a_boolean(self):
         for bad in (True, 2.0, "2", 1):
             with self.subTest(bad):

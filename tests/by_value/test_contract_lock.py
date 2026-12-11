@@ -7,12 +7,15 @@ the shape a version is raised and a row for it is added, which the changelog mus
 that was already there is never edited, and a reviewer sees any edit, since the folder is guarded.
 """
 
+import copy
 import importlib
 import json
 import os
 import re
 import sys
 import unittest
+
+from shuttle.core import fixed
 
 CONTRACT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "contract")
 sys.path.insert(0, CONTRACT)
@@ -46,6 +49,47 @@ def lock_problems(shapes, lock):
             )
         if locked and max(int(v) for v in locked) != version:
             problems.append(f"{name}: the lock has a version other than the one the code carries")
+    return problems
+
+
+def older_request_schema(schema, version, field_added_in, executor_added_in):
+    """The request schema of `version` as the tables of later additions say it was: the current
+    one without what they date after it, and with its own `format_version`."""
+    properties = {
+        name: value
+        for name, value in schema["properties"].items()
+        if field_added_in.get(name, version) <= version
+    }
+    drivers = [
+        driver
+        for driver in properties["executor"]["oneOf"]
+        if executor_added_in.get(driver["properties"]["name"]["const"], version) <= version
+    ]
+    properties["executor"] = {**properties["executor"], "oneOf": drivers}
+    properties["format_version"] = {"const": version}
+    return {**schema, "properties": properties}
+
+
+def addition_problems(schema, locked, fields, oldest, field_added_in, executor_added_in):
+    """What is wrong with the tables of later additions, given the current request schema, the
+    lock's rows for the input and the request's fields; empty when the tables hold."""
+    current = schema[generate.VERSION_KEY]
+    problems = []
+    for version in range(oldest, current):
+        older = older_request_schema(schema, version, field_added_in, executor_added_in)
+        if locked.get(str(version)) != generate.shape_hash(older):
+            problems.append(
+                f"input {version}: the current shape less what is dated after it is not the locked "
+                "shape; date each addition, or raise the oldest version"
+            )
+    for name, added in [*field_added_in.items(), *executor_added_in.items()]:
+        if not oldest < added <= current:
+            problems.append(
+                f"{name}: added in {added}, which is not above {oldest} and at most {current}"
+            )
+    for name in field_added_in:
+        if fields.get(name, (None, None))[1] != "optional":
+            problems.append(f"{name}: a dated field must be optional, or raise the oldest version")
     return problems
 
 
@@ -107,6 +151,55 @@ class TheLock(unittest.TestCase):
             for version in versions:
                 with self.subTest(shape=name, version=version):
                     self.assertIn((CHANGELOG_WORDS[name], int(version)), named)
+
+
+class TheTablesOfLaterAdditions(unittest.TestCase):
+    """What lets Shuttle accept an older input version: each older shape is the current one less
+    what the tables date after it."""
+
+    def test_they_hold_for_the_repository_and_each_way_they_can_be_wrong_is_reported(self):
+        self.assertEqual(getattr(fixed, "OLDEST_INPUT_VERSION", None), 2)
+        schema = generate.request_schema()
+        locked = json.loads(read("lock.json"))["input"]
+        fields, drivers = fixed.FIELD_ADDED_IN, fixed.EXECUTOR_ADDED_IN
+        current = fixed.INPUT_VERSION
+
+        def problems(schema=schema, table=fixed.REQUEST_FIELDS, fields=fields, drivers=drivers):
+            return addition_problems(
+                schema, locked, table, fixed.OLDEST_INPUT_VERSION, fields, drivers
+            )
+
+        self.assertEqual(problems(), [])
+
+        properties = schema["properties"]
+        a_field = {**schema, "properties": {**properties, "added": {"type": "string"}}}
+        another = copy.deepcopy(properties["executor"]["oneOf"][0])
+        another["properties"]["name"]["const"] = "added"
+        choices = [*properties["executor"]["oneOf"], another]
+        a_driver = {**schema, "properties": {**properties, "executor": {"oneOf": choices}}}
+        required = {**fixed.REQUEST_FIELDS, "ticket": ("ticket", "always")}
+        not_the_lock = "is not the locked shape"
+        cases = [
+            ("a field with no row", {"schema": a_field}, not_the_lock),
+            ("a driver with no row", {"schema": a_driver}, not_the_lock),
+            ("a removed row", {"fields": {}}, not_the_lock),
+            (
+                "a row dated above the current version",
+                {"schema": a_driver, "drivers": {"added": current + 1}},
+                "added: added in",
+            ),
+            (
+                "a row dated at the oldest version",
+                {"fields": {**fields, "thread": fixed.OLDEST_INPUT_VERSION}},
+                "thread: added in",
+            ),
+            ("a dated field that is required", {"table": required}, "must be optional"),
+        ]
+        for label, stand_in, said in cases:
+            with self.subTest(label):
+                self.assertTrue(
+                    any(said in problem for problem in problems(**stand_in)), problems(**stand_in)
+                )
 
 
 class TheReadme(unittest.TestCase):

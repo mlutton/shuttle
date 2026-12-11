@@ -4,6 +4,15 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 3, record 15, exit codes 1: version 2 is accepted again
+
+No shape changed and no version rose. Shuttle accepts a document whose `format_version` is from the
+oldest accepted version, 2, to 3 (`README.md`, "Versions"). What a caller must do:
+
+- **Nothing, to keep sending version 3.**
+- **A caller still sending version 2 may.** Its records are version 15, which it has to accept, and a
+  document of version 2 that carries `ticket` is refused `unknown_field`.
+
 ## input 3, record 15, exit codes 1
 
 Runs can be limited in number, and a request can carry a ticket label. The limit is set on the host
