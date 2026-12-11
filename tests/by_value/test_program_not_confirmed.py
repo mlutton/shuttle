@@ -224,11 +224,16 @@ class Refused(unittest.TestCase):
         world.will_raise("files.identity", OSError("injected"), nth=4)
         self.check_the_closing_refusal(world)
 
-    def test_the_closing_calls_program_is_not_looked_at_when_nothing_else_would_ask_it(self):
+    def test_the_closing_calls_program_is_looked_at_only_when_the_call_would_otherwise_be_asked(
+        self,
+    ):
         world = closing.asked_thrice()
         scenes.run_in(world)
         self.assertEqual(world.counts["files.identity"], 4)  # the check's, and one at each call
-        world = scenes.scene()  # one call: asked nothing more after the instruction
+        world = closing.asked_thrice(first={"times_out": True})  # the closing call is not asked
+        scenes.run_in(world)
+        self.assertEqual(world.counts["files.identity"], 3)
+        world = scenes.scene()  # one call: the closing call is not part of the run
         scenes.run_in(world)
         self.assertEqual(world.counts["files.identity"], 2)
 
