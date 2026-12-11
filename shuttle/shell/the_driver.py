@@ -80,11 +80,9 @@ def gather(
 
 def unconfirmed_line(state: RunState) -> str | None:
     """None when the call about to start may start the program the check found; otherwise the line
-    that says why it may not (`program_not_confirmed`). Each call start asks: the found path is
-    resolved and its file read again here, fresh, and judged against the check's look by
-    `shuttle.core.program_held`. A look that raises, of whatever kind, is a program that could not
-    be looked at: refused, never an error of the run.
-    It is asked before anything of the call is made, so a refused call leaves nothing behind."""
+    that says why it may not (`program_not_confirmed`). A look that raises, of whatever kind, is a
+    program that could not be looked at: refused, never an error of the run. It is asked before
+    anything of the call is made, so a refused call leaves nothing behind."""
     world = state["world"]
     look = state.get("program_look")
     found = None if look is None else look["found_at"]
