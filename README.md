@@ -234,6 +234,33 @@ Gates and the closing freeze run in a scope with no box, so they see the whole m
 
 The path the check found is what starts. Every executor call is handed that path, never the name, so a program of the same name put earlier on `PATH` after the check does not run in its place. Two things follow for a command written as a path. A relative command with a slash is the file found from the folder Shuttle was started in, not a file inside the place. A `..` after a link is removed as text when the path is made absolute, so the file started is the one at the path as written out; where no file is there, the run ends `could_not_start`: reason `program_not_started` where the box shows that path (a real run shows it), `program_not_visible` where it does not.
 
+## Gaps in the boundary
+
+This says what happens to a gap found in the boundary around the executor (`GLOSSARY.md`). It does not change what the box promises: it is still not a security sandbox ("The executor's reach").
+
+A gap meets a test when, by the route it opens:
+
+- **a.** a receipt or other record of the run would be false;
+- **b.** an effect can reach something later pushed or published;
+- **c.** the boxed program can read a credential: a token or login file other than the one login a driver copies into the run area by design.
+
+A gap takes the outcome of the first row that matches, in the order written, unless the owner rules "accepted with an audit" (the last row).
+
+| The gap | Outcome |
+|---|---|
+| meets none of the three tests | no ticket |
+| meets test a | fix now, wherever Shuttle runs |
+| meets test b or c on a machine that holds none of the owner's data or logins, a route through that machine included | fix now |
+| only a program that means to get out would take the route, and the owner's access rules outside Shuttle already deny what it would reach | covered by outside protections |
+| the rest: meets test b or c only on a machine that holds the owner's data or logins | covered by a separate machine |
+| any gap the owner rules so | accepted with an audit |
+
+An audit here means that the gap stays open, with a way to check what it lets through until it is closed; it is not the Audit step or the Auditor of `docs/process.md`.
+
+"Covered by a separate machine" holds only while real runs go to a machine that holds none of the owner's data or logins. Until they do, a real run on a machine that holds them waits for the fix of every such gap that it could reach. If the separate machine ever holds them, every gap given this outcome is open again.
+
+How a review treats a gap is in `CODING_STANDARDS.md`, **Boundary gaps**.
+
 ## What a record says ran
 
 The receipt's `execution` group says which Shuttle wrote the record and which program was found for it to start.
