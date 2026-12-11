@@ -7,7 +7,7 @@ from typing import Final
 
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
-INPUT_VERSION = 3
+INPUT_VERSION = 4
 # The oldest input version a document may name. A document of a version from this one to
 # INPUT_VERSION is judged by the current checks and refused if it uses something added after the
 # version it names. A change that is not an addition raises this number.
@@ -16,7 +16,7 @@ OLDEST_INPUT_VERSION = 2
 # at the top of the request, and an executor driver. A name in neither is as old as the oldest. A
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3}
-EXECUTOR_ADDED_IN: dict[str, int] = {}
+EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
 RECORD_VERSION = 15
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.

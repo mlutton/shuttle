@@ -4,6 +4,16 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 4, record 15, exit codes 1
+
+A request can name the `pi` executor driver, which no real pi has yet been run with (`README.md` at the top of the repository, "Executor
+drivers"). The request shape's description is reworded; no field changed. The records and the exit
+codes are unchanged. What a caller must do:
+
+- **Nothing, to keep sending version 2 or 3.**
+- **Send input version 4 to name `pi`.** A document of version 2 or 3 that names it is refused
+  `unknown_executor`.
+
 ## input 3, record 15, exit codes 1: version 2 is accepted again
 
 No shape changed and no version rose. Shuttle accepts a document whose `format_version` is from the

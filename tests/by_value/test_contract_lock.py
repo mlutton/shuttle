@@ -52,6 +52,17 @@ def lock_problems(shapes, lock):
     return problems
 
 
+def older_description(description, version):
+    """The request schema's description as `version` published it. The description is inside the
+    locked hash, so a reworded one is dated here."""
+    if version >= 4:
+        return description
+    return description.replace(
+        "This is the shape of the current `format_version`.",
+        "The version is the document's own `format_version`.",
+    )
+
+
 def older_request_schema(schema, version, field_added_in, executor_added_in):
     """The request schema of `version` as the tables of later additions say it was."""
     properties = {
@@ -66,7 +77,8 @@ def older_request_schema(schema, version, field_added_in, executor_added_in):
     ]
     properties["executor"] = {**properties["executor"], "oneOf": drivers}
     properties["format_version"] = {"const": version}
-    return {**schema, "properties": properties}
+    description = older_description(schema["description"], version)
+    return {**schema, "description": description, "properties": properties}
 
 
 def addition_problems(schema, locked, fields, oldest, field_added_in, executor_added_in):

@@ -147,6 +147,8 @@ Shuttle's tests lock this. `lock.json` holds a hash of each shape beside the ver
 published at, and a test fails when a shape changes and its version does not. Each version also
 needs an entry in `CHANGELOG.md`. A test also rebuilds the request shape of each older accepted
 version from the current one and the two tables, and holds it to that version's row in `lock.json`.
+A reworded description of the request shape is inside its hash, so the rebuilding function dates it
+(`older_description` in `tests/by_value/test_contract_lock.py`).
 
 The hash is Shuttle's own, for its own lock: it is the SHA-256 of the shape without its
 `x-contract-version` member, as `json.dumps(shape, sort_keys=True, separators=(",", ":"),
