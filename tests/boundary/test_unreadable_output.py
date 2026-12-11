@@ -27,6 +27,27 @@ HALF_PAIR_REPLY = (
     r"""'{"type":"turn.completed","usage":{"input_tokens":2100,"cached_input_tokens":1000,"""
     r""""output_tokens":120}}'"""
 )
+TURN_DONE = (
+    r"""'{"type":"turn.completed","usage":{"input_tokens":2100,"cached_input_tokens":1000,"""
+    r""""output_tokens":120}}'"""
+)
+# a line of the instruction call's stream over the limit of a line (1 MiB)
+LONG_REPLY = (
+    """python3 -c 'import json; print(json.dumps({"type":"item.completed","item":"""
+    """{"type":"agent_message","text":"x"*(2<<20)}}))'; printf '%s\\n' """ + TURN_DONE
+)
+LONG_COMMAND_OUTPUT_THEN_A_SHORT_REPLY = (
+    """python3 -c 'import json; print(json.dumps({"type":"item.completed","item":"""
+    """{"type":"command_execution","command":"cat big","exit_code":0,"""
+    """"aggregated_output":"x"*(2<<20)}})); print(json.dumps({"type":"item.completed","""
+    """"item":{"type":"agent_message","text":"All done."}}))'; printf '%s\\n' """ + TURN_DONE
+)
+SHORT_REPLY_THEN_DEEP_LINE = (
+    r"""printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"All done."}}'; """
+    + DEEP_LINE
+    + "; printf '%s\\n' "
+    + TURN_DONE
+)
 
 
 class OutputTheDriverDoesNotTake(real_run.RealRun):
@@ -79,6 +100,35 @@ class OutputTheDriverDoesNotTake(real_run.RealRun):
         got = flat(receipt)["execution"]
         self.assertEqual(got["closing_tokens_in"], 1400)
         self.assertEqual(got["framework_tokens_in"], 2400)
+
+    def the_instruction_reply_cannot_be_told(self, *told):
+        receipt = self.run_it("statement_in_closing_call", "first-usage none", *told)
+        execution = receipt["execution"]
+        self.assertEqual(receipt["ending"]["ending"]["value"], "ended_by_itself")
+        self.assertEqual(execution["instruction_part"]["value"]["answer"], "cannot tell")
+        self.assertEqual(execution["final_message_kept"]["state"], "cannot tell")
+        self.assertEqual(self.closing_answer(receipt), "right_shape")
+        self.assertEqual(execution["standard_output_kept"]["state"], "value")
+
+    def test_a_reply_holding_half_a_surrogate_pair_cannot_be_told_in_the_record(self):
+        self.the_instruction_reply_cannot_be_told(f"first-at-end {HALF_PAIR_REPLY}")
+
+    def test_a_reply_after_which_a_line_is_nested_too_deep_cannot_be_told_in_the_record(self):
+        self.the_instruction_reply_cannot_be_told(f"first-at-end {SHORT_REPLY_THEN_DEEP_LINE}")
+
+    def test_a_reply_line_over_the_limit_of_a_line_cannot_be_told_in_the_record(self):
+        self.the_instruction_reply_cannot_be_told(f"first-at-end {LONG_REPLY}")
+
+    def test_a_command_output_line_over_the_limit_before_a_short_reply_cannot_be_told(self):
+        self.the_instruction_reply_cannot_be_told(
+            f"first-at-end {LONG_COMMAND_OUTPUT_THEN_A_SHORT_REPLY}"
+        )
+
+    def test_a_short_whole_reply_is_the_answer_and_the_kept_final_message_pinned(self):
+        receipt = self.run_it("statement_in_closing_call")
+        execution = receipt["execution"]
+        self.assertEqual(execution["instruction_part"]["value"]["answer"], "answered")
+        self.assertEqual(execution["final_message_kept"]["state"], "value")
 
 
 if __name__ == "__main__":

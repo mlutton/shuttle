@@ -157,12 +157,20 @@ def keep_output_file(
 
 
 def keep_output(
-    world: Operations, source: HeaderSource, files: OutputFiles, area: str | None = None
+    world: Operations,
+    source: HeaderSource,
+    files: OutputFiles,
+    area: str | None = None,
+    unread: tuple[str, ...] = (),
 ) -> StepResult:
-    """The results of keeping the standard output, the standard error and the final message."""
+    """The results of keeping the standard output, the standard error and the final message.
+    A kind named in `unread` is neither looked at nor copied, and its key is left out: it reads
+    "cannot tell"."""
     named = cast("Mapping[str, str]", files)
     kept: dict[str, dict[str, str] | str] = {}
     for kind in evidence.KINDS:
+        if kind in unread:
+            continue
         name = named.get(evidence.SOURCE_KEYS[kind])
         kept.update(keep_output_file(world, source, kind, name, area))
     return cast(StepResult, kept)
@@ -175,13 +183,18 @@ def keep_instruction_files(
     sent: str | None,
     left: str | None = None,
     area: str | None = None,
+    reply_unknown: bool = False,
 ) -> StepResult:
     """The instruction call's three output files, and the text it was sent when `sent` names it
     (None: the run asked once and has no such file, so the field reads "none"), and what it left
     at the statement's path when `left` names it (a run that asks more than once: not the statement, and
-    kept so it is not lost)."""
+    kept so it is not lost). When `reply_unknown`, the final message is not kept and reads
+    "cannot tell"."""
     kept: dict[str, dict[str, str] | str] = {}
-    kept.update(cast("Mapping[str, dict[str, str] | str]", keep_output(world, source, files, area)))
+    unread = ("final_message",) if reply_unknown else ()
+    kept.update(
+        cast("Mapping[str, dict[str, str] | str]", keep_output(world, source, files, area, unread))
+    )
     kept.update(keep_output_file(world, source, "instruction_sent", sent, area))
     kept.update(keep_output_file(world, source, evidence.LEFT_STATEMENT, left, area))
     return cast(StepResult, kept)
@@ -205,6 +218,7 @@ def keep_instruction_call(state: RunState) -> StepResult:
         None,
         run_area.statement_path(area),
         area if in_area else None,
+        the_driver.instruction_reply_unknown(state),
     )
     kept.update(cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""})))
     return kept
@@ -320,7 +334,15 @@ def step(state: RunState) -> None:
         early = cast(StepResult, dict(NO_INSTRUCTION_CALL))
     elif early is None:  # not kept before a closing call: keep it now
         left = run_area.statement_path(area) if twice and area else None
-        early = keep_instruction_files(world, source, files, None, left, area if in_area else None)
+        early = keep_instruction_files(
+            world,
+            source,
+            files,
+            None,
+            left,
+            area if in_area else None,
+            the_driver.instruction_reply_unknown(state),
+        )
         early.update(
             cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""}))
         )

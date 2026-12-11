@@ -121,6 +121,39 @@ class WhetherTheClosingCallIsMade(unittest.TestCase):
         self.assertEqual(len(set(fixed.CLOSING_NOT_ASKED)), len(fixed.CLOSING_NOT_ASKED))
 
 
+class WhetherTheInstructionReplyCannotBeTold(unittest.TestCase):
+    def function(self):
+        found = getattr(parts, "instruction_reply_unknown", None)
+        if found is None:
+            self.fail("parts has no instruction_reply_unknown")
+        return found
+
+    def test_a_run_of_three_calls_is_told_by_what_the_driver_said_and_the_write_that_followed(self):
+        unknown = self.function()
+        for found, expected in (
+            ("replied", False),
+            ("none", False),
+            ("unreadable", True),
+            (None, True),  # the stream was not read, the write failed or the box was not seen empty
+            ("anything else", True),
+        ):
+            with self.subTest(found=found):
+                self.assertEqual(unknown(False, "ok", found), expected)
+
+    def test_files_in_the_run_area_leave_the_old_answer_whatever_was_found_pinned(self):
+        unknown = self.function()
+        for found in ("replied", "none", "unreadable", None):
+            with self.subTest(found=found):
+                self.assertFalse(unknown(True, "ok", found))
+
+    def test_an_instruction_call_not_started_leaves_the_old_answer_whatever_was_found_pinned(self):
+        unknown = self.function()
+        for launch in ("failed", "program_not_started", "stopped_before", None):
+            for found in ("replied", "none", "unreadable", None):
+                with self.subTest(launch=launch, found=found):
+                    self.assertFalse(unknown(False, launch, found))
+
+
 class HowACallEnded(unittest.TestCase):
     def test_by_the_cause_and_the_exit_code(self):
         table_ = [

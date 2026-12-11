@@ -694,6 +694,89 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
         self.assertEqual(got["ending"]["ending"], "ended_by_itself")
 
 
+class WhenTheInstructionReplyCannotBeRead(unittest.TestCase):
+    """In a run of three calls the instruction call's reply is read from its event stream and
+    written to a file in Shuttle's private folder; when that could not be done the record says it
+    cannot tell, and a whole stream that holds no reply says there was none."""
+
+    ASKS = json.dumps(
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "Why? Done."}}
+    )
+
+    def stream(self, *lines):
+        return "".join(json.dumps(line) + "\n" for line in lines)
+
+    def written_by_the_run(self, world):
+        """The call numbers of the writes of the instruction call's reply file."""
+        calls = [args[0] for op, args, _ in world.log if op == "files.write_new"]
+        return [
+            n
+            for n, name in enumerate(calls, 1)
+            if name.endswith("-work/reply.json") and "instruction" in name
+        ]
+
+    def the_instruction_replys_write(self):
+        return self.written_by_the_run(self.run_clean(asked_thrice()))[0]
+
+    def run_clean(self, world):
+        scenes.run_in(world)
+        return world
+
+    def answers(self, world, code=0):
+        got, _, err = scenes.run_in(world)
+        self.assertEqual((got, err), (code, ""))
+        receipt = scenes.outcome(world)["receipt"]
+        execution = receipt["execution"]
+        kept = execution["final_message_kept"]
+        return (
+            execution["instruction_part"]["value"]["answer"],
+            kept if isinstance(kept, str) else kept["state"],
+            flat(receipt)["executor_driver"]["waiting_question"],
+        )
+
+    def asks_with(self, text):
+        event = {"type": "item.completed", "item": {"type": "agent_message", "text": text}}
+        return asked_thrice(first={"output": self.stream(event, {"type": "turn.completed"})})
+
+    def test_a_reply_that_cannot_be_written_is_not_known_and_nothing_is_kept(self):
+        nth = self.the_instruction_replys_write()
+        world = asked_thrice()
+        world.will_raise("files.write_new", OSError("injected"), nth=nth)
+        self.assertEqual(self.answers(world)[:2], ("cannot tell", "cannot tell"))
+
+    def test_a_reply_written_half_way_is_not_known_and_the_half_is_not_kept_or_given_to_the_driver(
+        self,
+    ):
+        nth = self.the_instruction_replys_write()
+        world = self.asks_with("Why? Done.")
+        world.will_stop_half_way("files.write_new", nth=nth)
+        answer, kept, question = self.answers(world)
+        self.assertEqual((answer, kept), ("cannot tell", "cannot tell"))
+        self.assertEqual(question, "cannot tell")
+
+    def test_a_call_whose_box_was_not_seen_empty_has_no_reply_looked_for(self):
+        world = asked_thrice()
+
+        def break_the_looking():
+            world.will_raise("boundary.show", OSError("injected"), nth=None)
+
+        world.on_call("processes.start", break_the_looking, nth=2)
+        self.assertEqual(self.answers(world, code=2)[:2], ("cannot tell", "cannot tell"))
+
+    def test_a_whole_stream_with_no_completed_turn_still_reads_no_answer_and_none_pinned(self):
+        world = asked_thrice(first={"output": self.stream({"type": "thread.started"})})
+        self.assertEqual(self.answers(world)[:2], ("no_answer", "none"))
+
+    def test_a_whole_stream_with_a_reply_still_reads_answered_and_the_message_kept_pinned(self):
+        answer, kept, question = self.answers(self.asks_with("Done."))
+        self.assertEqual((answer, kept), ("answered", "value"))
+        self.assertEqual(question, "none")
+
+    def test_a_reply_over_the_line_limit_cannot_be_told(self):
+        world = self.asks_with("x" * (2 << 20))
+        self.assertEqual(self.answers(world)[:2], ("cannot tell", "cannot tell"))
+
+
 class WhenTheSetupCallEndsTheRun(unittest.TestCase):
     """Each way the setup call can end the run before the instruction, on the simulated world."""
 

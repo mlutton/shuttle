@@ -8,7 +8,7 @@ whether the login's name is there, and whether each source the driver's setup ne
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from shuttle.core import boundary, decisions, program_held, run_area
+from shuttle.core import boundary, decisions, parts, program_held, run_area
 from shuttle.core.drivers import table
 from shuttle.core.drivers.interface import Driver
 from shuttle.core.shapes import (
@@ -130,6 +130,14 @@ def instruction_files(state: RunState) -> tuple[OutputFiles, bool]:
     if held is not None:
         return held, state["instruction_files_in_area"]
     return of(state["raw"]).output_files(state.get("run_area") or ""), True
+
+
+def instruction_reply_unknown(state: RunState) -> bool:
+    """Whether the record says "cannot tell" of the instruction call's reply (`shuttle.core.parts`)."""
+    _, in_area = instruction_files(state)
+    return parts.instruction_reply_unknown(
+        in_area, state["facts"].get("launch"), state.get("instruction_reply_found")
+    )
 
 
 def saved_output(

@@ -89,8 +89,8 @@ def _instruction_part(state: RunState) -> dict[str, object]:
         except OSError:
             looked = inside_area.UNLOOKED
     answer = "answered" if looked == "file" else "no_answer"
-    if looked == inside_area.UNLOOKED:
-        answer = fixed.CANNOT_TELL  # the file may be there: not "no answer"
+    if looked == inside_area.UNLOOKED or the_driver.instruction_reply_unknown(state):
+        answer = fixed.CANNOT_TELL  # the file may be there, or the reply not known whole
     return parts.part_record(
         True,
         None,
