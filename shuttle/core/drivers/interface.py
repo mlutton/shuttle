@@ -65,7 +65,9 @@ class Driver(Protocol):
         ...
 
     def check(self, settings: Settings, facts: DriverFacts) -> tuple[str, str] | None:
-        """(reason code, one line) when the run is refused, else None. It never opens a login."""
+        """(reason code, one line) when the run is refused, else None. It never opens a login.
+        `facts` holds what was seen of the tool and what the document asks for, its
+        kind and its memory limit among them (`DriverFacts`)."""
         ...
 
     def setup_requests(

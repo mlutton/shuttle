@@ -3,6 +3,7 @@ and why not, how a call ended and what the closing part's answer is. Nothing her
 """
 
 import importlib
+import itertools
 import json
 import os
 import sys
@@ -322,19 +323,29 @@ class TheDataAndTheDrivers(unittest.TestCase):
         with_statement = {k for k, expects in kinds.read_kinds(world.operations).items() if expects}
         self.assertLessEqual(takes, with_statement)
 
-    def test_only_the_codex_driver_declares_that_it_resumes(self):
-        self.assertEqual(
-            {name: d.RESUMES for name, d in table.DRIVERS.items()},
-            {"command": False, "codex": True},
-        )
+    def test_the_codex_driver_resumes_and_the_command_driver_does_not_unchanged(self):
+        self.assertIs(table.DRIVERS["codex"].RESUMES, True)
+        self.assertIs(table.DRIVERS["command"].RESUMES, False)
 
-    def test_a_driver_that_cannot_resume_has_nothing_to_ask_with(self):
-        with self.assertRaises(RuntimeError):
-            command.resume_launch({}, {}, "x")  # type: ignore[typeddict-item,arg-type]
-        with self.assertRaises(RuntimeError):
-            command.closing_output_files("/work")
-        with self.assertRaises(RuntimeError):
-            command.closing_reply([])
+    def test_each_driver_has_a_wording_exactly_when_it_resumes_unchanged(self):
+        for name, driver in table.DRIVERS.items():
+            with self.subTest(driver=name):
+                self.assertIs(type(driver.RESUMES), bool)
+                self.assertEqual(bool(driver.WORDING), driver.RESUMES)
+
+    def test_a_driver_that_cannot_resume_has_nothing_to_ask_with_unchanged(self):
+        calls = (
+            ("resume_launch", ({}, {}, "x")),
+            ("closing_output_files", ("/work",)),
+            ("closing_reply", ([],)),
+            ("call_reply", ([],)),
+            ("setup_launch", ({}, {})),
+            ("ran_command", ([], "x")),
+        )
+        cannot = [(name, driver) for name, driver in table.DRIVERS.items() if not driver.RESUMES]
+        for (name, driver), (function, arguments) in itertools.product(cannot, calls):
+            with self.subTest(driver=name, function=function), self.assertRaises(RuntimeError):
+                getattr(driver, function)(*arguments)
 
     def test_a_session_id_has_the_shape_of_the_tools_ids_or_it_is_not_one(self):
         good = ["0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0190A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B"]

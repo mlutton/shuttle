@@ -43,7 +43,7 @@ def let_go(path):
 class APoolOfOneRun(real_run.RealRun):
     def setUp(self):
         super().setUp()
-        self.driver = real_run.tool_driver_names()[0]
+        self.driver = real_run.TOOL_DRIVER
         home = os.path.join(self.root, "callers-home")
         self.make_the_callers_tool_home(self.driver, home)
         self.variables = {"HOME": home}

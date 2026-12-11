@@ -132,7 +132,7 @@ class TheExecutorsOutputIsKept(real_run.RealRun):
         self.held("standard-output", self.kept("standard-output"), "standard_output_kept")
 
     def test_a_tool_with_a_final_message_has_its_event_stream_message_and_errors_kept(self):
-        driver = real_run.tool_driver_names()[0]
+        driver = real_run.TOOL_DRIVER
         home = os.path.join(self.root, "home")
         login = real_run.table.DRIVERS[driver].login_path({"HOME": home})
         os.makedirs(os.path.dirname(login))

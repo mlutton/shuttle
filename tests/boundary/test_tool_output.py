@@ -68,7 +68,7 @@ class AToolThatPrintsALargeStream(real_run.RealRun):
         super().setUp()
         self.home = os.path.join(self.root, "home")
         # The stand-in is the tool's.
-        self.driver = real_run.tool_driver_names()[0]
+        self.driver = real_run.TOOL_DRIVER
         self.stand_in = STAND_IN.format(small=SMALL_EVENTS, long=ONE_LONG_LINE)
 
     def document_for_the_tool(self):

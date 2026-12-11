@@ -712,6 +712,20 @@ def standard_settings(raw: Mapping[str, Any]) -> tuple[bool | None, bool | None]
     )
 
 
+def driver_facts(raw: Mapping[str, Any], tool_found: bool, login_found: bool) -> DriverFacts:
+    """The facts for a driver's check, from a document whose shape was accepted and what was seen
+    of the tool and its login."""
+    network, changes = standard_settings(raw)
+    return {
+        "tool_found": tool_found,
+        "login_found": login_found,
+        "network": network,
+        "changes_allowed": changes,
+        "kind": raw["kind"],
+        "memory_limit_bytes": raw.get("memory_limit_bytes"),
+    }
+
+
 def copy_reply_to_statement(
     arrives: str,
     expects_statement: bool,

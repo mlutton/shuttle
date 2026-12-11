@@ -96,12 +96,16 @@ class LaunchSpec(TypedDict):
 
 
 class DriverFacts(TypedDict):
-    """What the shell found out for a driver's check; the driver's check reads these with the settings."""
+    """What a driver's check reads with the settings: what the shell found out, and what the
+    document asks for. The check also runs on a document an input check has refused, so `kind` may
+    be one Shuttle does not know."""
 
     tool_found: bool
     login_found: bool  # whether the name `login_path` gave is there; the login is never opened
     network: bool | None  # the document's standard settings; None when it gave none
     changes_allowed: bool | None
+    kind: str  # as the document gives it
+    memory_limit_bytes: int | None  # None when the document names no cap
 
 
 class LaunchContext(TypedDict):

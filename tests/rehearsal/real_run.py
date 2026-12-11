@@ -18,6 +18,7 @@ import unittest
 from shuttle.core import boundary, fixed, scope_names
 from shuttle.core.drivers import table
 
+import rehearsal.driver_fixtures as driver_fixtures
 import rehearsal.real_place as real_place
 import rehearsal.statements as statements
 import rehearsal.the_boundary as the_boundary
@@ -46,10 +47,7 @@ SYSTEM_PATH = ("/usr/bin", "/bin")
 INTERPRETER = os.path.realpath(sys.executable)
 INTERPRETER_FOLDERS = (os.path.realpath(sys.base_prefix),)
 
-
-def tool_driver_names():
-    """The names of the drivers whose tool is a program of its own, not the plain command."""
-    return sorted(name for name in table.DRIVERS if name != "command")
+TOOL_DRIVER = driver_fixtures.TOOL_DRIVER
 
 
 class RealRun(unittest.TestCase):
@@ -137,15 +135,8 @@ class RealRun(unittest.TestCase):
 
     def write_pool_limits(self, runs_at_once):
         """A limits file in the test's own folder, with the same figures for every pool."""
-        figures = {
-            "runs_at_once": runs_at_once,
-            "typical_run_seconds": 1200,
-            "retry_spread_seconds": 0,
-        }
-        # a tool driver's pool has the driver's name; the program's is never written here
-        pools = {pool: figures for pool in (*tool_driver_names(), "claude", "local")}
         with open(self.pool_limits, "w") as f:
-            json.dump({"format_version": 1, "pools": pools}, f)
+            json.dump(driver_fixtures.pool_limits(runs_at_once), f)
         os.chmod(self.pool_limits, 0o644)
 
     def start(self, doc, path_first=None, variables=None, form="run", root=None, command=None):
@@ -228,8 +219,11 @@ class RealRun(unittest.TestCase):
         return self.start(doc, None, {**(variables or {}), "PATH": path}, command=launcher)
 
     def make_the_callers_tool_home(self, driver, home):
-        """A made-up login and settings file where `driver` says the caller's own are."""
+        """A made-up login and settings file where `driver` says the caller's own are; nothing
+        for a driver that has no login."""
         login = table.DRIVERS[driver].login_path({"HOME": home})
+        if login is None:
+            return
         folder = os.path.dirname(login)
         os.makedirs(folder, exist_ok=True)
         for name, text in ((login, "a made-up stand-in, not a login\n"), ("config.toml", "\n")):
@@ -237,15 +231,17 @@ class RealRun(unittest.TestCase):
                 f.write(text)
 
     def document_for_a_tool(
-        self, kind="statement_in_closing_call", instruction="Do the task.", **extra
+        self,
+        kind="statement_in_closing_call",
+        instruction="Do the task.",
+        driver=TOOL_DRIVER,
+        **extra,
     ):
-        """A document for the first driver whose tool is a program of its own, of a kind that
+        """A document for `driver`, with the fields its test fixture gives, of a kind that
         expects a statement (its location is in this test's own folder) unless `kind` is plain.
         `extra` is added to the document."""
-        driver = tool_driver_names()[0]
         doc = self.document(self.script("unused.py", ""))
-        doc["executor"] = {"name": driver, "settings": {"model": "example-model"}}
-        doc["network"], doc["changes_to_place"] = "off", "allowed"
+        doc.update(driver_fixtures.fields(driver))
         if kind != "plain":
             self.expecting_a_statement(doc, os.path.join(self.root, "statement.json"), instruction)
             doc["kind"] = kind
