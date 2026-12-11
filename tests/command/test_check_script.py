@@ -139,7 +139,7 @@ class CheckScriptTest(unittest.TestCase):
         result = self.check(FAIL_STAGE="tests", FAIL_CODE="124")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(
-            self.last_line(result), "check: failed: tests (timed out after 20 seconds)"
+            self.last_line(result), "check: failed: tests (timed out after 45 seconds)"
         )
 
     def test_a_tests_stage_that_fails_for_another_reason_does_not_say_timed_out(self):
@@ -378,7 +378,7 @@ class SecondPassTest(unittest.TestCase):
         self.environment()
         result = self.check(FAIL_STAGE_312="tests", FAIL_CODE="124")
         self.assertEqual(
-            self.last_line(result), "check: failed: tests on 3.12 (timed out after 20 seconds)"
+            self.last_line(result), "check: failed: tests on 3.12 (timed out after 45 seconds)"
         )
 
     def test_unchanged_behaviour_a_failure_on_the_newer_python_stops_before_the_3_12_pass(self):
@@ -463,7 +463,7 @@ class SecondPassTest(unittest.TestCase):
 
     def test_the_header_and_the_readme_quote_the_lines_the_script_prints(self):
         refusal = "check: could not run: Python 3.12 is not available for the second tests pass:"
-        timed_out = "check: failed: tests on 3.12 (timed out after 20 seconds)"
+        timed_out = "check: failed: tests on 3.12 (timed out after 45 seconds)"
         building = "python 3.12 environment: building it in"
         self.environment()
         printed = [
