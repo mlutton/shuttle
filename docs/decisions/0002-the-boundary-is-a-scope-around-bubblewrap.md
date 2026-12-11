@@ -85,3 +85,5 @@ The owner ruled on 2026-12-01 to write up the gaps and stop. Three rounds of rev
 What holds: the guard refuses every form in its table, and every reach found in three rounds of review except the known gaps above, each a row of the table in `tests/by_value/test_only_the_scope_module_starts_a_scope.py`. What it does not claim: it does not hide the means from deliberate reflection inside one Python process. The two rows added by this amendment (a module read through another module's attribute, and the class of a started process) are marked as known gaps with the reason "deliberate reflection, accepted as a gap by the owner on 2026-12-01".
 
 This is an owner's exception for this guard only. `CODING_STANDARDS.md` has no provision for the owner accepting a gap: under **Rounds**, a way round a guard is always critical however unlikely, and the reviewer does not weigh it. The exception does not change that standard, and does not apply to any other guard.
+
+Since 2026-12-10, **Boundary gaps** (`CODING_STANDARDS.md`) lets the owner accept a gap in the boundary around the executor; it does not cover this or any other guard.
