@@ -7,7 +7,7 @@ from shuttle.core import decisions as core
 from shuttle.core import fixed
 
 GOOD = {
-    "format_version": 3,
+    "format_version": 4,
     "request_id": "req-1",
     "records_location": "/some/records",
     "thread": "t-1",

@@ -205,7 +205,7 @@ def request_schema():
         "title": "A Shuttle request: the input document",
         VERSION_KEY: fixed.INPUT_VERSION,
         "description": (
-            "The document a caller gives `run` and `check`. The version is the document's own "
+            "The document a caller gives `run` and `check`. This is the shape of the current "
             "`format_version`. What a schema cannot say is checked when Shuttle runs: that the "
             "instruction's hash is the hash of the instruction, that the place is a clean "
             "working copy, that each reference and the statement location are as described, "
