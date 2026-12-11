@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 
+from shuttle.core import place as git_place
 from shuttle.shell import own_commits
 from shuttle.world import real
 
@@ -93,9 +94,11 @@ class TheShellsTwoCalls(unittest.TestCase):
         real_place.make_checkout(main)
         place = os.path.join(os.path.realpath(tmp.name), "linked")
         real_place.make_linked_checkout(main, place)
+        environment = git_place.git_environment(os.environ["PATH"])
+        folders = real.OPERATIONS.git.git_folders(place, environment)
         state = {
             "world": real.OPERATIONS,
-            "raw": {"place": place},
+            "repository": git_place.recorded_repository({"at": place, "git_folders": folders}),
             "facts": {"stop": "confirmed" if confirmed else "not_confirmed"},
         }
         own_commits.before(state)
@@ -116,9 +119,10 @@ class TheShellsTwoCalls(unittest.TestCase):
     def test_a_place_that_cannot_be_read_before_cannot_be_told(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        nowhere = os.path.realpath(tmp.name)  # not a checkout
         state = {
             "world": real.OPERATIONS,
-            "raw": {"place": os.path.realpath(tmp.name)},  # not a checkout
+            "repository": {"git_dir": nowhere, "common_dir": nowhere, "work_tree": nowhere},
             "facts": {"stop": "confirmed"},
         }
         own_commits.before(state)

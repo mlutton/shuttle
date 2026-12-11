@@ -14,11 +14,9 @@ from shuttle.core.shapes import Pair, RunState
 
 
 def _where(state: RunState) -> tuple[str, dict[str, str]]:
-    world, raw = state["world"], state["raw"]
-    return (
-        world.boundary.resolve(raw["place"]),
-        place.git_environment(world.environment.read_variable("PATH")),
-    )
+    repository = state["repository"]
+    path = state["world"].environment.read_variable("PATH")
+    return repository["work_tree"], place.git_environment(path, repository)
 
 
 def before(state: RunState) -> None:

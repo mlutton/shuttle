@@ -584,7 +584,8 @@ class TheSweepInARun(unittest.TestCase):
         world.make_folder(TMP)
         stale(world, 8)
         stale(world, 9)
-        world.will_raise("files.look_at", RuntimeError("injected"), nth=3)
+        # the input check's look at the place's .git comes first, then two looks per area
+        world.will_raise("files.look_at", RuntimeError("injected"), nth=4)
         code, _, err = scenes.run_in(world)
         self.assertEqual(code, 0)
         self.assertEqual(
@@ -659,9 +660,13 @@ class TheSweepInARun(unittest.TestCase):
             "files.try_lock",
             "files.create_lock",
             "boundary.list_units",
-            "files.look_at",
         ):
             self.assertEqual(world.calls(operation), [], operation)
+        # the one look is the input check's, at the place's .git: no run area is looked at
+        self.assertEqual(
+            [arguments for arguments, _ in world.calls("files.look_at")],
+            [(f"{scenes.PLACE}/.git",)],
+        )
         self.assertEqual(err.getvalue(), "")
 
 

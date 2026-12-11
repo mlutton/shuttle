@@ -3,6 +3,10 @@
 Looking at the place and freezing it are done through the world's git operations
 (shuttle.core.shapes.GitOperations); what is found, and what to make of it, is decided here.
 
+The place's `.git` is where git looks for the repository, and an executor can write the place.
+So the git folders are found once, before any executor, and every later git call and box is
+given them; a place whose git folder could be moved from inside the place is refused.
+
 Every git call Shuttle makes is given exactly the environment built here, so it reads nothing of
 the caller's: not their global or system configuration, hooks, signing settings, identity,
 editor, ignore file or attributes, and never asks a question. Settings written in the place's
@@ -13,9 +17,16 @@ own repository configuration are overridden the same way (git reads configuratio
 import re
 from collections.abc import Sequence
 
-from shuttle.core import boundary, pairs
+from shuttle.core import boundary, pairs, refusals
 from shuttle.core.refusals import Found
-from shuttle.core.shapes import FreezeAnswer, PackageFacts, Pair, PlaceFacts, StepResult
+from shuttle.core.shapes import (
+    FreezeAnswer,
+    LookedPlace,
+    PackageFacts,
+    Pair,
+    Repository,
+    StepResult,
+)
 
 _INPUT = "input_check"
 
@@ -43,9 +54,10 @@ _NEUTRAL_DATE = "946684800 +0000"
 _NAMES_SHOWN = 3
 
 
-def git_environment(path: str | None) -> dict[str, str]:
+def git_environment(path: str | None, repository: Repository | None = None) -> dict[str, str]:
     """The whole environment of a git call: PATH (so git is found) and what makes the call
-    independent of the caller's configuration, with the neutral identity."""
+    independent of the caller's configuration, with the neutral identity. With `repository`,
+    git is told where the repository and its working tree are and never asks the place."""
     environment = {} if path is None else {"PATH": path}
     environment.update(
         {
@@ -70,7 +82,33 @@ def git_environment(path: str | None) -> dict[str, str]:
     for number, (name, value) in enumerate(_FIXED_SETTINGS):
         environment[f"GIT_CONFIG_KEY_{number}"] = name
         environment[f"GIT_CONFIG_VALUE_{number}"] = value
+    if repository is not None:
+        environment["GIT_DIR"] = repository["git_dir"]
+        environment["GIT_COMMON_DIR"] = repository["common_dir"]
+        environment["GIT_WORK_TREE"] = repository["work_tree"]
     return environment
+
+
+def movable_repository(at: str, git_link: bool, git_folders: Sequence[str]) -> bool:
+    """Whether something an executor can write decides where the repository of the place at `at`
+    is: its `.git` is a link, or a git folder lies in the place anywhere but at or under `.git`
+    (the box makes `.git` read-only, which does not stop a folder above a deeper one being
+    renamed). `at` and the folders are resolved."""
+    own = at.rstrip("/") + "/.git"
+    return git_link or any(
+        refusals.inside_folder(folder, at) and not refusals.inside_folder(folder, own)
+        for folder in git_folders
+    )
+
+
+def recorded_repository(facts: LookedPlace) -> Repository:
+    """What a run keeps of a place that may be run on: git names the place's own git folder
+    first and the shared one last, and the same folder is named once."""
+    return {
+        "git_dir": facts["git_folders"][0],
+        "common_dir": facts["git_folders"][-1],
+        "work_tree": facts["at"],
+    }
 
 
 def usable_place(place: object) -> bool:
@@ -84,7 +122,7 @@ def _shown(names: list[str]) -> str:
     return listed + (f" and {more} more" if more > 0 else "")
 
 
-def check_place(place: object, facts: PlaceFacts | None) -> Found | None:
+def check_place(place: object, facts: LookedPlace | None) -> Found | None:
     """The refusal for what looking at the place found, or None when the place may be run on.
 
     `facts` is None when the place could not be looked at (no usable path given). A nested
@@ -102,11 +140,23 @@ def check_place(place: object, facts: PlaceFacts | None) -> Found | None:
             f"the place {place!r} is not a folder that is there; give the path of a linked "
             "working copy of the repository",
         )
+    if movable_repository(facts["at"], facts["git_link"], facts["git_folders"]):
+        return _refused(
+            "place_not_a_git_checkout",
+            f"the place {place!r} has a .git that is a link, or a git folder inside it other than "
+            ".git; make a linked working copy with git worktree add, whose .git is a file",
+        )
     if not facts["is_checkout"] or not facts["head"]:
         return _refused(
             "place_not_a_git_checkout",
             f"the place {place!r} is not the top of a git working copy with a commit; give a "
             "checkout made for this run (for instance with git worktree add)",
+        )
+    if not facts["git_folders"]:
+        return _refused(
+            "place_not_a_git_checkout",
+            f"git cannot name the git folders of the place {place!r}; make a linked working copy "
+            "with git worktree add",
         )
     if facts["filtered"]:
         return _refused(
@@ -137,7 +187,7 @@ def _refused(reason: str, problem: str) -> Found:
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
-def opening_result(refusal: Found | None, facts: PlaceFacts | None, seconds: float) -> StepResult:
+def opening_result(refusal: Found | None, facts: LookedPlace | None, seconds: float) -> StepResult:
     """The opening fingerprint step's result: the place's own commit, taken after the checkout
     was confirmed clean. A place that is not clean now has no fingerprint."""
     if refusal or facts is None or facts["head"] is None:
@@ -196,6 +246,10 @@ def own_commits(
 # so an attribute naming a driver does nothing and a file is stored as the bytes on disk.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
 # place's as before. Only `update-ref` works in the place's own repository: it runs no filter.
+# The script is given the repository recorded before any executor in `GIT_DIR`,
+# `GIT_COMMON_DIR` and `GIT_WORK_TREE`. Everything it takes from that repository is read while
+# they are set; they are unset before the scratch repository is made, since `git init` would
+# take them for the repository to make.
 # A folder git cannot enter is a warning and not an error, so it is turned into a failure here,
 # as an unreadable file is. The script is the whole of the freeze's git work, so one scope with
 # one limit holds it. It is given the place, the opening commit, the reference and the message
@@ -211,12 +265,13 @@ trap 'rm -rf -- "$scratch"' EXIT
 objects=$(git rev-parse --path-format=absolute --git-path objects)
 format=$(git rev-parse --show-object-format)
 common=$(git rev-parse --path-format=absolute --git-common-dir)
+attributes=$(git rev-parse --path-format=absolute --git-path info/attributes)
+exclude=$(git rev-parse --path-format=absolute --git-path info/exclude)
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE
 git init -q --template= --object-format="$format" "$scratch/git"
 mkdir "$scratch/git/.git/info"
-for name in attributes exclude; do
-    from=$(git rev-parse --path-format=absolute --git-path "info/$name")
-    if [ -f "$from" ]; then cp -- "$from" "$scratch/git/.git/info/$name"; fi
-done
+if [ -f "$attributes" ]; then cp -- "$attributes" "$scratch/git/.git/info/attributes"; fi
+if [ -f "$exclude" ]; then cp -- "$exclude" "$scratch/git/.git/info/exclude"; fi
 export GIT_DIR="$scratch/git/.git" GIT_WORK_TREE="$1" GIT_OBJECT_DIRECTORY="$objects"
 export GIT_INDEX_FILE="$scratch/index"
 git read-tree "$2"

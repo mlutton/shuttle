@@ -28,7 +28,9 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
     opening = state["stand_ins"]["opening_fingerprint"]
     scopes = state["scopes"]
     scope = scopes.begin(kind)
-    environment = place.git_environment(world.environment.read_variable("PATH"))
+    environment = place.git_environment(
+        world.environment.read_variable("PATH"), state["repository"]
+    )
     for variable in boundary.BUS_VARIABLES:  # to reach the user's systemd
         value = world.environment.read_variable(variable)
         if value is not None:

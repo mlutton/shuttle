@@ -80,7 +80,7 @@ def reach_of(state: RunState, place_writable: bool) -> boundary.Reach:
     """The reach of a box of this run. The place is writable only when `place_writable` says so
     (the closing call's is not, whatever the document allowed the instruction)."""
     world, raw = state["world"], state["raw"]
-    seen = the_reach.shown(world, raw)
+    seen = the_reach.shown(world, raw, state["repository"])
     if seen is None:
         raise RuntimeError("no place: the document was not checked")
     source = state["facts"]["header_source"]

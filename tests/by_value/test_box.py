@@ -127,6 +127,18 @@ class TheBinds(unittest.TestCase):
                         ["--ro-bind"] * len(folders),
                     )
 
+    def test_the_places_dot_git_is_read_only_whether_the_git_folders_are_in_it_or_not(self):
+        for place_writable in (True, False):
+            for folders in ([], ["/work/place/.git"], ["/main/.git", "/main/.git/worktrees/p"]):
+                with self.subTest(place_writable=place_writable, folders=folders):
+                    reach = {**REACH, "git_folders": folders, "place_writable": place_writable}
+                    got = binds(boundary.box_arguments(reach))
+                    self.assertEqual(
+                        [k for k, _, d in got if d == "/work/place/.git"], ["--ro-bind"]
+                    )
+                    order = [d for _, _, d in got]
+                    self.assertLess(order.index("/work/place"), order.index("/work/place/.git"))
+
     def test_a_place_that_may_not_be_changed_is_read_only_and_the_run_area_stays_writable(self):
         got = binds(boundary.box_arguments({**REACH, "place_writable": False}))
         self.assertEqual([k for k, _, d in got if d == "/work/place"], ["--ro-bind"])
@@ -144,7 +156,14 @@ class TheBinds(unittest.TestCase):
         reach = {**REACH, "place_writable": False, "area": "/work/place/area"}
         got = binds(boundary.box_arguments(reach))
         order = [(k, d) for k, _, d in got if d.startswith("/work/place")]
-        self.assertEqual(order, [("--ro-bind", "/work/place"), ("--bind", "/work/place/area")])
+        self.assertEqual(
+            order,
+            [
+                ("--ro-bind", "/work/place"),
+                ("--ro-bind", "/work/place/.git"),
+                ("--bind", "/work/place/area"),
+            ],
+        )
 
     def test_a_git_folder_comes_after_the_tmp_bind_when_it_is_under_the_real_tmp(self):
         order = destinations(

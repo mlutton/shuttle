@@ -284,8 +284,10 @@ class TheClosingFreeze(unittest.TestCase):
         )
         scenes.run_in(world)
         (_, environment), _ = world.calls("git.freeze")[0]
+        recorded = {"git_dir": f"{PLACE}/.git", "common_dir": f"{PLACE}/.git", "work_tree": PLACE}
         self.assertEqual(
-            environment, {**place.git_environment("/bin"), "XDG_RUNTIME_DIR": "/run/user/1"}
+            environment,
+            {**place.git_environment("/bin", recorded), "XDG_RUNTIME_DIR": "/run/user/1"},
         )
         self.assertEqual(environment["GIT_COMMITTER_NAME"], "Shuttle")
 
