@@ -1,7 +1,7 @@
 """A stand-in for the pi tool, for `run_a_stand_in_tool` (rehearsal/real_run.py).
 
 The form of what it prints is that of pi's documentation for its JSON mode, as of 2026-12-11, and of
-the cleaned copies of two streams pi 1.8.0 printed on a real run, saved in `driver_fixtures/`
+the cleaned copies of streams pi 1.8.0 printed on a real run, saved in `driver_fixtures/`
 (`pi-1.8.0-*.jsonl`). Shuttle has not itself run the real tool.
 
 Each stand-in reads its instruction from standard input and its model servers from
