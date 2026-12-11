@@ -99,7 +99,7 @@ class ARunOnTheStandIn(real_run.RealRun):
             ("cannot tell", "cannot tell", "cannot tell"),
         )
 
-    def test_a_failed_call_ends_by_itself_with_no_counts_and_its_error_text_is_kept_as_printed(
+    def test_a_failed_call_ends_by_itself_with_no_counts_and_its_error_text_is_kept_as_printed_which_already_held(
         self,
     ):
         code, lines, err = self.run_it(pi_tool.FAILS_TO_REACH_THE_MODEL)

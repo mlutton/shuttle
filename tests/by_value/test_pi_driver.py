@@ -1,8 +1,8 @@
 """By value: the pi driver's settings, check, set-up, launch command and reading of the event stream.
 
 No test starts a process. Most event lines are made here in the form of pi's documentation for its
-JSON mode, with made-up counts. Two tests read the whole of a stream pi 1.8.0 printed on a real run
-(`rehearsal/driver_fixtures/`), the only files opened.
+JSON mode, with made-up counts. Two tests read the whole of a cleaned copy of a stream pi 1.8.0
+printed on a real run (`rehearsal/driver_fixtures/`), the only files opened.
 """
 
 import json
@@ -449,7 +449,7 @@ class OneCountThatCannotBeSummedLeavesTheOthers(Reading):
                 lines = [ended(reply(held=usage())), ended(reply(held=counts)), SETTLED]
                 self.assertEqual(self.tokens(lines), expected)
 
-    def test_a_count_of_the_most_a_record_holds_is_a_value(self):
+    def test_a_count_of_the_most_a_record_holds_is_a_value_as_it_already_was(self):
         at_most = reply(held=usage(MOST, 0, 0, 0))
         self.assertEqual(
             self.tokens([ended(at_most), SETTLED]),
@@ -530,7 +530,7 @@ def saved(name):
 
 
 class TheStreamsPi180PrintedOnARealRun(Reading):
-    """Saved byte for byte from a real run. Both read as the driver already read them: each test
+    """Cleaned copies, saved by a probe from a real run. Both read as the driver already read them: each test
     pins what held before the real streams were here."""
 
     def test_a_call_with_a_tool_use_is_summed_over_the_assistant_messages_alone_as_it_already_was(

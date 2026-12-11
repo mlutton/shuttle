@@ -2,7 +2,7 @@
 
 It offers the functions of `shuttle.core.drivers.interface`. Everything here is a decision over
 plain data. The form of the launch command and of the tool's folder is that of pi's documentation for
-1.8.0 as of 2026-12-11; the event stream is as pi 1.8.0 printed it on a real run, saved by a probe.
+1.8.0 as of 2026-12-11; the event stream is as pi 1.8.0 printed it on a real run, in cleaned copies saved by a probe.
 Shuttle has not itself run the real tool. An event or a message it does not know makes the token
 counts "cannot tell" rather than a guess.
 
