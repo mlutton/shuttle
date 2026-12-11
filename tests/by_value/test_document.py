@@ -2,9 +2,11 @@
 
 import copy
 import unittest
+from unittest import mock
 
 from shuttle.core import decisions as core
 from shuttle.core import fixed
+from shuttle.core.drivers import command, table
 
 GOOD = {
     "format_version": 3,
@@ -152,6 +154,74 @@ class ValidateDocument(unittest.TestCase):
         before = copy.deepcopy(doc)
         core.validate_document(doc)
         self.assertEqual(doc, before)
+
+
+def at_input_check(reason):
+    return {"reason": reason, "step": "input_check"}
+
+
+def naming(name, version=2):
+    """A document of `version` whose executor has this name."""
+    doc = with_change(format_version=version)
+    doc["executor"]["name"] = name
+    return doc
+
+
+class OlderInputVersions(unittest.TestCase):
+    def test_a_version_from_the_oldest_to_the_current_one_is_accepted_and_no_other(self):
+        for version in (2, fixed.INPUT_VERSION):
+            with self.subTest(version):
+                got = core.validate_document(with_change(format_version=version))
+                self.assertIsNone(got["refusal"], got["problem"])
+        for version in (1, fixed.INPUT_VERSION + 1, True, 2.0, "2", None):
+            with self.subTest(version):
+                got = core.validate_document(with_change(format_version=version))
+                self.assertEqual(got["refusal"], at_input_check("unknown_format_version"))
+                self.assertIn(f"from 2 to {fixed.INPUT_VERSION}", got["problem"])
+
+    def test_a_field_added_after_the_documents_version_is_unknown_to_it(self):
+        got = core.validate_document(with_change(format_version=2, ticket="x"))
+        self.assertEqual(got["refusal"], at_input_check("unknown_field"))
+        self.assertIn("ticket", got["problem"])
+        self.assertIn("3", got["problem"])
+        got = core.validate_document(with_change(format_version=3, ticket="x"))
+        self.assertIsNone(got["refusal"], got["problem"])
+
+    def test_an_older_document_is_otherwise_judged_by_the_current_checks(self):
+        not_an_object = with_change(format_version=2, executor="command")
+        no_name = with_change(format_version=2)
+        del no_name["executor"]["name"]
+        cases = [
+            ("unknown field", with_change(format_version=2, surprise=1), "unknown_field"),
+            ("no time limit", with_change(format_version=2, time_limit_seconds=0), "no_time_limit"),
+            ("executor not an object", not_an_object, "missing_setting"),
+            ("executor name missing", no_name, "unknown_executor"),
+            ("executor name a list", naming([]), "unknown_executor"),
+            ("executor name an object", naming({}), "unknown_executor"),
+            ("executor name a number", naming(1), "unknown_executor"),
+            ("executor name not known", naming("claude"), "unknown_executor"),
+        ]
+        for label, doc, reason in cases:
+            with self.subTest(label):
+                self.assertEqual(core.validate_document(doc)["refusal"], at_input_check(reason))
+
+    def test_a_driver_added_after_the_documents_version_is_unknown_to_it(self):
+        """A later version stood in for: one more driver, added in input version 4."""
+        with (
+            mock.patch.object(fixed, "INPUT_VERSION", 4),
+            mock.patch.object(fixed, "EXECUTOR_ADDED_IN", {"throwaway": 4}, create=True),
+            mock.patch.dict(table.DRIVERS, {"throwaway": command}),
+        ):
+            for version in (2, 3):
+                with self.subTest(version):
+                    got = core.validate_document(naming("command", version))
+                    self.assertIsNone(got["refusal"], got["problem"])
+                    got = core.validate_document(naming("throwaway", version))
+                    self.assertEqual(got["refusal"], at_input_check("unknown_executor"))
+                    self.assertIn("throwaway", got["problem"])
+                    self.assertIn("4", got["problem"])
+            got = core.validate_document(naming("throwaway", 4))
+            self.assertIsNone(got["refusal"], got["problem"])
 
 
 class ParseCommandLine(unittest.TestCase):

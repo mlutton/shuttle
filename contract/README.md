@@ -7,7 +7,7 @@ against the published shape; it does not import Shuttle's code.
 
 | File | What it is |
 |---|---|
-| `request.schema.json` | The input document a caller gives `python3 -m shuttle run` or `check`. Its version is the document's own `format_version`. |
+| `request.schema.json` | The input document a caller gives `python3 -m shuttle run` or `check`. Its version is the current `format_version`. |
 | `request-record.schema.json` | `<request id>.request.json`: the header, and the input document as the caller gave it, kept as text. |
 | `outcome.schema.json` | `<request id>.outcome.json`: the header and the receipt. |
 | `exit-codes.json` | The exit codes of the run form. |
@@ -29,6 +29,9 @@ A schema says what a document must look like, not what is true of the world. It 
 reference file has its hash, or that `statement_location` is free. Shuttle checks those when it
 runs, and `python3 -m shuttle check <document>` runs every check a run would make without
 starting the executor. A document that passes the schema can still be refused.
+
+The published request schema is the current version's. A document of an older version fails it on
+`format_version`, although Shuttle accepts an older version as "Versions" says.
 
 A caller can also test against the samples: `samples/requests/` holds a document of each kind, and
 `samples/outcomes/` the records those runs and the refusal of an unknown field leave. They are the
@@ -125,11 +128,25 @@ and `exit-codes.json` states its own version in `x-contract-version`.
   field or value included.
 - A change that removes a field, changes what a field means, or changes what a request must carry
   breaks a caller; the changelog entry says what the caller must do.
-- A caller refuses a version it does not know.
+- A caller refuses a version it does not know in what it reads: the records and the exit codes.
+
+Shuttle reads input documents of more than one version. The oldest accepted `format_version` is 2.
+A document that names an integer from it to the current version is judged by the current checks,
+and is refused if it uses something added after the version it names: a later field is
+`unknown_field`, a later driver `unknown_executor`, and the problem line names it and the version
+that added it. Any other `format_version` is refused `unknown_format_version`.
+
+- A change that adds a field at the top of the request, or a driver, records it with the input
+  version that adds it in `FIELD_ADDED_IN` or `EXECUTOR_ADDED_IN` (`shuttle/core/fixed.py`).
+- A change that is not an addition raises the oldest accepted version, drops the rows at or below
+  it, and its changelog entry says what the caller must do.
+- Those two tables date nothing else. A change that adds another kind of thing (a kind, a driver
+  setting, a value) extends this rule, or raises the oldest accepted version.
 
 Shuttle's tests lock this. `lock.json` holds a hash of each shape beside the version it was
 published at, and a test fails when a shape changes and its version does not. Each version also
-needs an entry in `CHANGELOG.md`.
+needs an entry in `CHANGELOG.md`. A test also rebuilds the request shape of each older accepted
+version from the current one and the two tables, and holds it to that version's row in `lock.json`.
 
 The hash is Shuttle's own, for its own lock: it is the SHA-256 of the shape without its
 `x-contract-version` member, as `json.dumps(shape, sort_keys=True, separators=(",", ":"),
