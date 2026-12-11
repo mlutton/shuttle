@@ -142,6 +142,17 @@ def closing_answer(reply: str | None, statement_state: str | None) -> str:
     return fixed.CANNOT_TELL
 
 
+def instruction_reply_unknown(in_area: bool, launch: object, found: str | None) -> bool:
+    """Whether what the instruction call replied cannot be told, in a run of three calls whose
+    instruction call was started (`launch` is "ok"; its files are then not in the run area, which
+    is `in_area` false). `found` is what the driver said of the call's whole event stream,
+    "replied" (and the reply was written whole) or "none", and is None when the stream was not
+    read, the reply could not be written, or the call's box was not seen empty. Anything else
+    cannot be told: the part's answer and the kept final message read "cannot tell", and nothing
+    is copied. A run of one or two calls, or an instruction call never started, is not asked."""
+    return not in_area and launch == "ok" and found not in ("replied", "none")
+
+
 # The keys of a part's record on the receipt, each with the type of its value (a word the
 # contract's generator reads) and whether every record has it. A key a call adds is added with
 # `add_to_part`, which refuses a name not here, so the published shape cannot miss a key.

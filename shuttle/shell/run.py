@@ -20,7 +20,7 @@ import contextlib
 import hashlib
 import json
 from collections.abc import Callable, Sequence
-from typing import TextIO
+from typing import TextIO, cast
 
 from shuttle import __version__
 from shuttle.core import (
@@ -271,6 +271,9 @@ def step_observe(state: RunState) -> None:
     files, in_area = the_driver.instruction_files(state)
     if not in_area:
         _keep_the_instruction_reply(state, files)
+    if the_driver.instruction_reply_unknown(state):
+        # a reply not known whole is not handed to the driver
+        files = cast(OutputFiles, {k: v for k, v in files.items() if k != "last_message"})
     saved = the_driver.saved_output(world, driver, area, record, files, in_area) if area else None
     if saved is None:
         saved = {"events": None, "last_message": None, "session_record": None}
@@ -305,7 +308,9 @@ def step_observe(state: RunState) -> None:
 def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:
     """The instruction call's reply, in a run of three calls: the last agent message of its own
     event stream, written to a file in its private folder once its box is seen empty, so that file
-    is kept as the caller's answer. A stream that holds none, or cannot be read, leaves none."""
+    is kept as the caller's answer. What the driver said is noted only when the stream was read
+    and the reply, where there is one, was written whole; otherwise nothing is noted and the
+    record says "cannot tell" (`shuttle.core.parts.instruction_reply_unknown`)."""
     world, facts = state["world"], state["facts"]
     events, reply = files.get("events"), files.get("last_message")
     if events is None or reply is None or not decisions.stop_is_confirmed(facts):
@@ -314,10 +319,13 @@ def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:
         found, text = the_driver.of(state["raw"]).call_reply(
             world.files.read_lines(events, the_driver.LINE_LIMIT)
         )
-        if found == "replied" and text is not None:
+        if found == "replied":
+            if text is None:
+                return
             world.files.write_new(reply, text)
     except OSError:
         return
+    state["instruction_reply_found"] = found
 
 
 def step_deliver(state: RunState) -> None:  # stand-in
