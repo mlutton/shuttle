@@ -1,7 +1,6 @@
 """By value: a further driver is taken by the table tests and the test support as they stand.
 
-A throwaway driver that refuses on the kind and the memory limit, with its fixture, is registered
-while a test runs. Its name sorts before the others, so anything that picked a driver by order
+The throwaway driver's name sorts before the others, so anything that picked a driver by order
 would pick it. These pin test support, not Shuttle.
 """
 

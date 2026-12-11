@@ -1,8 +1,7 @@
 """By value: a driver's check is told the request's kind and its memory limit.
 
-A throwaway driver, in the table only while a test runs, refuses on the two: it is the command
-driver with a check that first wants the kind `plain` and then a memory cap. It reads the facts
-with `.get`, so a fact that was not given is a refusal the test sees, not an error.
+The throwaway driver here reads those two facts with `.get`, so one that was not given is a
+refusal the test sees, not an error.
 """
 
 import importlib
