@@ -39,7 +39,7 @@ def refusal(
 
 def line(program: str | None, why: str) -> str:
     """The reason text of a run whose call was not started because of `refusal`'s answer."""
-    named = "the program" if program is None else f"the program at {program}"
+    named = "the program" if program is None else f"the program at {program!r}"
     if why == DIFFERS:
         said = "is not the file the check looked at"
     else:

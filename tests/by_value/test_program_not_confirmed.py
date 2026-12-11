@@ -71,7 +71,7 @@ class Refused(unittest.TestCase):
             self.assertEqual(receipt["execution"][kept]["state"], "none", kept)
         self.assertEqual(world.calls("files.hold_folder"), [])  # nothing of the call was prepared
         self.the_instruction_was_never_written(world)
-        self.assertEqual(receipt["execution"]["program_identity"]["state"], "value")
+        self.assertEqual(receipt["execution"].get("program_identity", {}).get("state"), "value")
         return got
 
     def test_a_program_replaced_before_the_setup_call_is_not_started_and_nothing_of_it_is_made(
@@ -229,13 +229,15 @@ class Refused(unittest.TestCase):
     ):
         world = closing.asked_thrice()
         scenes.run_in(world)
-        self.assertEqual(world.counts["files.identity"], 4)  # the check's, and one at each call
+        self.assertEqual(
+            world.counts.get("files.identity", 0), 4
+        )  # the check's, and one at each call
         world = closing.asked_thrice(first={"times_out": True})  # the closing call is not asked
         scenes.run_in(world)
-        self.assertEqual(world.counts["files.identity"], 3)
+        self.assertEqual(world.counts.get("files.identity", 0), 3)
         world = scenes.scene()  # one call: the closing call is not part of the run
         scenes.run_in(world)
-        self.assertEqual(world.counts["files.identity"], 2)
+        self.assertEqual(world.counts.get("files.identity", 0), 2)
 
     # -------------------------------------------------- pinned: unchanged behaviour
 
@@ -254,7 +256,7 @@ class WhatTheRecordSaysOfTheIdentity(unittest.TestCase):
     def pair_of(self, world):
         scenes.run_in(world)
         execution = scenes.outcome(world)["receipt"]["execution"]
-        return execution["program_identity"]
+        return execution.get("program_identity", {"state": "absent", "value": None})
 
     def test_a_program_found_and_looked_at_has_the_identity_as_a_value(self):
         pair = self.pair_of(scenes.scene())
@@ -285,14 +287,14 @@ class WhatTheRecordSaysOfTheIdentity(unittest.TestCase):
         scenes.run_in(world)
         receipt = scenes.outcome(world)["receipt"]
         self.assertEqual(receipt["ending"]["reason"]["value"], "place_missing")
-        self.assertEqual(receipt["execution"]["program_identity"]["state"], "value")
+        self.assertEqual(receipt["execution"].get("program_identity", {}).get("state"), "value")
 
     def test_the_check_form_makes_the_same_look(self):
         world = scenes.scene()
         check_form.check(
             scenes.DOCUMENT, io.StringIO(), io.StringIO(), world.operations, world.scopes_for
         )
-        self.assertEqual(world.counts["files.identity"], 1)  # read once, at the check's look
+        self.assertEqual(world.counts.get("files.identity", 0), 1)  # read once, at the check's look
         self.assertEqual(world.started, [])
 
 

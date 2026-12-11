@@ -89,6 +89,15 @@ class TheComparison(unittest.TestCase):
                 self.assertIn(words, text)
                 self.assertIn("new request id", text)
 
+    def test_a_path_with_a_newline_or_a_direction_control_is_written_escaped(self):
+        for program in ("/usr/bin/line\nbreak", "/usr/bin/bidi\u202eexe"):
+            for why in (program_held.DIFFERS, program_held.UNKNOWN):
+                with self.subTest(program=program, why=why):
+                    text = program_held.line(program, why)
+                    self.assertEqual(text.splitlines(), [text])
+                    self.assertTrue(text.isprintable())
+                    self.assertIn(repr(program), text)
+
 
 if __name__ == "__main__":
     unittest.main()
