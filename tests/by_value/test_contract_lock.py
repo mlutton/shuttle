@@ -53,8 +53,7 @@ def lock_problems(shapes, lock):
 
 
 def older_request_schema(schema, version, field_added_in, executor_added_in):
-    """The request schema of `version` as the tables of later additions say it was: the current
-    one without what they date after it, and with its own `format_version`."""
+    """The request schema of `version` as the tables of later additions say it was."""
     properties = {
         name: value
         for name, value in schema["properties"].items()
@@ -71,8 +70,7 @@ def older_request_schema(schema, version, field_added_in, executor_added_in):
 
 
 def addition_problems(schema, locked, fields, oldest, field_added_in, executor_added_in):
-    """What is wrong with the tables of later additions, given the current request schema, the
-    lock's rows for the input and the request's fields; empty when the tables hold."""
+    """What is wrong with the tables of later additions; empty when the tables hold."""
     current = schema[generate.VERSION_KEY]
     problems = []
     for version in range(oldest, current):
