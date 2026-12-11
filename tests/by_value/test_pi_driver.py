@@ -1,14 +1,17 @@
 """By value: the pi driver's settings, check, set-up, launch command and reading of the event stream.
 
-No test starts a process or opens a file. The event lines are made here in the form of pi's
-documentation for its JSON mode, with made-up counts.
+No test starts a process. Most event lines are made here in the form of pi's documentation for its
+JSON mode, with made-up counts. Some tests read the whole of a cleaned copy of a stream pi 1.8.0
+printed on a real run (`rehearsal/driver_fixtures/`), the only files opened.
 """
 
 import json
+import os
 import unittest
 
 from shuttle.core import decisions, pairs
 from shuttle.core.drivers import table
+from shuttle.core.tokens import MOST
 
 MODELS = "/caller/private/models.json"
 SETTINGS = {"provider": "example", "model": "vendor/example:7b", "models_file": MODELS}
@@ -23,6 +26,9 @@ FACTS = {
 AREA = "/tmp/area"
 COUNTS = ("tokens_in", "tokens_out", "tokens_cached")
 UNKNOWN = pairs.cannot_tell()
+SAVED = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rehearsal", "driver_fixtures"
+)
 
 
 class WithTheDriver(unittest.TestCase):
@@ -443,10 +449,30 @@ class OneCountThatCannotBeSummedLeavesTheOthers(Reading):
                 lines = [ended(reply(held=usage())), ended(reply(held=counts)), SETTLED]
                 self.assertEqual(self.tokens(lines), expected)
 
-    def test_a_sum_past_the_largest_count_is_cannot_tell(self):
-        large = reply(held=usage(output=2**63 - 1))
-        self.assertEqual(self.tokens([ended(large), SETTLED])[1], pairs.value(2**63 - 1))
-        self.assertEqual(self.tokens([ended(large), ended(large), SETTLED])[1], UNKNOWN)
+    def test_a_count_of_the_most_a_record_holds_is_a_value_as_it_already_was(self):
+        at_most = reply(held=usage(MOST, 0, 0, 0))
+        self.assertEqual(
+            self.tokens([ended(at_most), SETTLED]),
+            (pairs.value(MOST), pairs.value(0), pairs.value(0)),
+        )
+
+    def test_a_sum_of_tokens_in_past_the_most_is_cannot_tell_and_the_other_counts_stay(self):
+        past = reply(held=usage(MOST, 5, 1, 0))
+        self.assertEqual(
+            self.tokens([ended(past), SETTLED]), (UNKNOWN, pairs.value(5), pairs.value(1))
+        )
+
+    def test_one_count_past_the_most_is_cannot_tell(self):
+        past = reply(held=usage(0, MOST + 1, 0, 0))
+        self.assertEqual(
+            self.tokens([ended(past), SETTLED]), (pairs.value(0), UNKNOWN, pairs.value(0))
+        )
+
+    def test_a_sum_over_replies_past_the_most_is_cannot_tell(self):
+        large = reply(held=usage(0, MOST, 0, 0))
+        one = reply(held=usage(0, 1, 0, 0))
+        self.assertEqual(self.tokens([ended(large), SETTLED])[1], pairs.value(MOST))
+        self.assertEqual(self.tokens([ended(large), ended(one), SETTLED])[1], UNKNOWN)
 
     def test_a_number_too_long_to_read_is_a_line_that_is_not_an_object(self):
         long = b'{"type":"message_end","n":' + b"9" * 5000 + b"}"
@@ -496,6 +522,35 @@ class TheOtherFields(Reading):
         ):
             with self.subTest(label):
                 self.assertEqual(self.observe(lines)["group"]["activity"], expected)
+
+
+def saved(name):
+    with open(os.path.join(SAVED, name), "rb") as f:
+        return [(held, False) for held in f]
+
+
+class TheStreamsPi180PrintedOnARealRun(Reading):
+    """Cleaned copies, saved by a probe from a real run. Both read as the driver already read them: each test
+    pins what held before the real streams were here."""
+
+    def test_a_call_with_a_tool_use_is_summed_over_the_assistant_messages_alone_as_it_already_was(
+        self,
+    ):
+        group = self.observe(saved("pi-1.8.0-tool-call.jsonl"))["group"]
+        # `turn_end` and `agent_end` repeat the usage, so only the assistant messages are summed
+        self.assertEqual(group["tokens_in"], pairs.value(2773))
+        self.assertEqual(group["tokens_out"], pairs.value(32))
+        self.assertEqual(group["tokens_cached"], pairs.value(1394))
+        self.assertEqual(group["activity"], pairs.value(1))
+        for name in ("tool_version", "model", "effort", "session_id"):
+            with self.subTest(name):
+                self.assertEqual(group[name], UNKNOWN)
+
+    def test_a_call_to_a_server_that_was_not_reached_has_no_counts_as_it_already_had_none(self):
+        """The stream also holds types the driver does not list (a retry, an entry), which leave
+        the counts `cannot tell` by themselves; the `error` stop rule alone is the row of
+        `test_t5_every_reply_finished_and_has_usage`."""
+        self.assertEqual(self.tokens(saved("pi-1.8.0-unreachable.jsonl")), (UNKNOWN,) * 3)
 
 
 class TheInputVersionThatAddsIt(unittest.TestCase):

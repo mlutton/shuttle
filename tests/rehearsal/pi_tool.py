@@ -1,17 +1,35 @@
 """A stand-in for the pi tool, for `run_a_stand_in_tool` (rehearsal/real_run.py).
 
-The form of what it prints is that of pi's documentation for its JSON mode, as of 2026-12-11: no
-real pi has been run to make or confirm it.
+The form of what it prints is that of pi's documentation for its JSON mode, as of 2026-12-11, and of
+the cleaned copies of streams pi 1.8.0 printed on a real run, saved in `driver_fixtures/`
+(`pi-1.8.0-*.jsonl`). Shuttle has not itself run the real tool.
 
 Each stand-in reads its instruction from standard input and its model servers from
 `$PI_CODING_AGENT_DIR/models.json`, and writes what it saw into the place, as `SAW`: the hash of
 the models file, never its text. `PRINTS_THE_ADDRESS` is the control: it does show the address.
+`FAILS_TO_REACH_THE_MODEL` is a call that failed: every reply is an error, and the tool still
+settles and exits well, as the real one did with no server to reach.
 """
+
+import json
 
 # The driver's name, held here so a test that can start a process does not hold it itself
 # (by_value/test_no_pi_in_the_suite.py).
 DRIVER = "pi"
 SAW = "pi-saw.json"
+
+# A failed reply as the real one was printed: usage of zeros beside the error, so a driver that took
+# `error` for a finished reply would read zero counts. The text is made up; it is not the caller's
+# models-file text, so a test can tell it from that.
+ERROR_TEXT = "made-up failure text 6c1d: no model answered"
+FAILED_REPLY = {
+    "role": "assistant",
+    "content": [],
+    "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0},
+    "stopReason": "error",
+    "errorMessage": ERROR_TEXT,
+}
+FAILED_REPLIES = 4
 
 TOKENS_IN, TOKENS_OUT, TOKENS_CACHED = 144, 13, 32
 ACTIVITY = 1
@@ -78,6 +96,19 @@ with open("shown.txt", "w") as f:
     f.write(address)
 """
 
+_FAILS = f"""
+failed = json.loads({json.dumps(FAILED_REPLY)!r})
+user = {{"role": "user", "content": instruction}}
+say(type="session", version=3, id="made-up", cwd=os.getcwd())
+say(type="agent_start")
+say(type="turn_start")
+say(type="message_end", message=user)
+for _ in range({FAILED_REPLIES}):
+    say(type="message_end", message=failed)
+say(type="agent_end", messages=[], willRetry=False)
+"""
+
 SETTLED = _READS + _WORKS + _SETTLES
 ENDS_UNSETTLED = _READS + _WORKS
 PRINTS_THE_ADDRESS = _READS + _WORKS + _SETTLES + _SHOWS
+FAILS_TO_REACH_THE_MODEL = _READS + _FAILS + _SETTLES
