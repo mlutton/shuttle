@@ -62,7 +62,6 @@ def _filtered_paths(place: str, environment: Mapping[str, str]) -> list[str]:
 
 
 def _entries_outside(place: str, environment: Mapping[str, str], modes: Sequence[str]) -> list[str]:
-    """Paths of the index entries whose mode is not one of `modes`, each once."""
     listed = _git(place, environment, "ls-files", "-s", "-z")
     if listed.returncode != 0:
         raise OSError(f"git ls-files failed with status {listed.returncode}")

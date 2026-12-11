@@ -51,7 +51,7 @@ NEUTRAL_NAME = "Shuttle"
 _NEUTRAL_DATE = "946684800 +0000"
 
 # The modes of an index entry that is a file or a link. A place whose index holds an entry of any
-# other mode (a submodule's, or one git does not write today) is refused.
+# other mode is refused.
 PLAIN_MODES = ("100644", "100755", "120000")
 
 # How many names an explanation of what is unclean lists.

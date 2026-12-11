@@ -4,8 +4,7 @@ where their repository is.
 The freeze is run as it is, by `sh`, told where the repository is while the place's `.git` names
 another. The refusals are read from the real `check` form. For a place refused because its
 repository could be moved from inside it, a `git` put first on the PATH writes down every call:
-nothing that reads a commit or a file of the place is made. The same `git` shows that a place
-whose index holds a submodule entry is never asked for its status.
+nothing that reads a commit or a file of the place is made.
 """
 
 import importlib
@@ -164,7 +163,6 @@ class APlaceWithASubmoduleEntry(TheCallsOfAPlace):
     REFUSED = "check: refused: place_has_nested_repository"
 
     def an_entry(self, place, name="sub"):
-        """A submodule entry committed at `name`, with an empty folder where it is checked out."""
         head = git(place, "rev-parse", "HEAD")
         git(place, "update-index", "--add", "--cacheinfo", f"160000,{head},{name}")
         git(place, "commit", "-q", "--no-verify", "-m", "an entry")
