@@ -731,6 +731,174 @@ class AQuestionAsTheLastMessage(unittest.TestCase):
         self.assertEqual(examined, [])
 
 
+DEEP = b"[" * 200_000  # nested further than the parser goes
+HALF, OTHER_HALF = chr(0xD800), chr(0xDC00)  # each parses from its escape and is not text
+
+
+def event_line(held):
+    return (json.dumps(held).encode(), False)
+
+
+def message_line(text):
+    return event_line({"type": "item.completed", "item": {"type": "agent_message", "text": text}})
+
+
+def command_line(command, output, exit_code=0):
+    item = {"type": "command_execution", "command": command, "exit_code": exit_code}
+    return event_line({"type": "item.completed", "item": {**item, "aggregated_output": output}})
+
+
+def thread_line(thread_id):
+    return event_line({"type": "thread.started", "thread_id": thread_id})
+
+
+def turn_line(counts=None):
+    return event_line({"type": "turn.completed", **({"usage": counts} if counts else {})})
+
+
+class Reads(unittest.TestCase):
+    """A case here fails, rather than errs, when the driver does not read what it is handed."""
+
+    def read(self, call, *args):
+        try:
+            return call(*args)
+        except (RecursionError, ValueError) as error:
+            self.fail(f"not read: {type(error).__name__}")
+
+    def observe(self, events=(), record=()):
+        files = {"events": list(events), "last_message": None, "session_record": list(record)}
+        return self.read(codex.observe, SETTINGS, files)
+
+    def group(self, events=(), record=()):
+        return self.observe(events, record)["group"]
+
+
+class ALineNestedTooDeep(Reads):
+    EVENTS = ("tokens_in", "tokens_out", "tokens_cached", "activity", "session_id")
+    RECORD = ("tool_version", "model", "effort")
+    LIMITS = ("quota_level", "vendor_limit_reached", "vendor_limit_reset")
+
+    def files(self):
+        return (
+            as_lines(saved_text("events-finished.jsonl")),
+            as_lines(saved_text("session-record.jsonl")),
+        )
+
+    def test_in_the_event_stream_costs_what_the_stream_gives_and_no_more(self):
+        events, record = self.files()
+        got = self.group([*events, (DEEP, False)], record)
+        for name in self.EVENTS:
+            self.assertEqual(state_of(got[name]), ("cannot tell", None), name)
+        for name in (*self.RECORD, *self.LIMITS):
+            self.assertEqual(got[name]["state"], "value", name)
+
+    def test_in_the_session_record_costs_what_the_record_gives_and_no_more(self):
+        events, record = self.files()
+        got = self.group(events, [*record, (DEEP, False)])
+        for name in (*self.RECORD, *self.LIMITS):
+            self.assertEqual(state_of(got[name]), ("cannot tell", None), name)
+        for name in self.EVENTS:
+            self.assertEqual(got[name]["state"], "value", name)
+
+    def test_that_opens_as_a_completed_item_costs_the_activity_and_not_the_counts(self):
+        events, record = self.files()
+        line = b'{"type":"item.completed","item":' + DEEP
+        got = self.group([*events, (line, False)], record)
+        self.assertEqual(state_of(got["activity"]), ("cannot tell", None))
+        self.assertEqual(got["tokens_in"]["state"], "value")
+
+    def test_leaves_the_reply_and_the_command_unreadable(self):
+        lines = [message_line("done"), turn_line(), (DEEP, False)]
+        self.assertEqual(self.read(codex.closing_reply, lines), ("unreadable", None))
+        lines = [command_line("x", "out"), (DEEP, False)]
+        self.assertEqual(self.read(codex.ran_command, lines, "x"), ("unreadable", None))
+
+
+class AStringHoldingHalfASurrogatePair(Reads):
+    def test_as_a_reply_leaves_the_reply_unreadable_whatever_follows(self):
+        for label, lines in {
+            "alone": [message_line(HALF), turn_line()],
+            "then a good message": [message_line(HALF), message_line("done"), turn_line()],
+        }.items():
+            with self.subTest(label):
+                for reply in (codex.closing_reply, codex.call_reply):
+                    self.assertEqual(reply(lines), ("unreadable", None))
+
+    def test_as_the_output_of_the_command_that_ran_leaves_it_unreadable(self):
+        for label, lines in {
+            "alone": [command_line("x", HALF)],
+            "then a good run": [command_line("x", HALF), command_line("x", "out")],
+        }.items():
+            with self.subTest(label):
+                self.assertEqual(codex.ran_command(lines, "x"), ("unreadable", None))
+
+    def test_in_output_that_is_never_handed_on_changes_nothing_as_before(self):
+        for label, lines, found in (
+            ("a failed command", [command_line("x", HALF, 1)], ("failed", None)),
+            ("another command", [command_line("y", HALF)], ("not_seen", None)),
+        ):
+            with self.subTest(label):
+                self.assertEqual(codex.ran_command(lines, "x"), found)
+
+    def test_as_the_session_id_cannot_tell(self):
+        got = self.observe([thread_line(HALF)])
+        self.assertEqual(state_of(got["group"]["session_id"]), ("cannot tell", None))
+        self.assertEqual(got["session_ids"], {"named": 1, "differ": False, "unshaped": True})
+
+    def test_as_two_session_ids_names_none_that_differ(self):
+        got = self.observe([thread_line(HALF), thread_line(OTHER_HALF)])
+        self.assertEqual(state_of(got["group"]["session_id"]), ("cannot tell", None))
+        self.assertEqual(got["session_ids"], {"named": 2, "differ": False, "unshaped": True})
+
+    def test_as_a_session_id_before_a_good_one_cannot_tell_as_before(self):
+        got = self.group([thread_line(HALF), thread_line("t-1")])
+        self.assertEqual(state_of(got["session_id"]), ("cannot tell", None))
+
+    def test_in_the_session_record_cannot_tell(self):
+        record = [
+            event_line({"type": "session_meta", "payload": {"cli_version": HALF}}),
+            event_line({"type": "turn_context", "payload": {"model": HALF, "effort": HALF}}),
+        ]
+        got = self.group(record=record)
+        for name in ("tool_version", "model", "effort"):
+            self.assertEqual(state_of(got[name]), ("cannot tell", None), name)
+
+    def test_a_whole_pair_is_text_as_before(self):
+        face = chr(0x1F600)  # written to a line as the two halves of a pair
+        got = self.group([thread_line(face)])
+        self.assertEqual(state_of(got["session_id"]), ("value", face))
+
+
+class ATokenCountPastTheLargest(Reads):
+    """The largest is 2 to the 53rd power."""
+
+    NAMES = ("tokens_in", "tokens_out", "tokens_cached")
+
+    def states(self, *tokens_in):
+        lines = [
+            turn_line({"input_tokens": n, "output_tokens": 1, "cached_input_tokens": 0})
+            for n in tokens_in
+        ]
+        got = self.group(lines)
+        self.read(json.dumps, got)
+        return [state_of(got[name]) for name in self.NAMES]
+
+    def test_the_largest_itself_is_a_value_as_before(self):
+        self.assertEqual(self.states(2**53)[0], ("value", 2**53))
+
+    def test_one_above_it_cannot_tell_and_leaves_the_other_counts(self):
+        self.assertEqual(
+            self.states(2**53 + 1), [("cannot tell", None), ("value", 1), ("value", 0)]
+        )
+
+    def test_a_sum_that_passes_it_cannot_tell_and_leaves_the_other_counts(self):
+        for label, counts in (("by one", (2**53, 1)), ("very long", (int("9" * 4300),) * 2)):
+            with self.subTest(label):
+                self.assertEqual(
+                    self.states(*counts), [("cannot tell", None), ("value", 2), ("value", 0)]
+                )
+
+
 class TheDriverNamesNoEnding(unittest.TestCase):
     def test_nothing_in_the_driver_names_an_ending_or_a_reason_of_one(self):
         path = os.path.join(os.path.dirname(codex.__file__), "codex.py")
