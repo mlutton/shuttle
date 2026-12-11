@@ -89,6 +89,7 @@ CALLS = {
     "git.git_folders": ("/place", {}),
     "git.ref_tips": ("/place", {}),
     "git.commits_beyond": ("/place", {}, ["a" * 40]),
+    "git.commit_paths": ("/place", {}, "a" * 40),
     "git.freeze": (
         [
             "systemd-run",

@@ -16,7 +16,6 @@ own repository configuration are overridden the same way (git reads configuratio
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 
 from shuttle.core import boundary, pairs, refusals
 from shuttle.core.refusals import Found
@@ -129,12 +128,17 @@ def _shown(names: list[str]) -> str:
     return listed + (f" and {more} more" if more > 0 else "")
 
 
-@dataclass
 class _TrackedFolder:
-    first_path: str
-    end: int
-    children: dict[str, "_TrackedFolder"] = field(default_factory=dict)
-    entries: set[str] = field(default_factory=set)
+    """One folder met while grouping names: where its first spelling ends, its folders by folded
+    name, and the folded names of its entries that matter to the rule."""
+
+    __slots__ = ("children", "end", "entries", "first_path")
+
+    def __init__(self, first_path: str, end: int) -> None:
+        self.first_path = first_path
+        self.end = end
+        self.children: dict[str, _TrackedFolder] = {}
+        self.entries: set[str] = set()
 
 
 def git_shaped_folders(paths: Sequence[str]) -> list[str]:
