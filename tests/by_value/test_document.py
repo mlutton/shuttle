@@ -2,11 +2,9 @@
 
 import copy
 import unittest
-from unittest import mock
 
 from shuttle.core import decisions as core
 from shuttle.core import fixed
-from shuttle.core.drivers import command, table
 
 GOOD = {
     "format_version": 3,
@@ -204,24 +202,6 @@ class OlderInputVersions(unittest.TestCase):
         for label, doc, reason in cases:
             with self.subTest(label):
                 self.assertEqual(core.validate_document(doc)["refusal"], at_input_check(reason))
-
-    def test_a_driver_added_after_the_documents_version_is_unknown_to_it(self):
-        """A later version stood in for: one more driver, added in input version 4."""
-        with (
-            mock.patch.object(fixed, "INPUT_VERSION", 4),
-            mock.patch.object(fixed, "EXECUTOR_ADDED_IN", {"throwaway": 4}, create=True),
-            mock.patch.dict(table.DRIVERS, {"throwaway": command}),
-        ):
-            for version in (2, 3):
-                with self.subTest(version):
-                    got = core.validate_document(naming("command", version))
-                    self.assertIsNone(got["refusal"], got["problem"])
-                    got = core.validate_document(naming("throwaway", version))
-                    self.assertEqual(got["refusal"], at_input_check("unknown_executor"))
-                    self.assertIn("throwaway", got["problem"])
-                    self.assertIn("4", got["problem"])
-            got = core.validate_document(naming("throwaway", 4))
-            self.assertIsNone(got["refusal"], got["problem"])
 
 
 class ParseCommandLine(unittest.TestCase):

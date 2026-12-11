@@ -383,7 +383,11 @@ MOCKING_EXEMPT = {
         "it tests checks/report.py's main(), which takes no arguments and reaches its `run` and "
         "the standard streams as module-level names; passing them in is a change to checks/, not "
         "to the package"
-    )
+    ),
+    "by_value/test_later_input_version.py": (
+        "it stands in for a later input version, and the document check reads the version, the "
+        "table of added drivers and the driver table as module-level names when it runs"
+    ),
 }
 
 
