@@ -42,7 +42,7 @@ from shuttle.core.shapes import (
 
 # ---------------------------------------------------------------- the ending
 
-_LAUNCH = ("ok", "failed", "program_not_started", "stopped_before")
+_LAUNCH = ("ok", "failed", "program_not_started", "program_not_confirmed", "stopped_before")
 _WAIT = ("exited", "time_limit", "memory_limit", "stop_record", "signal", "error")
 _CNS = "could_not_start"
 _EF = "execution_failed"
@@ -74,7 +74,9 @@ def decide_ending(facts: Facts) -> Decision:
       input_check, executor_driver_check, pool: None, or the reason code of the refusal.
       gates: "ok", "no" or "failed". setup, opening_freeze: "ok" or "failed".
       launch: "ok", "failed" (the executor was never reported forked), "program_not_started" (it
-        was, and the program was never reported running) or "stopped_before".
+        was, and the program was never reported running), "program_not_confirmed" (the file at the
+        program's path was not the one the check looked at, so the call was never started) or
+        "stopped_before".
       wait: "exited", "time_limit", "memory_limit", "stop_record", "signal" or "error".
       stop: "confirmed" or "not_confirmed". closing_freeze, delivery: "ok" or "failed".
       closing_wait: only in a run that made a closing call or was stopped before it could be
@@ -104,6 +106,8 @@ def _decide(f: Facts) -> Decision:
         return _decision(_CNS, "launch_failed", "launch")
     if launch == "program_not_started":
         return _decision(_CNS, "program_not_started", "launch")
+    if launch == "program_not_confirmed":
+        return _decision(_CNS, "program_not_confirmed", "launch")
     if launch == "stopped_before":
         return _decision(_CNS, "stopped")
     if launch != "ok":
@@ -326,7 +330,8 @@ def _failed_before_launch(f: Mapping[str, object]) -> bool:
         or f.get("setup") == "failed"
         or f.get("opening_freeze") == "failed"
         or f.get("setup_call") not in (None, "ok")
-        or f.get("launch") in ("failed", "program_not_started", "stopped_before")
+        or f.get("launch")
+        in ("failed", "program_not_started", "program_not_confirmed", "stopped_before")
     )
 
 
@@ -966,6 +971,7 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "execution_commit": value,
         "program_found_at": value,
         "program_resolves_to": value,
+        "program_identity": value,
         "host": value,
         "started_at": value,
         "ended_at": value,
@@ -1031,14 +1037,22 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
     }
 
 
-def _program_pairs(look: ProgramLook | None) -> tuple[Pair, Pair]:
-    """(where the program was found, what that leads to). A step never reached looked for
-    nothing; one that raised before its look returned cannot tell."""
+def _program_pairs(look: ProgramLook | None) -> tuple[Pair, Pair, Pair]:
+    """(where the program was found, what that leads to, the identity of that file). A step never
+    reached looked for nothing; one that raised before its look returned cannot tell; a program
+    found whose file could not be looked at has an identity that cannot be told."""
     if look is None:
-        return pairs.none(), pairs.none()
+        return pairs.none(), pairs.none(), pairs.none()
     if not look["returned"]:
-        return pairs.cannot_tell(), pairs.cannot_tell()
-    return pairs.observed(look["found_at"]), pairs.observed(look["resolves_to"])
+        return pairs.cannot_tell(), pairs.cannot_tell(), pairs.cannot_tell()
+    identity = (
+        pairs.none()
+        if look["found_at"] is None
+        else pairs.cannot_tell()
+        if look["identity"] is None
+        else pairs.value(look["identity"])
+    )
+    return pairs.observed(look["found_at"]), pairs.observed(look["resolves_to"]), identity
 
 
 def _closing_reference(steps: Mapping[str, StepResult], request_id: str) -> Pair:
@@ -1218,12 +1232,13 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "retry_after_seconds": pairs.observed(facts.get("retry_after_seconds")),
     }
     commit = facts["execution_commit"]
-    found_at, resolves_to = _program_pairs(facts["program_look"])
+    found_at, resolves_to, identity = _program_pairs(facts["program_look"])
     saw: dict[str, Pair] = {
         "execution_version": pairs.observed(facts["execution_version"]),
         "execution_commit": pairs.cannot_tell() if commit is None else pairs.value(commit),
         "program_found_at": found_at,
         "program_resolves_to": resolves_to,
+        "program_identity": identity,
         "host": pairs.observed(facts["host"]),
         "started_at": pairs.observed(facts["started_at"]),
         "ended_at": pairs.observed(facts["ended_at"]),

@@ -17,7 +17,7 @@ OLDEST_INPUT_VERSION = 2
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 15
+RECORD_VERSION = 16
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -36,7 +36,12 @@ READINESS_CHECKS = ("run_command", "read_reference", "write_file")
 # Why the setup call is not made, from the first reason that applies (`parts.setup_decision`).
 # Why a check of the kind is not asked in a run (`shuttle.core.setup.asked_checks`).
 CHECK_NOT_ASKED = ("changes_to_place_not_allowed",)
-SETUP_NOT_ASKED = ("kind_without_setup_call", "driver_cannot_resume", "setup_call_not_made")
+SETUP_NOT_ASKED = (
+    "kind_without_setup_call",
+    "driver_cannot_resume",
+    "setup_call_not_made",
+    "program_not_confirmed",
+)
 
 # How the statement was asked for (`shuttle.core.parts`). A kind that expects none has no entry.
 STATEMENT_ASKED_BY = ("closing_call", "single_call")
@@ -49,6 +54,7 @@ CLOSING_NOT_ASKED = (
     "place_not_frozen",
     "vendor_limit_reached",
     "no_session_id",
+    "program_not_confirmed",
     "closing_folder_not_made",  # set by the step: the folder for the call's files could not be made
 )
 # How a call ended, as the part's record says it (`parts.how_a_call_ended`).
@@ -89,6 +95,7 @@ SETUP_ENDINGS = (
     "no_session_id_from_setup",
     "setup_limit_passed",
     "setup_call_not_made",
+    "program_not_confirmed",
     "stop_not_confirmed",
 )
 
@@ -189,6 +196,7 @@ REASONS_BY_ENDING = {
         "freeze_failed",
         "launch_failed",
         "program_not_started",
+        "program_not_confirmed",
         "stopped",
         "records_location_unusable",
         "execution_error",
@@ -258,6 +266,7 @@ STEPS_FOR_REASON = {
     "freeze_failed": ("opening_freeze",),
     "launch_failed": ("launch",),
     "program_not_started": ("launch",),
+    "program_not_confirmed": ("setup_call", "launch"),
     "stop_not_confirmed": ("stop_not_confirmed",),
     "closing_freeze_failed": ("closing_freeze",),
     "destination_changed": ("delivery",),
@@ -305,6 +314,7 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "execution_commit": ("text", _SEEN),
         "program_found_at": ("text", _SEEN),
         "program_resolves_to": ("text", _SEEN),
+        "program_identity": ("text", _SEEN),
         "host": ("text", _SEEN),
         "started_at": ("text", _SEEN),
         "ended_at": ("text", _SEEN),

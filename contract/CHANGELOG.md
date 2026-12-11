@@ -4,6 +4,23 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 4, record 16, exit codes 1
+
+The record says what Shuttle read of the program file when it checked, and a call is not started
+when the file at the program's path is no longer that one. The input and the exit codes are
+unchanged. What a caller must do:
+
+- **Accept record version 16.** One field is new, in the receipt's `execution` group:
+  `program_identity`, text, with the states `value`, `none` and `cannot tell`. Compare two for
+  equality and read nothing else from it: the device number in it may differ after a reboot or a
+  remount, with the file unchanged.
+- **Treat `could_not_start` with the reason `program_not_confirmed` as a refusal to start.** The
+  failed step is `setup_call` (the setup call) or `launch` (the instruction call); the program's
+  file was replaced, changed, gone or could not be looked at, and nothing of the call was made.
+  Send the request again with a new request id.
+- **Read a closing part that is not asked for `program_not_confirmed`.** The closing call was
+  refused the same way; the run keeps the instruction call's ending.
+
 ## input 4, record 15, exit codes 1
 
 A request can name the `pi` executor driver, which no real pi has yet been run with (`README.md` at the top of the repository, "Executor

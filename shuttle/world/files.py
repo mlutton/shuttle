@@ -281,6 +281,23 @@ def look_at(path: str) -> tuple[str, bool]:
     return kind, seen.st_uid == os.geteuid()
 
 
+def identity(path: str) -> str | None:
+    """What tells one file from another, and the same file before and after a change to it: the
+    device, inode, mode, size, modification time and change time (the last two in nanoseconds) of
+    what the name leads to. A change time moves with every write, rename over it, change of
+    mode or owner and link made or removed, and cannot be put back."""
+    try:
+        seen = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    if not stat.S_ISREG(seen.st_mode):
+        return None
+    return (
+        f"{seen.st_dev}:{seen.st_ino}:{seen.st_mode:o}:{seen.st_size}:"
+        f"{seen.st_mtime_ns}:{seen.st_ctime_ns}"
+    )
+
+
 # The descriptor of every lock this process holds, by the name of its file. A descriptor opened
 # with `O_CLOEXEC` is not inherited by a child that is started, so a child never keeps a lock alive.
 _held: dict[str, int] = {}
@@ -559,6 +576,7 @@ FILES = FileOperations(
     release_lock=release_lock,
     list_names=list_names,
     look_at=look_at,
+    identity=identity,
     hold_folder=hold_folder,
     look_in_held=look_in_held,
     hold_walked_folder=hold_walked_folder,

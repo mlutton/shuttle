@@ -43,7 +43,8 @@ def closing_decision(facts: Mapping[str, object]) -> tuple[bool, str | None]:
     ("exited", "time_limit", "memory_limit", "stop_record", "signal", "error"); stop and
     closing_freeze ("confirmed"/"ok" when seen so); stop_signal_seen; vendor_limit_reached (True,
     False or None when the tool did not say); session_id (text or None, from the instruction
-    call's own output). A fact that is missing does not hold.
+    call's own output); program_confirmed (True when the file the call would start is the one the
+    check looked at, `shuttle.core.program_held`). A fact that is missing does not hold.
     """
     if not facts.get("takes_closing_call"):
         return False, "kind_without_closing_call"
@@ -61,6 +62,8 @@ def closing_decision(facts: Mapping[str, object]) -> tuple[bool, str | None]:
     session = facts.get("session_id")
     if not isinstance(session, str) or not session:
         return False, "no_session_id"
+    if facts.get("program_confirmed") is not True:
+        return False, "program_not_confirmed"
     return True, None
 
 

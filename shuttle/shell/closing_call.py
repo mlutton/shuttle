@@ -195,7 +195,11 @@ def _read_the_reply(state: RunState, work: str, events: str | None) -> str:
 def step(state: RunState) -> None:
     flow = launch_executor.statement_flow(state)
     takes = state["raw"]["kind"] in kinds.read_closing_call_kinds(state["world"])
-    asked, reason = parts.closing_decision(_decision_facts(state, takes))
+    facts_so_far = _decision_facts(state, takes)
+    asked, reason = parts.closing_decision({**facts_so_far, "program_confirmed": True})
+    if asked:  # the program is looked at again only for a call that would otherwise be made
+        confirmed = the_driver.unconfirmed_line(state) is None
+        asked, reason = parts.closing_decision({**facts_so_far, "program_confirmed": confirmed})
     result: StepResult = {
         "asked_by": "" if flow == "" else flow,
         "instruction_part": _instruction_part(state),

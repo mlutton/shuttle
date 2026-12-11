@@ -216,6 +216,13 @@ def step(state: RunState) -> None:
     state["stand_ins"]["setup_call"] = result
     if not made_at_all or named is None:
         return
+    unconfirmed = the_driver.unconfirmed_line(state)
+    if unconfirmed is not None:  # before anything of the call is made, written or sent
+        result["setup_part"] = parts.part_record(
+            False, "program_not_confirmed", None, "no_answer", None
+        )
+        _end(state, "program_not_confirmed", unconfirmed)
+        return
     _, changes = decisions.standard_settings(raw)
     checks, not_asked = setup.asked_checks(named, changes)
     try:

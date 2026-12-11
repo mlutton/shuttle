@@ -84,7 +84,7 @@ class TheKindsAndTheirChecksAreData(unittest.TestCase):
                 self.assertEqual(parts.setup_decision(checks, resumes), expected)
         self.assertEqual(
             {why for _, _, (_, why) in rows if why},
-            set(fixed.SETUP_NOT_ASKED) - {"setup_call_not_made"},
+            set(fixed.SETUP_NOT_ASKED) - {"setup_call_not_made", "program_not_confirmed"},
         )
 
     def test_the_driver_that_resumes_owns_wording_and_the_one_that_cannot_has_none(self):
@@ -552,7 +552,9 @@ class TheEndingsOfTheSetupCall(unittest.TestCase):
 
     def test_the_new_reasons_each_sit_beside_the_one_step(self):
         for reason in fixed.SETUP_ENDINGS:
-            if reason != "stop_not_confirmed":
+            if reason == "program_not_confirmed":  # also the instruction call's: step `launch`
+                self.assertEqual(fixed.STEPS_FOR_REASON[reason], ("setup_call", "launch"))
+            elif reason != "stop_not_confirmed":
                 self.assertEqual(fixed.STEPS_FOR_REASON[reason], ("setup_call",))
         self.assertIn("setup_call", fixed.STEPS_BY_ENDING["could_not_start"])
 

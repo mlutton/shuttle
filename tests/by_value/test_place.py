@@ -434,6 +434,7 @@ class WhatTheReceiptSaysOfTheTwoFingerprints(unittest.TestCase):
                     "returned": True,
                     "found_at": "/usr/bin/tool",
                     "resolves_to": "/usr/bin/tool",
+                    "identity": "identity-of-the-tool",
                 },
                 "host": "h",
                 "input_hash": "x",
