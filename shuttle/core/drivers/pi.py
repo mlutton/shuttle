@@ -1,9 +1,10 @@
 """The pi driver: the executor driver for the pi command-line tool, run in its exit-when-done mode, once.
 
 It offers the functions of `shuttle.core.drivers.interface`. Everything here is a decision over
-plain data. The form of the launch command, of the tool's folder and of its event stream is that of
-pi's documentation for 1.8.0 as of 2026-12-11; no real pi has been run against this driver, and an
-event or a message it does not know makes the token counts "cannot tell" rather than a guess.
+plain data. The form of the launch command and of the tool's folder is that of pi's documentation for
+1.8.0 as of 2026-12-11; the event stream is as pi 1.8.0 printed it on a real run, saved by a probe.
+Shuttle has not itself run the real tool. An event or a message it does not know makes the token
+counts "cannot tell" rather than a guess.
 
 The caller's file of model servers is copied, never read here: it is already in the tool's own form,
 and its address is the caller's private setting.
@@ -30,6 +31,7 @@ from shuttle.core.shapes import (
     SetupRequest,
     StatementArrival,
 )
+from shuttle.core.tokens import MOST
 
 NAME = "pi"
 # The model runs on a server of the caller's own, not on a vendor's quota.
@@ -258,9 +260,6 @@ _COUNTS: dict[str, tuple[str, ...]] = {
     "tokens_out": ("output",),
     "tokens_cached": ("cacheRead",),
 }
-# The largest count believed. A larger one is no tool's, and a sum of such numbers can pass what a
-# record can be written with.
-_LARGEST = 2**63 - 1
 
 
 def _object(line: bytes) -> dict[str, Any] | None:
@@ -274,7 +273,7 @@ def _object(line: bytes) -> dict[str, Any] | None:
 def _count(held: object) -> int | None:
     if isinstance(held, bool) or not isinstance(held, int):
         return None
-    return held if 0 <= held <= _LARGEST else None
+    return held if 0 <= held <= MOST else None
 
 
 def _summed(usage: dict[str, Any], keys: tuple[str, ...]) -> int | None:
@@ -327,7 +326,7 @@ class _Events:
         for name, keys in _COUNTS.items():
             added, had = _summed(usage, keys), self.sums[name]
             total = None if added is None or had is None else had + added
-            self.sums[name] = None if total is None or total > _LARGEST else total
+            self.sums[name] = None if total is None or total > MOST else total
 
     def tokens(self) -> dict[str, Pair]:
         """A count is a value only when the whole stream is as expected and every reply gave what

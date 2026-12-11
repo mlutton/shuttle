@@ -99,6 +99,33 @@ class ARunOnTheStandIn(real_run.RealRun):
             ("cannot tell", "cannot tell", "cannot tell"),
         )
 
+    def test_a_failed_call_ends_by_itself_with_no_counts_and_its_error_text_is_kept_as_printed(
+        self,
+    ):
+        code, lines, err = self.run_it(pi_tool.FAILS_TO_REACH_THE_MODEL)
+        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        receipt = self.outcome()["receipt"]
+        group = flat(receipt)["executor_driver"]
+        self.assertEqual(
+            (group["tokens_in"], group["tokens_out"], group["tokens_cached"]),
+            ("cannot tell", "cannot tell", "cannot tell"),
+        )
+        with open(os.path.join(self.records, "r-1.standard-output.kept"), "rb") as f:
+            kept = f.read()
+        self.assertEqual(
+            receipt["execution"]["standard_output_kept"]["value"]["hash"],
+            hashlib.sha256(kept).hexdigest(),
+        )
+        printed = json.dumps({"type": "message_end", "message": pi_tool.FAILED_REPLY}).encode()
+        holding_the_text = [
+            held for held in kept.splitlines() if pi_tool.ERROR_TEXT.encode() in held
+        ]
+        self.assertEqual(holding_the_text, [printed] * pi_tool.FAILED_REPLIES)
+        self.assertEqual(holding_the_canary(self.records), [])
+        self.assertEqual(holding_the_canary(self.temporary), [])
+        reference = flat(receipt)["execution"]["closing_reference"]
+        self.assertEqual(self.frozen_files_holding_the_canary(reference), [])
+
     def test_the_address_in_the_models_file_is_in_nothing_shuttle_keeps(self):
         code, lines, err = self.run_it(pi_tool.SETTLED)
         self.assertEqual(lines[-1], "ended_by_itself", err)
