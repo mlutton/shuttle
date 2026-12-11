@@ -4,6 +4,18 @@ from shuttle.core import place
 from shuttle.core.shapes import Document, LookedPlace, Operations, PlaceFacts
 
 
+def _nothing_read(exists: bool, is_checkout: bool) -> PlaceFacts:
+    """The facts of a place of which no commit and no file was read."""
+    return {
+        "exists": exists,
+        "is_checkout": is_checkout,
+        "head": None,
+        "unclean": [],
+        "nested": [],
+        "filtered": [],
+    }
+
+
 def look(world: Operations, raw: Document) -> LookedPlace | None:
     """The place's facts, or None when the document names no place that can be looked at.
 
@@ -17,18 +29,14 @@ def look(world: Operations, raw: Document) -> LookedPlace | None:
         return None
     at = world.boundary.resolve(path)
     environment = place.git_environment(world.environment.read_variable("PATH"))
-    git_link = world.files.look_at(f"{at.rstrip('/')}/.git")[0] == "link"
+    try:
+        git_link = world.files.look_at(f"{at.rstrip('/')}/.git")[0] == "link"
+    except OSError:  # the place is not a folder, or cannot be entered: git is not asked
+        facts = _nothing_read(exists=world.files.is_folder(at), is_checkout=False)
+        return {**facts, "at": at, "git_link": False, "git_folders": []}
     git_folders = [] if git_link else world.git.git_folders(at, environment)
-    facts: PlaceFacts
     if place.movable_repository(at, git_link, git_folders):
-        facts = {
-            "exists": True,
-            "is_checkout": True,
-            "head": None,
-            "unclean": [],
-            "nested": [],
-            "filtered": [],
-        }
+        facts = _nothing_read(exists=True, is_checkout=True)
     else:
         facts = world.git.look_at_place(at, environment)
     return {**facts, "at": at, "git_link": git_link, "git_folders": git_folders}

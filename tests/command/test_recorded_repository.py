@@ -121,6 +121,17 @@ class WhichPlacesAreRefused(real_run.RealRun):
         self.assertEqual(verdict, "check: refused: place_not_a_git_checkout")
         self.assertEqual(calls, NAMING_THE_FOLDERS)
 
+    def test_a_place_that_is_a_file_is_missing_as_before(self):
+        place = real_place.write(self.root, "a-file", "not a folder\n")
+        self.assertEqual(self.check(place), ("check: refused: place_missing", []))
+
+    @unittest.skipIf(os.geteuid() == 0, "root enters any folder")
+    def test_a_place_that_cannot_be_entered_is_not_a_checkout_as_before(self):
+        place = self.a_checkout()
+        os.chmod(place, 0o600)
+        self.addCleanup(os.chmod, place, 0o700)
+        self.assertEqual(self.check(place), ("check: refused: place_not_a_git_checkout", []))
+
     def assert_passes(self, place):
         verdict, calls = self.check(place)
         self.assertNotIn("refused", verdict)
