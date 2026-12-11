@@ -129,9 +129,6 @@ def _shown(names: list[str]) -> str:
 
 
 class _TrackedFolder:
-    """One folder met while grouping names: where its first spelling ends, its folders by folded
-    name, and the folded names of its entries that matter to the rule."""
-
     __slots__ = ("children", "end", "entries", "first_path")
 
     def __init__(self, first_path: str, end: int) -> None:
@@ -313,7 +310,8 @@ def own_commits(
 # or the user's and the system's configuration say (those are not read: see `git_environment`),
 # so an attribute naming a driver does nothing and a file is stored as the bytes on disk.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
-# place's as before. Only `update-ref` and, afterwards, the listing of the commit's paths (`ls-tree`, which runs no filter) work in the place's own repository.
+# place's as before. Only `update-ref` and, afterwards, the listing of the commit's paths
+# (`ls-tree`, which runs no filter) work in the place's own repository.
 # The script is given the repository recorded before any executor in `GIT_DIR`,
 # `GIT_COMMON_DIR` and `GIT_WORK_TREE`. Everything it takes from that repository is read while
 # they are set; they are unset before the scratch repository is made, since `git init` would
