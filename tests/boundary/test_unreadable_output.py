@@ -53,7 +53,7 @@ class OutputTheDriverDoesNotTake(real_run.RealRun):
 
     def test_a_line_nested_too_deep_leaves_the_statement_and_the_own_commits_read(self):
         got = flat(self.run_it("statement_in_notice", f"first-at-end {DEEP_LINE}"))
-        self.assertEqual(got["executor_driver"]["executor_driver_name"], "codex")
+        self.assertEqual(got["executor_driver"]["executor_driver_name"], real_run.TOOL_DRIVER)
         self.assertIn(got["executor_driver"]["tool_made_own_commits"], (True, False))
         # the stand-in's final message is kept and judged: it is not a statement
         self.assertEqual(got["executor"]["statement_state"], "wrong_shape")

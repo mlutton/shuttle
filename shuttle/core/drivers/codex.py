@@ -408,7 +408,7 @@ def _encodes(text: str) -> bool:
     """Whether a string the tool gave can be written out as text."""
     try:
         text.encode()
-    except UnicodeEncodeError:
+    except ValueError:  # half a surrogate pair
         return False
     return True
 
