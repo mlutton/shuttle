@@ -13,7 +13,6 @@ the models file, never its text. `PRINTS_THE_ADDRESS` is the control: it does sh
 DRIVER = "pi"
 SAW = "pi-saw.json"
 
-# What the settled stand-in's two replies add up to, and its finished tool calls.
 TOKENS_IN, TOKENS_OUT, TOKENS_CACHED = 144, 13, 32
 ACTIVITY = 1
 
