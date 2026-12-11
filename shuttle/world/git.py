@@ -61,7 +61,23 @@ def _filtered_paths(place: str, environment: Mapping[str, str]) -> list[str]:
     return sorted({os.fsdecode(path) for path, value in triples if value != b"unspecified"})
 
 
-def look_at_place(place: str, environment: Mapping[str, str]) -> PlaceFacts:
+def _entries_outside(place: str, environment: Mapping[str, str], modes: Sequence[str]) -> list[str]:
+    listed = _git(place, environment, "ls-files", "-s", "-z")
+    if listed.returncode != 0:
+        raise OSError(f"git ls-files failed with status {listed.returncode}")
+    entries = [entry.partition(b"\t") for entry in listed.stdout.split(b"\0") if entry]
+    return list(
+        dict.fromkeys(
+            os.fsdecode(path)
+            for head, _, path in entries
+            if os.fsdecode(head.split(b" ")[0]) not in modes
+        )
+    )
+
+
+def look_at_place(
+    place: str, environment: Mapping[str, str], plain_modes: Sequence[str]
+) -> PlaceFacts:
     missing: PlaceFacts = {
         "exists": False,
         "is_checkout": False,
@@ -69,6 +85,7 @@ def look_at_place(place: str, environment: Mapping[str, str]) -> PlaceFacts:
         "unclean": [],
         "nested": [],
         "filtered": [],
+        "submodule_entries": [],
     }
     if not os.path.isdir(place):
         return missing
@@ -92,6 +109,19 @@ def look_at_place(place: str, environment: Mapping[str, str]) -> PlaceFacts:
             "unclean": [],
             "nested": [],
             "filtered": filtered,
+            "submodule_entries": [],
+        }
+    # before the status: comparing a submodule with its entry reads the repository at its path
+    submodule_entries = _entries_outside(place, environment, plain_modes)
+    if submodule_entries:
+        return {
+            "exists": True,
+            "is_checkout": True,
+            "head": head,
+            "unclean": [],
+            "nested": [],
+            "filtered": [],
+            "submodule_entries": submodule_entries,
         }
     status = _git(
         place,
@@ -112,6 +142,7 @@ def look_at_place(place: str, environment: Mapping[str, str]) -> PlaceFacts:
         "unclean": entries,
         "nested": _nested_repositories(place),
         "filtered": [],
+        "submodule_entries": [],
     }
 
 

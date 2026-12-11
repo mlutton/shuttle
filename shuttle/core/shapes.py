@@ -878,6 +878,9 @@ class PlaceFacts(TypedDict):
     unclean: list[str]  # names git reports as changed, or new and not ignored
     nested: list[str]  # folders, below the top, that hold a git repository of their own
     filtered: list[str]  # tracked paths with a `filter` attribute; when any, git looked no further
+    submodule_entries: list[
+        str
+    ]  # paths of index entries of a mode outside those the look was given; when any, git looked no further
 
 
 class LookedPlace(PlaceFacts):
@@ -923,8 +926,8 @@ class GitOperations:
     asks a question."""
 
     look_at_place: Callable[
-        [str, Mapping[str, str]], PlaceFacts
-    ]  # (place, environment); looks only, changes nothing there, not even the index; OSError when git cannot answer
+        [str, Mapping[str, str], Sequence[str]], PlaceFacts
+    ]  # (place, environment, the index modes of a file or a link); looks only, changes nothing there, not even the index; OSError when git cannot answer
     git_folders: Callable[
         [str, Mapping[str, str]], list[str]
     ]  # (place, environment): the place's own git folder and the one it shares with the checkout it was made from (the same folder for a plain checkout), absolute with links resolved, without duplicates; none when git cannot say. Looks only

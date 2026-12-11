@@ -1174,7 +1174,7 @@ class ContractCases:
 
     def look(self, where):
         environment = place.git_environment(self.harness.environment()["PATH"])
-        return self.world.git.look_at_place(where, environment)
+        return self.world.git.look_at_place(where, environment, place.PLAIN_MODES)
 
     def test_a_folder_that_is_not_there_has_no_facts_to_find(self):
         found = self.look(f"{self.harness.folder()}/absent")
@@ -1187,6 +1187,7 @@ class ContractCases:
                 "unclean": [],
                 "nested": [],
                 "filtered": [],
+                "submodule_entries": [],
             },
         )
 
@@ -1201,6 +1202,7 @@ class ContractCases:
                 "unclean": [],
                 "nested": [],
                 "filtered": [],
+                "submodule_entries": [],
             },
         )
 
@@ -1222,6 +1224,7 @@ class ContractCases:
                 "unclean": [],
                 "nested": [],
                 "filtered": [],
+                "submodule_entries": [],
             },
         )
 
@@ -1264,6 +1267,23 @@ class ContractCases:
         self.harness.edit(where, "new", "n\n")  # unclean, but not what is found
         found = self.look(where)
         self.assertEqual((found["filtered"], found["unclean"]), (["data.big"], []))
+
+    def test_a_submodule_entry_is_named_and_nothing_else_is_looked_at(self):
+        where, head = self.harness.checkout({"a": "1\n"})
+        self.harness.submodule(where, "inner")
+        self.harness.edit(where, "new", "n\n")  # unclean, but not what is found
+        self.assertEqual(
+            self.look(where),
+            {
+                "exists": True,
+                "is_checkout": True,
+                "head": head,
+                "unclean": [],
+                "nested": [],
+                "filtered": [],
+                "submodule_entries": ["inner"],
+            },
+        )
 
     def test_looking_changes_nothing_in_the_checkout_not_even_its_index(self):
         where, _ = self.harness.checkout({"a": "1\n", "b": "2\n"})

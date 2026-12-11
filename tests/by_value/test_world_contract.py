@@ -149,6 +149,7 @@ class SimulatedHarness:
 
     def submodule(self, where, name):
         self.world.places[where]["submodules"] = True
+        self.world.places[where]["submodule_entries"].append(name)
 
     def commit_everything(self, where):
         return self.world.commit_everything(where)
