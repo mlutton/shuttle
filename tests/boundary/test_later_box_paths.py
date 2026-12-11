@@ -174,6 +174,7 @@ class APathThatGoesThroughThePlace(real_run.RealRun):
         return proc.returncode, stdout.splitlines(), stderr
 
     def refused_records(self, location):
+        real_place.commit_everything(self.place)  # so the place is clean, links and all
         doc = self.a_document(records_location=location)
         code, lines, err = self.form(doc, "check")
         self.assertIn("check: refused: records_location_unusable", lines, err)
@@ -205,6 +206,7 @@ class APathThatGoesThroughThePlace(real_run.RealRun):
         os.mkdir(target)
         link = os.path.join(self.place, "shown-link")
         os.symlink(target, link)
+        real_place.commit_everything(self.place)
         doc = self.a_document()
         doc["reach"]["visible"].append(link)
         _, lines, err = self.form(doc, "check")
@@ -256,6 +258,7 @@ class AProgramInThePlaceNamedLikeOneShuttleStarts(real_run.RealRun):
                 _, err = proc.communicate(timeout=120)
                 self.assertFalse(os.path.exists(self.marker), self.ran())
                 self.assertEqual((proc.returncode, err), (0, ""))
+        self.assertTrue(os.path.exists(said))
         self.assertEqual(read(said), path)
 
     def ran(self):

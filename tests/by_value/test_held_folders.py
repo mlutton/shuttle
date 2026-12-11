@@ -65,6 +65,7 @@ class TheHeldFolders(unittest.TestCase):
     def test_a_held_folder_comes_before_a_deeper_read_only_bind_and_the_records_cover(self):
         found = {"references": ["/w/p/docs/ref"], "records": "/w/p/state/records"}
         order = [path for _, path in binds(**found)]
+        self.assertIn("/w/p/docs", order)
         self.assertLess(order.index("/w/p/docs"), order.index("/w/p/docs/ref"))
         argv = boundary.box_arguments({**REACH, **found})
         cover = max(at for at, part in enumerate(argv) if part == "/w/p/state/records")
