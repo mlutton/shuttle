@@ -84,7 +84,7 @@ CALLS = {
     "identity.runtime_folder": (),
     "identity.package_folder": (),
     "git.look_at_package": ("/place/shuttle", {}),
-    "git.look_at_place": ("/place", {}),
+    "git.look_at_place": ("/place", {}, ()),
     "git.git_folders": ("/place", {}),
     "git.ref_tips": ("/place", {}),
     "git.commits_beyond": ("/place", {}, ["a" * 40]),

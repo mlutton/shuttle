@@ -4,7 +4,8 @@ where their repository is.
 The freeze is run as it is, by `sh`, told where the repository is while the place's `.git` names
 another. The refusals are read from the real `check` form. For a place refused because its
 repository could be moved from inside it, a `git` put first on the PATH writes down every call:
-nothing that reads a commit or a file of the place is made.
+nothing that reads a commit or a file of the place is made. The same `git` shows that a place
+whose index holds a submodule entry is never asked for its status.
 """
 
 import importlib
@@ -71,7 +72,7 @@ class TheFreezeIsToldWhereTheRepositoryIs(unittest.TestCase):
         self.assertFalse(os.path.exists(marker))
 
 
-class WhichPlacesAreRefused(real_run.RealRun):
+class TheCallsOfAPlace(real_run.RealRun):
     def logging_git(self):
         """A folder holding a `git` that writes each call down and passes it on."""
         folder = os.path.join(self.root, "logging-git")
@@ -86,6 +87,11 @@ class WhichPlacesAreRefused(real_run.RealRun):
         os.chmod(wrapper, 0o755)
         return folder, log
 
+    def calls_in(self, place, log):
+        in_place = f"-C {os.path.realpath(place)} "
+        with open(log) if os.path.exists(log) else open(os.devnull) as f:
+            return [line[len(in_place) :] for line in f.read().splitlines() if in_place in line]
+
     def check(self, place):
         """(the check's verdict line, the calls of git it made in the place)."""
         folder, log = self.logging_git()
@@ -94,16 +100,15 @@ class WhichPlacesAreRefused(real_run.RealRun):
         proc = self.start(doc, path_first=folder, form="check")
         stdout, stderr = proc.communicate(timeout=60)
         self.assertEqual((proc.returncode, stderr), (0, ""), stdout)
-        in_place = f"-C {os.path.realpath(place)} "
-        with open(log) if os.path.exists(log) else open(os.devnull) as f:
-            calls = [line[len(in_place) :] for line in f.read().splitlines() if in_place in line]
-        return stdout.splitlines()[-2], calls
+        return stdout.splitlines()[-2], self.calls_in(place, log)
 
     def a_checkout(self):
         place = os.path.join(self.root, "a-place")
         real_place.make_checkout(place)
         return place
 
+
+class WhichPlacesAreRefused(TheCallsOfAPlace):
     def test_a_dot_git_that_is_a_link_is_refused_and_no_git_is_run_in_the_place(self):
         place = self.a_checkout()
         kept = os.path.join(self.root, "kept-outside.git")
@@ -149,6 +154,103 @@ class WhichPlacesAreRefused(real_run.RealRun):
         place = self.a_checkout()
         git(place, "init", "-q", f"--separate-git-dir={os.path.join(self.root, 'apart.git')}")
         self.assert_passes(place)
+
+
+def asked_for_status(calls):
+    return any(call.split()[0] == "status" for call in calls)
+
+
+class APlaceWithASubmoduleEntry(TheCallsOfAPlace):
+    REFUSED = "check: refused: place_has_nested_repository"
+
+    def an_entry(self, place, name="sub"):
+        """A submodule entry committed at `name`, with an empty folder where it is checked out."""
+        head = git(place, "rev-parse", "HEAD")
+        git(place, "update-index", "--add", "--cacheinfo", f"160000,{head},{name}")
+        git(place, "commit", "-q", "--no-verify", "-m", "an entry")
+        os.makedirs(os.path.join(place, name))
+
+    def a_repository_at(self, place, name="sub"):
+        real_place.make_checkout(os.path.join(place, name))
+
+    def assert_refused_without_status(self, place):
+        verdict, calls = self.check(place)
+        self.assertEqual(verdict, self.REFUSED)
+        self.assertFalse(asked_for_status(calls), calls)
+
+    def test_an_entry_whose_folder_is_empty_is_refused_and_no_status_is_asked(self):
+        place = self.a_checkout()
+        self.an_entry(place)
+        self.assert_refused_without_status(place)
+
+    def test_an_entry_with_a_repository_at_its_path_is_refused_and_no_status_is_asked(self):
+        place = self.a_checkout()
+        self.an_entry(place)
+        self.a_repository_at(place)
+        self.assert_refused_without_status(place)
+
+    def test_an_entry_outside_the_cone_of_a_sparse_index_is_refused_and_no_status_is_asked(self):
+        place = os.path.join(self.root, "sparse")
+        real_place.make_checkout(place, {"kept/a": "a\n", "out/b": "b\n"})
+        self.an_entry(place, "out/sub")
+        os.rmdir(os.path.join(place, "out", "sub"))
+        git(place, "sparse-checkout", "set", "--cone", "--sparse-index", "kept")
+        self.assertFalse(os.path.exists(os.path.join(place, "out")))
+        self.assert_refused_without_status(place)
+
+    def test_the_run_refuses_the_same_place_and_asks_for_no_status(self):
+        self.an_entry(self.place)
+        self.a_repository_at(self.place)
+        folder, log = self.logging_git()
+        doc = self.document(self.script("unused.py", ""))
+        code, stdout, stderr = self.run_to_the_end(doc, path_first=folder)
+        ending = self.outcome()["receipt"]["ending"]
+        self.assertEqual(
+            (ending["reason"]["value"], ending["failed_step"]["value"]),
+            ("place_has_nested_repository", "input_check"),
+            (code, stdout, stderr),
+        )
+        self.assertFalse(asked_for_status(self.calls_in(self.place, log)))
+
+    def test_a_filter_attribute_is_still_named_first_unchanged_behaviour(self):
+        place = os.path.join(self.root, "attributed")
+        real_place.make_checkout(place, {".gitattributes": "a filter=anything\n", "a": "a\n"})
+        self.an_entry(place)
+        verdict, calls = self.check(place)
+        self.assertEqual(verdict, "check: refused: place_has_filter_attribute")
+        self.assertFalse(asked_for_status(calls), calls)
+
+    def assert_looked_at_in_full(self, place, expected):
+        verdict, calls = self.check(place)
+        self.assertEqual(verdict, expected)
+        self.assertTrue(asked_for_status(calls), calls)
+
+    def test_a_gitmodules_file_with_no_entry_passes_unchanged_behaviour(self):
+        place = os.path.join(self.root, "listed")
+        real_place.make_checkout(place, {".gitmodules": '[submodule "x"]\n\tpath = x\n'})
+        self.assert_looked_at_in_full(place, "check: no refusal found")
+
+    def test_an_entry_removed_from_the_index_only_is_uncommitted_unchanged_behaviour(self):
+        place = self.a_checkout()
+        self.an_entry(place)
+        git(place, "rm", "-q", "--cached", "sub")
+        self.assert_looked_at_in_full(place, "check: refused: place_has_uncommitted_changes")
+
+    def test_a_repository_where_the_entry_was_removed_is_nested_unchanged_behaviour(self):
+        place = self.a_checkout()
+        self.an_entry(place)
+        git(place, "rm", "-q", "--cached", "sub")
+        self.a_repository_at(place)
+        self.assert_looked_at_in_full(place, self.REFUSED)
+
+    def test_an_executable_file_and_a_link_pass_unchanged_behaviour(self):
+        place = self.a_checkout()
+        os.chmod(real_place.write(place, "tool", "#!/bin/sh\n"), 0o755)
+        os.symlink("README", os.path.join(place, "link"))
+        real_place.commit_everything(place)
+        modes = {line.split()[0] for line in git(place, "ls-files", "-s").splitlines()}
+        self.assertEqual(modes, {"100644", "100755", "120000"})
+        self.assert_looked_at_in_full(place, "check: no refusal found")
 
 
 if __name__ == "__main__":

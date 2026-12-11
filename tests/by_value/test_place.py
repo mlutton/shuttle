@@ -48,6 +48,7 @@ def facts(**changes):
         "unclean": [],
         "nested": [],
         "filtered": [],
+        "submodule_entries": [],
         "at": "/p",
         "git_link": False,
         "git_folders": ["/repo/.git/worktrees/p", "/repo/.git"],
@@ -182,6 +183,17 @@ class TheRefusals(unittest.TestCase):
         self.assertIn("filter drivers are not supported", refusal["problem"])
         self.assertIn("'data.big'", refusal["problem"])
 
+    def test_a_submodule_entry_refuses_the_place_naming_its_path_before_nested_and_unclean(self):
+        found = facts(submodule_entries=["lib/dep"], unclean=["a"], nested=["inner"])
+        self.assertEqual(self.reason("/p", found), ("place_has_nested_repository", "input_check"))
+        refusal = place.check_place("/p", found)
+        self.assertIn("submodule entry at 'lib/dep'", refusal["problem"])
+        self.assertIn("remove the entry from the index", refusal["problem"])
+
+    def test_a_filter_attribute_is_named_before_a_submodule_entry_unchanged_behaviour(self):
+        found = facts(filtered=["data.big"], submodule_entries=["lib/dep"])
+        self.assertEqual(self.reason("/p", found), ("place_has_filter_attribute", "input_check"))
+
     def test_a_document_with_no_place_says_the_place_is_missing_from_it_not_none(self):
         refusal = place.check_place(None, None)
         self.assertEqual(refusal["reason"], "place_missing")
@@ -198,6 +210,7 @@ class TheRefusals(unittest.TestCase):
             facts(is_checkout=False),
             facts(nested=["x"]),
             facts(filtered=["x"]),
+            facts(submodule_entries=["x"]),
             facts(unclean=["x"]),
         ):
             reason, step = self.reason("/p", found)
@@ -206,7 +219,11 @@ class TheRefusals(unittest.TestCase):
 
     def test_the_problem_names_every_awkward_name_on_one_line_and_never_pastes_it_raw(self):
         for name in AWKWARD:
-            for found in (facts(unclean=[name]), facts(nested=[name])):
+            for found in (
+                facts(unclean=[name]),
+                facts(nested=[name]),
+                facts(submodule_entries=[name]),
+            ):
                 with self.subTest(name):
                     refusal = place.check_place(name, found)
                     self.assertTrue(refusal)

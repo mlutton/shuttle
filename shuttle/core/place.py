@@ -50,6 +50,10 @@ NEUTRAL_NAME = "Shuttle"
 # the same commit.
 _NEUTRAL_DATE = "946684800 +0000"
 
+# The modes of an index entry that is a file or a link. A place whose index holds an entry of any
+# other mode (a submodule's, or one git does not write today) is refused.
+PLAIN_MODES = ("100644", "100755", "120000")
+
 # How many names an explanation of what is unclean lists.
 _NAMES_SHOWN = 3
 
@@ -164,6 +168,13 @@ def check_place(place: object, facts: LookedPlace | None) -> Found | None:
             f"the place {place!r} has files with a filter attribute, for instance "
             f"{facts['filtered'][0]!r}; filter drivers are not supported and never run; remove "
             "the attribute from the repository",
+        )
+    if facts["submodule_entries"]:
+        return _refused(
+            "place_has_nested_repository",
+            f"the place {place!r} has a submodule entry at {_shown(facts['submodule_entries'])}; "
+            "submodules are not supported; remove the entry from the index, remove any "
+            "repository at that path, and commit",
         )
     if facts["nested"]:
         return _refused(

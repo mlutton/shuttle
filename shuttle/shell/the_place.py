@@ -13,6 +13,7 @@ def _nothing_read(exists: bool, is_checkout: bool) -> PlaceFacts:
         "unclean": [],
         "nested": [],
         "filtered": [],
+        "submodule_entries": [],
     }
 
 
@@ -38,5 +39,5 @@ def look(world: Operations, raw: Document) -> LookedPlace | None:
     if place.movable_repository(at, git_link, git_folders):
         facts = _nothing_read(exists=True, is_checkout=True)
     else:
-        facts = world.git.look_at_place(at, environment)
+        facts = world.git.look_at_place(at, environment, place.PLAIN_MODES)
     return {**facts, "at": at, "git_link": git_link, "git_folders": git_folders}
