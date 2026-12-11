@@ -1,6 +1,6 @@
-"""What the shell finds of the box's reach that exists before the run does.
+"""What the shell finds of the box's reach.
 
-The launch builds the box from it (the run area is added there) and the executor driver's check
+The run records it before any executor and every box is built from that record; the executor driver's check
 asks the core from it whether the box shows the program, so the two read the same paths.
 """
 
@@ -9,7 +9,8 @@ from typing import Any
 
 from shuttle.core import boundary, refusals
 from shuttle.core import place as git_place
-from shuttle.core.shapes import Operations, Repository
+from shuttle.core import run_area as run_area_decisions
+from shuttle.core.shapes import Operations, RecordedReach, Repository
 
 
 def resolver_file(world: Operations) -> str | None:
@@ -30,6 +31,27 @@ def account_folders(world: Operations) -> tuple[str, str | None]:
         world.boundary.resolve(world.identity.runtime_folder()),
         world.boundary.resolve(home) if home else None,
     )
+
+
+def record(
+    world: Operations,
+    raw: Mapping[str, Any],
+    repository: Repository,
+    run_area: str,
+    records_location: str,
+) -> RecordedReach:
+    """The paths every box of the run is built from, resolved once, before any executor exists."""
+    seen = shown(world, raw, repository)
+    if seen is None:
+        raise RuntimeError("no place: the document was not checked")
+    area = world.boundary.resolve(run_area)
+    return {
+        **seen,
+        "area": area,
+        "home": run_area_decisions.home_path(area),
+        "tmp": run_area_decisions.tmp_path(area),
+        "records": world.boundary.resolve(records_location),
+    }
 
 
 def shown(

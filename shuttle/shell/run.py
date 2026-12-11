@@ -65,6 +65,7 @@ from shuttle.shell import (
     stop_and_confirm_empty,
     tear_down,
     the_driver,
+    the_paths,
     wait_for_the_end,
 )
 
@@ -96,7 +97,9 @@ def step_read_and_validate_document(state: RunState) -> None:
 
 
 def read_and_validate_document(state: RunState) -> None:
-    """Read and validate the document; print nothing. The check form uses this one."""
+    """Read and validate the document; print nothing. The check form uses this one. It narrows
+    the PATH before anything is started, which needs the place the document names, and then says
+    which Shuttle is running, so that a refused run's outcome says which Shuttle wrote it."""
     facts = state["facts"]
     try:
         data = state["world"].files.read(state["document_path"])
@@ -108,6 +111,8 @@ def read_and_validate_document(state: RunState) -> None:
             f"cannot read the input document as JSON ({type(error).__name__}); nothing was done; give a readable JSON file"
         )
         return
+    state["caller_path"] = the_paths.narrow_path(state["world"], raw)
+    state["execution_commit"] = read_own_commit(state["world"])
     if isinstance(raw, dict) and "request_id" not in raw:
         raw = refusals.fill_request_id(raw, state["world"].identity.new_id())
     state["raw"] = raw
@@ -158,6 +163,13 @@ def step_claim_request_id(state: RunState) -> None:
     # begins is in this one record, and only these are finished.
     state["scopes"] = state["scopes_for"](source["request_id"], state["run_part"])
     header = decisions.build_header("request", source, state["run_part"], world.clock.timestamp())
+    real = the_paths.real_path_when_through_place(world, state["raw"], source["records_location"])
+    if real is not None:
+        facts["id_claim"] = "unusable"
+        state["problem"] = decisions.claim_problem(
+            "through_place", source["request_id"], source["records_location"], real
+        )
+        return
     try:
         records.claim_request_record(
             state["world"],
@@ -213,11 +225,13 @@ def driver_check(state: RunState, inputs_accepted: bool) -> tuple[str | None, st
     def looked(found_at: str | None, resolves_to: str | None) -> None:
         state["program_look"] = {"returned": True, "found_at": found_at, "resolves_to": resolves_to}
 
-    driver_facts, program = the_driver.gather(world, raw, inputs_accepted, looked)
+    driver_facts, program = the_driver.gather(
+        world, raw, inputs_accepted, looked, state["caller_path"]
+    )
     return decisions.executor_driver_check(
         raw["executor"],
         names,
-        launch_executor.caller_environment(world, names),
+        launch_executor.caller_environment(world, names, state["caller_path"]),
         driver_facts,
         program,
     )
@@ -559,8 +573,6 @@ def _the_run(steps: Sequence[tuple[str, Callable[[RunState], None]]], state: Run
     """
     try:
         _install_handlers(state)
-        # once, before any step can refuse, so a refused run's outcome says which Shuttle wrote it
-        state["execution_commit"] = read_own_commit(state["world"])
         for name, step in steps:
             state["facts"].update(decisions.facts_after_signal(state["facts"], state["signal"]))
             if decisions.step_runs(name, state["facts"]):

@@ -39,7 +39,7 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
 
     run = FreezeRun(
         raw.get("freeze_limit_seconds") or raw["time_limit_seconds"],
-        raw["place"],
+        state["repository"]["work_tree"],
         opening["fingerprint"],
         source["request_id"],
         environment,

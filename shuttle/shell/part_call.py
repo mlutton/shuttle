@@ -48,7 +48,7 @@ def make_the_call(
     sent, standard_output, standard_error = files
     names = raw.get("environment", [])
     reach = launch_executor.reach_of(state, place_writable)
-    environment = launch_executor.tool_environment(state)
+    environment, box_path = launch_executor.tool_environment(state)
     scopes = state["scopes"]
     scope = scopes.begin(kind)
     report = world.processes.open_report()  # from here only `start` can fail, and it closes it
@@ -68,6 +68,7 @@ def make_the_call(
                 sent,
                 standard_output,
                 standard_error,
+                box_path,
             ),
         )
         cause = wait_for_the_end.wait_for(state, process)

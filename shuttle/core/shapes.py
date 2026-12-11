@@ -459,6 +459,21 @@ class Repository(TypedDict):
     work_tree: str
 
 
+class RecordedReach(TypedDict):
+    """A run's reach as recorded before any executor: `shuttle.core.boundary.Reach` without what
+    each box says for itself, whether the place is writable."""
+
+    place: str
+    references: Sequence[str]
+    visible: Sequence[str]
+    git_folders: Sequence[str]
+    resolver: str | None
+    area: str
+    home: str
+    tmp: str
+    records: str
+
+
 class RunState(TypedDict, total=False):
     """The shell's state of one run, built up step by step."""
 
@@ -543,6 +558,11 @@ class RunState(TypedDict, total=False):
     setup_reply: str  # the file the setup call's reply was written to, in `setup_work`
     # set by the opening fingerprint; every later git call and box takes the repository from here
     repository: Repository
+    # set with it: the paths a box is built from, resolved before any executor, so that what an
+    # executor does to the names that led to them moves no later box
+    reach: "RecordedReach"
+    # the caller's own PATH, kept before Shuttle narrowed the one it starts programs with
+    caller_path: str | None
     # where the place's references led before the executor started; None when git could not say
     tips_before: list[str] | None
     executor_driver_observations: ExecutorDriverGroup
@@ -573,6 +593,9 @@ class NotARegularFile(OSError):
 class FileOperations:
     """Files, by name. Text is UTF-8."""
 
+    # a path that is not absolute is taken from the working folder; a name that is not there is
+    # gone through as written; never raises
+    follow: Callable[[str], "Followed"]
     read: Callable[[str], bytes]  # a regular file, or a link to one; raises OSError
     # (FileNotFoundError, IsADirectoryError, NotARegularFile for a pipe, a device, a socket, a
     # link to one of those), and never waits on what is there
@@ -745,9 +768,9 @@ class ScopeMeans:
 class ProcessOperations:
     """Child processes. The handle is whatever `ScopeMeans.start_process` returns."""
 
-    find_program: Callable[
-        [str], str | None
-    ]  # where a command is found and can be run: its absolute path as found (a link is not followed), or None
+    # (command, the PATH to look in; the process's own when left out or None): where a command is
+    # found and can be run, its absolute path as found (a link is not followed), or None
+    find_program: Callable[..., str | None]
     poll: Callable[[Process], int | None]  # None while running; negative: ended by that signal
     wait: Callable[
         [Process, float], int | None
@@ -809,6 +832,9 @@ class SignalOperations:
 @dataclass(frozen=True, slots=True)
 class EnvironmentOperations:
     read_variable: Callable[[str], str | None]  # None when the variable is not set
+    use_path: Callable[
+        [str], None
+    ]  # make this the PATH of this process: what every program it starts afterwards is found with
 
 
 @dataclass(frozen=True, slots=True)
@@ -864,12 +890,22 @@ class LookedPlace(PlaceFacts):
     git_folders: list[str]  # as `GitOperations.git_folders`; none for a `.git` link
 
 
+class Followed(TypedDict):
+    """A path followed one name at a time, as the kernel follows it."""
+
+    links: list[str]  # where each link met is, with the links above it already followed
+    up_from: list[str]  # each folder a ".." was taken from
+    end: str  # where the path leads
+    complete: bool  # False when it could not all be followed (a loop, a name not to be read)
+
+
 class VisibleLook(TypedDict):
     """What looking at one folder the document lists as visible found."""
 
     exists: bool  # a name is there
     folder: bool  # it is a folder, or a link to one
     resolved: str  # its path with links and `..` resolved, as the box would bind it
+    followed: Followed
 
 
 class FreezeAnswer(NamedTuple):

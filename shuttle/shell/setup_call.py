@@ -68,7 +68,7 @@ def _prepare(state: RunState, checks: tuple[str, ...]) -> dict[str, Any]:
         )
         world.files.make_private_folder(folder)
         state["setup_work"] = folder
-        place = world.boundary.resolve(raw["place"])
+        place = state["reach"]["place"]
         asked = setup.plan([world.identity.new_id() for _ in range(3)], area)
         name = asked["write_file"]["name"]
         if "write_file" in checks:  # only a check that is asked needs the place held

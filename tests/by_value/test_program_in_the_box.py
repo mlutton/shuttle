@@ -176,7 +176,8 @@ class TheSameAnswerAsTheBoxsArguments(unittest.TestCase):
                         if part in ("--ro-bind", "--bind", "--ro-bind-try")
                     }
                     self.assertEqual(
-                        bound - {"/scratch/area", "/tmp"}, set(boundary.shown_paths(reach))
+                        bound - {"/scratch/area", "/scratch/area/tmp", "/tmp"},
+                        set(boundary.shown_paths(reach)),
                     )
 
 

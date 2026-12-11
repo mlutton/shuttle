@@ -27,7 +27,16 @@ from shuttle.core.shapes import (
     ReceiptFacts,
     RunState,
 )
-from shuttle.shell import gates, input_checks, pool_slot, records, run, scoped_run, the_driver
+from shuttle.shell import (
+    gates,
+    input_checks,
+    pool_slot,
+    records,
+    run,
+    scoped_run,
+    the_driver,
+    the_paths,
+)
 
 
 class _PoolLookFailed(Exception):
@@ -57,6 +66,13 @@ def _id_claim_refusal(state: RunState) -> Found | None:
             "problem": decisions.claim_problem(
                 "unusable", request_id, location, "not a usable folder"
             ),
+        }
+    real = the_paths.real_path_when_through_place(world, state["raw"], location)
+    if real is not None:
+        return {
+            "reason": "records_location_unusable",
+            "step": "id_claim",
+            "problem": decisions.claim_problem("through_place", request_id, location, real),
         }
     if world.files.exists(records.request_path(location, request_id)) or world.files.exists(
         records.outcome_path(location, request_id)
@@ -176,7 +192,6 @@ def check(
         "problems": {},
         "signal": None,
     }
-    state["execution_commit"] = run.read_own_commit(world)
     run.read_and_validate_document(state)
     run.print_request_id(state)
     state["run_part"] = world.identity.new_id()  # no record holds it: the check's own scopes only

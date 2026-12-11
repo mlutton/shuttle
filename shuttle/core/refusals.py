@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, TypedDict
 
 from shuttle.core import fixed
-from shuttle.core.shapes import Conclusion, VisibleLook
+from shuttle.core.shapes import Conclusion, Followed, VisibleLook
 
 _INPUT = "input_check"
 _GATES = "gates"
@@ -125,6 +125,17 @@ def inside_folder(path: str, folder: str) -> bool:
     return path == folder or path.startswith(folder.rstrip("/") + "/")
 
 
+def passes_through(followed: Followed, place: str) -> bool:
+    """Whether what the place holds decides where the followed path leads: it met a link in the
+    place, or took ".." from a folder below the place, which a link can stand in for. A path that
+    could not all be followed counts. `place` is resolved."""
+    return (
+        not followed["complete"]
+        or any(inside_folder(link, place) for link in followed["links"])
+        or any(inside_folder(up, place) and up != place for up in followed["up_from"])
+    )
+
+
 def check_statement_location(
     expects_statement: bool, location: str | None, occupied: bool, in_records: bool
 ) -> Found | None:
@@ -223,6 +234,7 @@ def _visible_problem(
     records: str | None,
     runtime: str | None,
     home: str | None,
+    place: str | None = None,
 ) -> Found | None:
     if not path.startswith("/") or "\0" in path:
         return _found(
@@ -277,6 +289,13 @@ def _visible_problem(
             "all of it (keys, credentials, other checkouts); list the specific folders the tool "
             "needs instead, or take it out",
         )
+    if place is not None and passes_through(look["followed"], place):
+        return _found(
+            "reach_not_valid",
+            _INPUT,
+            f"reach.visible {path!r} goes through the place by a link or '..', which what is in "
+            f"the place can redirect; list its real path {look['resolved']!r} instead",
+        )
     return None
 
 
@@ -286,7 +305,12 @@ def listing_problem(
     """The refusal a listing of `folder` (a resolved folder that is there) would get from the
     reach check for what it touches, or None: the same tests, so a line that tells a caller to list
     a folder and the check cannot disagree."""
-    look: VisibleLook = {"exists": True, "folder": True, "resolved": folder}
+    look: VisibleLook = {
+        "exists": True,
+        "folder": True,
+        "resolved": folder,
+        "followed": {"links": [], "up_from": [], "end": folder, "complete": True},
+    }
     return _visible_problem(folder, look, records, runtime, home)
 
 
@@ -296,6 +320,7 @@ def check_reach(
     records: str | None,
     runtime: str | None = None,
     home: str | None = None,
+    place: str | None = None,
 ) -> Found | None:
     """The refusal for a reach, or None. A reach lists folders to make visible (readable, never
     writable); the first listed path with a problem is the one named. `looked` holds each listed
@@ -309,7 +334,7 @@ def check_reach(
     if problem is not None:
         return problem
     for path in visible_paths(reach):
-        found = _visible_problem(path, looked.get(path), records, runtime, home)
+        found = _visible_problem(path, looked.get(path), records, runtime, home, place)
         if found is not None:
             return found
     return None

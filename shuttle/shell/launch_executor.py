@@ -2,7 +2,7 @@
 
 The boundary is a systemd user scope around bubblewrap (shuttle.core.boundary). The scope owns the
 time limit and the memory cap; nothing here times or measures the executor. The reach is built from resolved paths (the shell's
-`the_reach` finds them), so the box binds what the checks looked at.
+`the_reach` records them before any executor), so the box binds what the checks looked at.
 """
 
 from collections.abc import Sequence
@@ -14,14 +14,16 @@ from shuttle.shell import (
     kinds,
     move_kept_files,
     the_driver,
-    the_reach,
 )
 
 
-def caller_environment(world: Operations, names: Sequence[str]) -> dict[str, str]:
-    """The variables the run may look at: PATH and the named ones, those that are set."""
-    found: dict[str, str] = {}
-    for name in ("PATH", *names):
+def caller_environment(
+    world: Operations, names: Sequence[str], caller_path: str | None
+) -> dict[str, str]:
+    """The variables the run may look at: the caller's PATH and the named ones, those that are
+    set."""
+    found: dict[str, str] = {} if caller_path is None else {"PATH": caller_path}
+    for name in (name for name in names if name != "PATH"):
         value = world.environment.read_variable(name)
         if value is not None:
             found[name] = value
@@ -62,39 +64,33 @@ def put_instruction(state: RunState) -> str:
     return name
 
 
-def tool_environment(state: RunState) -> dict[str, str]:
-    """The environment of a call of the tool: the document's named variables, what the driver's
-    set-up made, and the variables that reach the user's systemd (the box takes them out again)."""
+def tool_environment(state: RunState) -> tuple[dict[str, str], str]:
+    """The environment a call of the tool is started with, and the PATH it has in the box: the
+    document's named variables, what the driver's set-up made, and the variables that reach the
+    user's systemd (the box takes them out again). The scope's tool is found with the narrowed
+    PATH; the box is given the caller's."""
     world, raw = state["world"], state["raw"]
     names = raw.get("environment", [])
-    environment = decisions.build_environment(names, caller_environment(world, names))
+    environment = decisions.build_environment(
+        names, caller_environment(world, names, state["caller_path"])
+    )
+    box_path = environment["PATH"]
+    host_path = world.environment.read_variable("PATH")
+    if host_path is not None:
+        environment["PATH"] = host_path
     environment.update(state.get("setup_variables", {}))
     for variable in boundary.BUS_VARIABLES:
         value = world.environment.read_variable(variable)
         if value is not None:
             environment.setdefault(variable, value)
-    return environment
+    return environment, box_path
 
 
 def reach_of(state: RunState, place_writable: bool) -> boundary.Reach:
-    """The reach of a box of this run. The place is writable only when `place_writable` says so
-    (the closing call's is not, whatever the document allowed the instruction)."""
-    world, raw = state["world"], state["raw"]
-    seen = the_reach.shown(world, raw, state["repository"])
-    if seen is None:
-        raise RuntimeError("no place: the document was not checked")
-    source = state["facts"]["header_source"]
-    if source is None:
-        raise RuntimeError("no header source: the document was not read")
-    area = world.boundary.resolve(state["run_area"])
-    return {
-        **seen,
-        "area": area,
-        "home": run_area.home_path(area),
-        "tmp": run_area.tmp_path(area),
-        "place_writable": place_writable,
-        "records": world.boundary.resolve(source["records_location"]),
-    }
+    """The reach of a box of this run, from the record made before any executor. The place is
+    writable only when `place_writable` says so (the closing call's is not, whatever the document
+    allowed the instruction)."""
+    return {**state["reach"], "place_writable": place_writable}
 
 
 def resume_the_session(state: RunState, session_id: str) -> tuple[LaunchSpec, str]:
@@ -143,7 +139,7 @@ def step(state: RunState) -> None:
     else:
         spec, instruction_file = resume_the_session(state, session_id)
     state["program"] = spec["argv"][0]
-    environment = tool_environment(state)
+    environment, box_path = tool_environment(state)
     source = state["facts"]["header_source"]
     if source is None:
         raise RuntimeError("no header source: the document was not read")
@@ -174,6 +170,7 @@ def step(state: RunState) -> None:
                 instruction_file,
                 files.get("standard_output"),
                 files.get("standard_error"),
+                box_path,
             ),
         )
     finally:  # read after a start that failed too: the receipt stamps it

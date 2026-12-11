@@ -55,6 +55,7 @@ class TheBinds(unittest.TestCase):
                 ("/scratch/area/tmp", "/tmp"),
                 ("/scratch/area", "/scratch/area"),
                 ("/work/place", "/work/place"),
+                ("/scratch/area/tmp", "/scratch/area/tmp"),
             ],
         )
         for path in ("/opt/tool", "/refs/runbook"):
@@ -144,7 +145,11 @@ class TheBinds(unittest.TestCase):
         self.assertEqual([k for k, _, d in got if d == "/work/place"], ["--ro-bind"])
         self.assertEqual(
             [(s, d) for kind, s, d in got if kind == "--bind"],
-            [("/scratch/area/tmp", "/tmp"), ("/scratch/area", "/scratch/area")],
+            [
+                ("/scratch/area/tmp", "/tmp"),
+                ("/scratch/area", "/scratch/area"),
+                ("/scratch/area/tmp", "/scratch/area/tmp"),
+            ],
         )
 
     def test_a_place_that_may_not_be_changed_and_is_listed_as_visible_is_bound_once(self):
