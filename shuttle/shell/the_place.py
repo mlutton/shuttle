@@ -14,6 +14,7 @@ def _nothing_read(exists: bool, is_checkout: bool) -> PlaceFacts:
         "nested": [],
         "filtered": [],
         "submodule_entries": [],
+        "tracked_paths": [],
     }
 
 

@@ -61,18 +61,16 @@ def _filtered_paths(place: str, environment: Mapping[str, str]) -> list[str]:
     return sorted({os.fsdecode(path) for path, value in triples if value != b"unspecified"})
 
 
-def _entries_outside(place: str, environment: Mapping[str, str], modes: Sequence[str]) -> list[str]:
+def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str, str]]:
     listed = _git(place, environment, "ls-files", "-s", "-z")
     if listed.returncode != 0:
         raise OSError(f"git ls-files failed with status {listed.returncode}")
-    entries = [entry.partition(b"\t") for entry in listed.stdout.split(b"\0") if entry]
-    return list(
-        dict.fromkeys(
-            os.fsdecode(path)
-            for head, _, path in entries
-            if os.fsdecode(head.split(b" ")[0]) not in modes
-        )
-    )
+    entries = []
+    for entry in listed.stdout.split(b"\0"):
+        if entry:
+            metadata, _, path = entry.partition(b"\t")
+            entries.append((os.fsdecode(metadata.partition(b" ")[0]), os.fsdecode(path)))
+    return entries
 
 
 def look_at_place(
@@ -86,6 +84,7 @@ def look_at_place(
         "nested": [],
         "filtered": [],
         "submodule_entries": [],
+        "tracked_paths": [],
     }
     if not os.path.isdir(place):
         return missing
@@ -110,9 +109,11 @@ def look_at_place(
             "nested": [],
             "filtered": filtered,
             "submodule_entries": [],
+            "tracked_paths": [],
         }
     # before the status: comparing a submodule with its entry reads the repository at its path
-    submodule_entries = _entries_outside(place, environment, plain_modes)
+    index = _index_entries(place, environment)
+    submodule_entries = list(dict.fromkeys(path for mode, path in index if mode not in plain_modes))
     if submodule_entries:
         return {
             "exists": True,
@@ -122,6 +123,7 @@ def look_at_place(
             "nested": [],
             "filtered": [],
             "submodule_entries": submodule_entries,
+            "tracked_paths": [],
         }
     status = _git(
         place,
@@ -143,7 +145,20 @@ def look_at_place(
         "nested": _nested_repositories(place),
         "filtered": [],
         "submodule_entries": [],
+        "tracked_paths": list(dict.fromkeys(path for _, path in index)),
     }
+
+
+def commit_paths(place: str, environment: Mapping[str, str], commit: str) -> list[str]:
+    if not _COMMIT_ID.fullmatch(commit):
+        raise ValueError("not a commit id")
+    kind = _git(place, environment, "cat-file", "-t", commit)
+    if kind.returncode != 0 or kind.stdout != b"commit\n":
+        raise OSError("git could not find a commit at that id")
+    listed = _git(place, environment, "ls-tree", "-r", "-z", "--full-tree", "--name-only", commit)
+    if listed.returncode != 0:
+        raise OSError(f"git ls-tree failed with status {listed.returncode}")
+    return [os.fsdecode(path) for path in listed.stdout.split(b"\0") if path]
 
 
 def look_at_package(folder: str, environment: Mapping[str, str]) -> PackageFacts:
@@ -276,5 +291,6 @@ GIT = GitOperations(
     git_folders=git_folders,
     ref_tips=ref_tips,
     commits_beyond=commits_beyond,
+    commit_paths=commit_paths,
     look_at_package=look_at_package,
 )
