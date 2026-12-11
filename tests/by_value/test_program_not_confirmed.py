@@ -1,8 +1,8 @@
 """By value: a call is started only when the file at the program's path is the one the check looked
-at. The comparison alone (`shuttle.core.program_held`) answers each row of its table; on the
-simulated world each call start (the setup call, the instruction call, the closing call) refuses
+at. On the simulated world each call start (the setup call, the instruction call, the closing call) refuses
 a program that changed or could not be looked at again, with the record the table gives, and
-makes and sends nothing of the refused call. Nothing here starts a process.
+makes and sends nothing of the refused call. The comparison alone is in test_program_held.py.
+Nothing here starts a process.
 """
 
 import importlib
@@ -11,96 +11,13 @@ import os
 import sys
 import unittest
 
-from shuttle.core import exit_codes, program_held
+from shuttle.core import exit_codes
 from shuttle.shell import check_form
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
 closing = importlib.import_module("by_value.test_closing_call")
-
-HELD = {
-    "returned": True,
-    "found_at": "/usr/bin/tool",
-    "resolves_to": "/opt/tool/bin/tool",
-    "identity": "1:2:100755:30:1000:2000",
-}
-
-
-def now(leads_to="/opt/tool/bin/tool", identity="1:2:100755:30:1000:2000", held=None):
-    return program_held.refusal(HELD if held is None else held, leads_to, identity)
-
-
-class TheComparison(unittest.TestCase):
-    def test_the_same_path_and_the_same_identity_start(self):
-        self.assertIsNone(now())
-
-    def test_a_link_retargeted_and_put_back_is_the_same_path_and_starts(self):
-        # the comparison sees only where the found path leads now: put back, it is the same
-        self.assertIsNone(now(leads_to=HELD["resolves_to"]))
-
-    def test_each_difference_of_the_identity_is_refused_as_differing(self):
-        for what, identity in {
-            "another file renamed over it": "1:3:100755:30:1000:2000",
-            "rewritten in place": "1:2:100755:31:1001:2001",
-            "rewritten and its modification time put back": "1:2:100755:30:1000:2001",
-            "the mode changed": "1:2:100644:30:1000:2000",
-            "a hard link added or removed (the change time moves)": "1:2:100755:30:1000:2002",
-            "on another device": "9:2:100755:30:1000:2000",
-        }.items():
-            with self.subTest(what):
-                self.assertEqual(now(identity=identity), program_held.DIFFERS)
-
-    def test_the_found_path_leading_to_another_path_is_refused_whatever_the_file(self):
-        for what, leads_to in {
-            "a link retargeted": "/opt/other/tool",
-            "a folder on the path replaced by a link": "/srv/tool/bin/tool",
-        }.items():
-            with self.subTest(what):
-                self.assertEqual(now(leads_to=leads_to), program_held.DIFFERS)
-        # the same file reached by another path is still another path
-        self.assertEqual(now(leads_to="/opt/tool/bin/alias"), program_held.DIFFERS)
-
-    def test_what_cannot_be_read_now_is_refused_as_unknown(self):
-        for what, arguments in {
-            "gone or a link that leads nowhere": {"identity": None},
-            "the path cannot be resolved": {"leads_to": None, "identity": None},
-            "only the path is unread": {"leads_to": None},
-        }.items():
-            with self.subTest(what):
-                self.assertEqual(now(**arguments), program_held.UNKNOWN)
-
-    def test_what_was_not_read_at_the_look_is_refused_whether_or_not_it_can_be_read_now(self):
-        for what, changes in {
-            "the identity not read at the look": {"identity": None},
-            "the path not read at the look": {"resolves_to": None},
-            "nothing found at the look": {"found_at": None},
-            "the look did not return": {"returned": False},
-        }.items():
-            held = {**HELD, **changes}
-            with self.subTest(what, now="readable"):
-                self.assertEqual(now(held=held), program_held.UNKNOWN)
-            with self.subTest(what, now="unreadable"):
-                self.assertEqual(now(held=held, leads_to=None, identity=None), program_held.UNKNOWN)
-
-    def test_two_unread_identities_are_not_the_same(self):
-        held = {**HELD, "identity": None}
-        self.assertEqual(now(held=held, identity=None), program_held.UNKNOWN)
-
-    def test_no_look_at_all_is_refused(self):
-        self.assertEqual(program_held.refusal(None, "/x", "y"), program_held.UNKNOWN)
-
-    def test_the_line_names_the_program_says_which_and_asks_for_a_new_request_id(self):
-        for why, words in (
-            (program_held.DIFFERS, "is not the file the check looked at"),
-            (program_held.UNKNOWN, "could not be looked at"),
-        ):
-            text = program_held.line("/usr/bin/tool", why)
-            with self.subTest(why):
-                self.assertIn("/usr/bin/tool", text)
-                self.assertIn(words, text)
-                self.assertIn("new request id", text)
-
 
 TOOL = "/usr/bin/tool"
 CODEX = "/usr/bin/" + closing.PROGRAM
@@ -183,6 +100,33 @@ class Refused(unittest.TestCase):
             if looks == number:
                 return resolves
         raise AssertionError("the run made fewer looks")
+
+    def test_whatever_the_look_raises_it_is_the_same_refusal_at_each_start(self):
+        errors = (
+            OSError("injected"),
+            RuntimeError("injected"),
+            RecursionError("injected"),
+            MemoryError("injected"),
+            KeyboardInterrupt(),
+            SystemExit(3),
+        )
+        for error in errors:
+            for number, step in ((2, "setup_call"), (3, "launch")):
+                with self.subTest(error=type(error).__name__, number=number):
+                    world = closing.asked_thrice()
+                    world.will_raise("files.identity", error, nth=number)
+                    _, got = self.run_it(world)
+                    self.assertEqual(
+                        (got["ending"]["reason"], got["ending"]["failed_step"]),
+                        ("program_not_confirmed", step),
+                    )
+            with self.subTest(error=type(error).__name__, number=4):
+                world = closing.asked_thrice()
+                world.will_raise("files.identity", error, nth=4)
+                receipt, got = self.run_it(world)
+                self.assertEqual(got["ending"]["ending"], "ended_by_itself")
+                part = receipt["execution"]["closing_part"]["value"]
+                self.assertEqual(part["reason"], "program_not_confirmed")
 
     def test_a_resolve_that_raises_at_each_calls_start_is_the_same_refusal(self):
         for number, reason_step in ((2, "setup_call"), (3, "launch")):

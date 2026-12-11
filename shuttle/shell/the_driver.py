@@ -82,7 +82,8 @@ def unconfirmed_line(state: RunState) -> str | None:
     """None when the call about to start may start the program the check found; otherwise the line
     that says why it may not (`program_not_confirmed`). Each call start asks: the found path is
     resolved and its file read again here, fresh, and judged against the check's look by
-    `shuttle.core.program_held`. A look that raises is a program that could not be looked at.
+    `shuttle.core.program_held`. A look that raises, of whatever kind, is a program that could not
+    be looked at: refused, never an error of the run.
     It is asked before anything of the call is made, so a refused call leaves nothing behind."""
     world = state["world"]
     look = state.get("program_look")
@@ -92,7 +93,7 @@ def unconfirmed_line(state: RunState) -> str | None:
         try:
             leads_to = world.boundary.resolve(found)
             identity = world.files.identity(leads_to)
-        except Exception:
+        except BaseException:  # whatever the look raises: the file could not be looked at
             leads_to = identity = None
     why = program_held.refusal(look, leads_to, identity)
     return None if why is None else program_held.line(found, why)
