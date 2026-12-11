@@ -52,9 +52,9 @@
 #   check: failed: <stage>
 # The format stage adds how to fix it: "check: failed: format; fix it with: ./checks/all.sh --fix"
 # A tests or real stage ended by its time budget says so, with that budget's number:
-#   check: failed: tests (timed out after 20 seconds)
+#   check: failed: tests (timed out after 45 seconds)
 #   check: failed: real (timed out after 300 seconds)
-#   check: failed: tests on 3.12 (timed out after 20 seconds)
+#   check: failed: tests on 3.12 (timed out after 45 seconds)
 #   check: could not run: <tool> is not installed (ruff, mypy or, for the tests, coverage); install the tools with: <command>
 #   check: could not run: Python 3.12 is not available for the second tests pass: <why>; <what would fix it>
 #   check: could not run: the real stage's <file-size|address-space> limit cannot be set, because this shell's own limit is lower; raise it (ulimit -f or -v) or start a shell without it
@@ -92,7 +92,7 @@
 # PYTHON names the interpreter that has the tools. By default checks/interpreter.sh picks this
 # tree's .venv/bin/python, else the main working tree's (for a linked worktree), else python3. There are no retries: a failed stage stays failed.
 
-TESTS_SECONDS=20
+TESTS_SECONDS=45
 REAL_SECONDS=300
 # Limits of the real stage, set once so no test has to ask: a time limit does not stop a test
 # that reads a device without end from filling memory (the machine's out-of-memory killer ended a
@@ -216,8 +216,10 @@ stage commits 0 "$PYTHON" checks/commitmsgs.py
 stage lint 0 "$PYTHON" -m ruff check .
 stage format 0 "$PYTHON" -m ruff format --check .
 stage types 0 "$PYTHON" -m mypy
-# As of 2026-11-26 the by-value tests take about 3 seconds; a run past 20 is a wait that crept
-# back in. The real-process stage grows with every test added, and the hosted runner is slower than
+# As of 2026-12-11 the by-value tests take 11 to 13 seconds on a quiet developer's machine and
+# have taken 34 on a busy one. TESTS_SECONDS sits above both, though a heavy enough load can
+# still pass it; it catches a suite grown several times over or a long wait that crept back in.
+# The real-process stage grows with every test added, and the hosted runner is slower than
 # a developer's machine. As of 2026-11-29 its usual time on the hosted runner is under half
 # of REAL_SECONDS. The limit exists to end a test that never returns, so keep it well above that
 # time: raise it when a normal run comes near it, and do not lower it to make the stage faster.
