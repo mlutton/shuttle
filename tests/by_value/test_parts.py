@@ -140,13 +140,13 @@ class WhetherTheInstructionReplyCannotBeTold(unittest.TestCase):
             with self.subTest(found=found):
                 self.assertEqual(unknown(False, "ok", found), expected)
 
-    def test_files_in_the_run_area_leave_the_old_answer_whatever_was_found_pinned(self):
+    def test_files_in_the_run_area_leave_the_old_answer_whatever_was_found(self):
         unknown = self.function()
         for found in ("replied", "none", "unreadable", None):
             with self.subTest(found=found):
                 self.assertFalse(unknown(True, "ok", found))
 
-    def test_an_instruction_call_not_started_leaves_the_old_answer_whatever_was_found_pinned(self):
+    def test_an_instruction_call_not_started_leaves_the_old_answer_whatever_was_found(self):
         unknown = self.function()
         for launch in ("failed", "program_not_started", "stopped_before", None):
             for found in ("replied", "none", "unreadable", None):
