@@ -52,16 +52,11 @@ def gather(
     handed the two paths as soon as the look returns, so a later failure does not lose them."""
     driver = of(raw)
     login = driver.login_path(caller_variables(world, driver))
-    network, changes = decisions.standard_settings(raw)
     found = world.processes.find_program(driver.program(raw["executor"]["settings"]))
     resolves_to = None if found is None else world.boundary.resolve(found)
     looked(found, resolves_to)
-    driver_facts: DriverFacts = {
-        "tool_found": found is not None,
-        "login_found": login is not None and world.files.exists(login),
-        "network": network,
-        "changes_allowed": changes,
-    }
+    login_found = login is not None and world.files.exists(login)
+    driver_facts = decisions.driver_facts(raw, found is not None, login_found)
     program: boundary.ProgramFacts = {
         "found_at": found,
         "folder_leads_to": None,

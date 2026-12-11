@@ -42,7 +42,7 @@ class TheSessionRecordIsKept(real_run.RealRun):
     def test_the_record_the_tool_wrote_is_kept_whole_and_read_for_the_receipt(self):
         with open(FIXTURE, encoding="utf-8") as f:
             text = f.read()
-        driver = real_run.tool_driver_names()[0]
+        driver = real_run.TOOL_DRIVER
         home = os.path.join(self.root, "home")
         login = real_run.table.DRIVERS[driver].login_path({"HOME": home})
         os.makedirs(os.path.dirname(login))

@@ -42,7 +42,7 @@ class AToolThatReplacesItsLogin(real_run.RealRun):
     def make_the_login(self, as_a_link=False):
         """The caller's login (made-up text) where the driver says it is; kept elsewhere and
         linked to when `as_a_link`. Returns the driver, the home, the login's path and the file that holds the text."""
-        driver = real_run.tool_driver_names()[0]
+        driver = real_run.TOOL_DRIVER
         home = os.path.join(self.root, "callers-home")
         login = real_run.table.DRIVERS[driver].login_path({"HOME": home})
         os.makedirs(os.path.dirname(login))

@@ -304,7 +304,7 @@ class TheTrustRule(real_run.RealRun):
         self.limits[resource.RLIMIT_FSIZE] = FILE_BYTES
         self.limits[resource.RLIMIT_AS] = ADDRESS_BYTES
         self.home = os.path.join(self.root, "home")
-        self.driver = real_run.tool_driver_names()[0]
+        self.driver = real_run.TOOL_DRIVER
         self.make_the_callers_tool_home(self.driver, self.home)
         # What must never change, and never be read through: a file and a folder outside the place
         # and the run area, the folder holding files named as the run area's own.
@@ -600,7 +600,7 @@ class TheTrustRuleInARunOfOneCall(real_run.RealRun):
         self.limits[resource.RLIMIT_FSIZE] = FILE_BYTES
         self.limits[resource.RLIMIT_AS] = ADDRESS_BYTES
         self.home = os.path.join(self.root, "home")
-        self.make_the_callers_tool_home(real_run.tool_driver_names()[0], self.home)
+        self.make_the_callers_tool_home(real_run.TOOL_DRIVER, self.home)
 
     def test_pr48_a_tool_that_replaced_out_with_a_link_is_not_read_through_it(self):
         # one call on the tool: the files it leaves are in the run area, which is why `out` matters

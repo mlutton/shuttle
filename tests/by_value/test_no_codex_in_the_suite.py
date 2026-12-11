@@ -132,8 +132,7 @@ class TheSuiteNeverStartsTheTool(unittest.TestCase):
         starts = "import rehearsal.real_run as real_run\n"
         names_it = starts + f'doc = {{"executor": {{"name": "{PROGRAM}"}}}}\n'
         uses_the_helper = starts + (
-            "names = real_run.tool_driver_names()\n"
-            'doc = {"executor": {"name": names[0], "settings": {}}}\n'
+            'doc = {"executor": {"name": real_run.TOOL_DRIVER, "settings": {}}}\n'
             "self.run_a_stand_in_tool(doc, SCRIPT)\n"
         )
         self.assertTrue(strings_naming_the_program(names_it))

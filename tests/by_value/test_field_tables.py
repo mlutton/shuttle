@@ -24,6 +24,7 @@ from shuttle.shell import check_form
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 statements = importlib.import_module("rehearsal.statements")
+driver_fixtures = importlib.import_module("rehearsal.driver_fixtures")
 
 INSTRUCTION = "Do the task."
 # A value of each type that the check takes.
@@ -147,12 +148,21 @@ class TheRequestTable(unittest.TestCase):
 
     def test_each_driver_setting_it_requires_is_refused_when_left_out(self):
         for name, driver in table.DRIVERS.items():
-            for setting, (_, required) in driver.SETTINGS.items():
-                with self.subTest(driver=name, setting=setting):
-                    others = {s: "x" if s != "arguments" else [] for s in driver.SETTINGS}
-                    del others[setting]
-                    refused = driver.settings_refusal(others) is not None
-                    self.assertEqual(refused, required)
+            with self.subTest(driver=name):
+                values = driver_fixtures.of(name).SETTINGS
+                self.assertEqual(sorted(values), sorted(driver.SETTINGS))
+                self.assertIsNone(driver.settings_refusal(values))
+                refused = {
+                    setting: driver.settings_refusal(
+                        {s: v for s, v in values.items() if s != setting}
+                    )
+                    is not None
+                    for setting in driver.SETTINGS
+                }
+                self.assertEqual(
+                    refused,
+                    {setting: required for setting, (_, required) in driver.SETTINGS.items()},
+                )
 
 
 class TheReceiptTable(unittest.TestCase):

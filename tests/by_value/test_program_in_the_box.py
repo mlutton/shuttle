@@ -14,10 +14,12 @@ import sys
 import unittest
 
 from shuttle.core import boundary, decisions, fixed, refusals
+from shuttle.core.drivers import table
 from shuttle.shell import check_form
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
+driver_fixtures = importlib.import_module("rehearsal.driver_fixtures")
 
 SHOWN: boundary.Shown = {
     "place": "/work/place",
@@ -181,34 +183,31 @@ class TheSameAnswerAsTheBoxsArguments(unittest.TestCase):
 class ForEveryDriver(unittest.TestCase):
     """The decision sits in the driver-agnostic check, so a driver need not name it."""
 
-    COMMAND = {"name": "command", "settings": {"command": "tool", "arguments": []}}
-    CODEX_TOOL = {"name": "codex", "settings": {"model": "example-model", "effort": "low"}}
-    FOUND = {"tool_found": True, "login_found": True, "network": None, "changes_allowed": True}
-
-    def decide(self, executor, program, found=None):
-        # the Codex driver wants both standard settings; the command driver refuses network off
-        found = {**(found or self.FOUND), "network": False if executor is self.CODEX_TOOL else None}
+    def decide(self, name, program, tool_found=True):
+        fixture = driver_fixtures.of(name)
+        document = {"kind": "plain", **fixture.DOCUMENT}
+        found = decisions.driver_facts(document, tool_found, True)
+        executor = {"name": name, "settings": fixture.SETTINGS}
         return decisions.executor_driver_check(executor, [], {"PATH": "/bin"}, found, program)
 
     def test_each_driver_refuses_a_program_in_a_hidden_folder_and_accepts_a_shown_one(self):
-        for executor in (self.COMMAND, self.CODEX_TOOL):
-            with self.subTest(executor["name"]):
-                reason, line = self.decide(executor, facts("/home/someone/bin/tool"))
+        for name in table.DRIVERS:
+            with self.subTest(name):
+                reason, line = self.decide(name, facts("/home/someone/bin/tool"))
                 self.assertEqual(reason, "program_not_visible")
                 self.assertIn("'/home/someone/bin'", line)
-                self.assertEqual(self.decide(executor, facts("/usr/bin/tool")), (None, None))
+                self.assertEqual(self.decide(name, facts("/usr/bin/tool")), (None, None))
                 listed = {**SHOWN, "visible": ["/home/someone/bin"]}
                 self.assertEqual(
-                    self.decide(executor, facts("/home/someone/bin/tool", shown=listed)),
+                    self.decide(name, facts("/home/someone/bin/tool", shown=listed)),
                     (None, None),
                 )
 
     def test_a_program_not_found_is_still_not_installed_for_each_driver(self):
         nothing = {**facts("/x"), "found_at": None, "resolves_to": None, "shown": None}
-        for executor in (self.COMMAND, self.CODEX_TOOL):
-            with self.subTest(executor["name"]):
-                found = {**self.FOUND, "tool_found": False}
-                self.assertEqual(self.decide(executor, nothing, found)[0], "tool_not_installed")
+        for name in table.DRIVERS:
+            with self.subTest(name):
+                self.assertEqual(self.decide(name, nothing, False)[0], "tool_not_installed")
 
 
 class TheCheckFormOnTheSimulatedWorld(unittest.TestCase):

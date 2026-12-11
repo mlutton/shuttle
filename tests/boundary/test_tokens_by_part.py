@@ -54,7 +54,7 @@ class EachPartHasItsFigures(real_run.RealRun):
     def setUp(self):
         super().setUp()
         self.home = os.path.join(self.root, "home")
-        self.driver = real_run.tool_driver_names()[0]
+        self.driver = real_run.TOOL_DRIVER
         self.make_the_callers_tool_home(self.driver, self.home)
 
     def run_it(self, *told, setup=None, kind="statement_in_closing_call"):
@@ -231,7 +231,7 @@ class RunsWithNoSetupOrClosingCallAreAsTheyWere(real_run.RealRun):
     def setUp(self):
         super().setUp()
         self.home = os.path.join(self.root, "home")
-        self.driver = real_run.tool_driver_names()[0]
+        self.driver = real_run.TOOL_DRIVER
         self.make_the_callers_tool_home(self.driver, self.home)
 
     def the_new_fields_are_none(self, receipt):
