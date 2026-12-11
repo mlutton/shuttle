@@ -50,11 +50,6 @@ INTERPRETER_FOLDERS = (os.path.realpath(sys.base_prefix),)
 TOOL_DRIVER = driver_fixtures.TOOL_DRIVER
 
 
-def tool_driver_names():
-    """The names of the drivers whose tool is a program of its own, not the plain command."""
-    return sorted(name for name in table.DRIVERS if name != "command")
-
-
 class RealRun(unittest.TestCase):
     """The set-up shared by the tests that run a real script in the real boundary."""
 
