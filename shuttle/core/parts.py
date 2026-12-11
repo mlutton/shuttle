@@ -145,9 +145,10 @@ def closing_answer(reply: str | None, statement_state: str | None) -> str:
 def instruction_reply_unknown(in_area: bool, launch: object, found: str | None) -> bool:
     """Whether what the instruction call replied cannot be told, so the part's answer and the kept
     final message read "cannot tell". `found` is what the driver said of the call's whole event
-    stream, "replied" (and the reply was written whole) or "none", and is None when the stream was
-    not read, the reply could not be written, or the call's box was not seen empty: a reply not
-    known whole must not stand as the caller's answer."""
+    stream: "replied" (and the reply was written whole), "none" or "unreadable"; it is None when the
+    stream was not read, the reply could not be written, or the call's box was not seen empty.
+    Anything but "replied" and "none" cannot be told: a reply not known whole must not stand as
+    the caller's answer."""
     return not in_area and launch == "ok" and found not in ("replied", "none")
 
 

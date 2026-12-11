@@ -537,7 +537,7 @@ class RunState(TypedDict, total=False):
     # where the instruction call's files are, and whether they are in the run area
     instruction_files: OutputFiles
     instruction_files_in_area: bool
-    # what the driver said of the instruction call's whole event stream ("replied" or "none"),
+    # what the driver said of the instruction call's whole event stream ("replied", "none" or "unreadable"),
     # set only once the stream was read and, for a reply, the reply file was written whole
     instruction_reply_found: str
     # the folder Shuttle took a handle on before the setup call (the place's top folder), released

@@ -272,7 +272,7 @@ def step_observe(state: RunState) -> None:
     if not in_area:
         _keep_the_instruction_reply(state, files)
     if the_driver.instruction_reply_unknown(state):
-        # a reply not known whole is not handed to the driver
+        # a reply not known whole is not handed to the driver, so `waiting_question` reads "cannot tell"
         files = cast(OutputFiles, {k: v for k, v in files.items() if k != "last_message"})
     saved = the_driver.saved_output(world, driver, area, record, files, in_area) if area else None
     if saved is None:
