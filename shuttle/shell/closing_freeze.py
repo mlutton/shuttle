@@ -28,9 +28,10 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
     opening = state["stand_ins"]["opening_fingerprint"]
     scopes = state["scopes"]
     scope = scopes.begin(kind)
-    environment = place.git_environment(
+    git_environment = place.git_environment(
         world.environment.read_variable("PATH"), state["repository"]
     )
+    environment = git_environment.copy()
     for variable in boundary.BUS_VARIABLES:  # to reach the user's systemd
         value = world.environment.read_variable(variable)
         if value is not None:
@@ -52,7 +53,14 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
         # a box not seen empty (or a stop that raised) ends the run as a call's does: something
         # may still be writing the place
         ended = box_not_empty.finish(state, scope, kind)
-    return place.closing_result(answer, ended.why, ended.the_seconds())
+    result = place.closing_result(answer, ended.why, ended.the_seconds())
+    if not ended.empty or not result["ok"] or result["fingerprint"] == opening["fingerprint"]:
+        return result
+    try:
+        paths = world.git.commit_paths(run.place, git_environment, result["fingerprint"])
+        return place.checked_closing_result(result, paths)
+    except Exception:
+        return place.checked_closing_result(result, None)
 
 
 def step(state: RunState) -> None:

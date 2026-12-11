@@ -143,6 +143,7 @@ def setup_answers(world, options):
             made[where] = "other\n" if kind == "wrong" else wanted.group(2) + "\n"
         if options.get("change_place"):
             made[f"{scenes.PLACE}/left-behind.txt"] = "left by the setup call\n"
+        made.update(options.get("extra_writes", {}))
         return {"output": setup_events(prompt, world, options), "writes": made}
 
     return responds
@@ -157,6 +158,7 @@ SETUP_OPTIONS = (
     "command_exit",
     "write",
     "change_place",
+    "extra_writes",
 )
 
 
@@ -375,6 +377,66 @@ class TheClosingCall(unittest.TestCase):
             (group["tokens_in"], group["tokens_out"], group["tokens_cached"]),
             (999, 99, "cannot tell"),
         )
+
+
+class ListingTheClosingCommit(unittest.TestCase):
+    def changed_place(self):
+        return scenes.scene(writes={f"{scenes.PLACE}/written": "new\n"})
+
+    def run_it(self, world):
+        code, _, err = scenes.run_in(world)
+        receipt = scenes.outcome(world)["receipt"]
+        self.assertEqual((code, err), (exit_codes.of_receipt(receipt), ""))
+        return flat(receipt)
+
+    def test_a_failed_listing_fails_the_freeze_and_gives_no_fingerprint(self):
+        world = self.changed_place()
+        world.will_raise("git.commit_paths", OSError("cannot read the commit"))
+        got = self.run_it(world)
+        ending = got["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"], ending["failed_step"]),
+            ("execution_failed", "closing_freeze_failed", "closing_freeze"),
+        )
+        self.assertIn("commit could not be listed", ending["reason_text"])
+        self.assertEqual(got["execution"]["fingerprint_after"], "cannot tell")
+        self.assertEqual(got["execution"]["closing_reference"], "cannot tell")
+
+    def test_the_opening_commit_needs_no_listing_unchanged_behaviour(self):
+        world = scenes.scene()
+        world.will_raise("git.commit_paths", OSError("cannot read the commit"))
+        got = self.run_it(world)
+        self.assertEqual(got["ending"]["ending"], "ended_by_itself")
+        run = got["execution"]
+        self.assertEqual(run["fingerprint_after"], run["fingerprint_before"])
+        self.assertEqual(world.calls("git.commit_paths"), [])
+
+    def test_only_a_successful_changed_freeze_is_listed_after_its_scope_ends(self):
+        failed = self.changed_place()
+        failed.the_freeze = "fails"
+        self.assertEqual(self.run_it(failed)["ending"]["reason"], "closing_freeze_failed")
+        self.assertEqual(failed.calls("git.commit_paths"), [])
+
+        good = self.changed_place()
+        got = self.run_it(good)
+        self.assertEqual(got["ending"]["ending"], "ended_by_itself")
+        listing = good.calls("git.commit_paths")
+        self.assertEqual(len(listing), 1)
+        (_, environment, commit), _ = listing[0]
+        self.assertEqual(commit, got["execution"]["fingerprint_after"])
+        self.assertEqual(environment["GIT_WORK_TREE"], scenes.PLACE)
+        freeze_command = good.calls("git.freeze")[0][0][0]
+        unit = next(
+            arg.removeprefix("--unit=") for arg in freeze_command if arg.startswith("--unit=")
+        )
+        unit += ".scope"
+        listing_position = next(
+            i for i, (op, _, _) in enumerate(good.log) if op == "git.commit_paths"
+        )
+        before_listing = [
+            op for op, args, _ in good.log[:listing_position] if args and args[0] == unit
+        ]
+        self.assertIn("boundary.show", before_listing[before_listing.index("boundary.stop") + 1 :])
 
 
 class WhenTheClosingCallIsNotMade(unittest.TestCase):
@@ -874,6 +936,22 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
         world = asked_thrice()
         world.the_freeze = "fails"
         self.ended_at_setup(world, "place_not_compared_after_setup")
+
+    def test_a_shaped_folder_left_by_setup_is_a_change_with_no_fingerprint(self):
+        writes = {
+            f"{scenes.PLACE}/stored/{name}": "sample\n"
+            for name in ("HEAD", "objects/item", "refs/item")
+        }
+        world = asked_thrice(setup={"extra_writes": writes})
+        _, got = self.ended_at_setup(world, "place_changed_by_setup")
+        self.assertEqual(got["execution"]["fingerprint_after"], "cannot tell")
+        self.assertEqual(got["execution"]["closing_reference"], "cannot tell")
+
+    def test_a_listing_that_fails_after_setup_leaves_the_place_uncompared(self):
+        world = asked_thrice(setup={"change_place": True})
+        world.will_raise("git.commit_paths", OSError("cannot read the commit"))
+        _, got = self.ended_at_setup(world, "place_not_compared_after_setup")
+        self.assertEqual(got["execution"]["fingerprint_after"], "cannot tell")
 
     def test_a_link_at_the_write_checks_name_is_not_removed_and_not_followed(self):
         world = asked_thrice(setup={"write": "link"})

@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import posixpath
+import re
 import signal
 
 from shuttle.core import boundary
@@ -251,6 +252,11 @@ class SimulatedWorld:
                 ref_tips=self._ref_tips,
                 commits_beyond=self._commits_beyond,
                 **(
+                    {"commit_paths": self._commit_paths}
+                    if "commit_paths" in {f.name for f in dataclasses.fields(GitOperations)}
+                    else {}
+                ),
+                **(
                     {"look_at_package": self._look_at_package}
                     if "look_at_package" in {f.name for f in dataclasses.fields(GitOperations)}
                     else {}
@@ -317,6 +323,9 @@ class SimulatedWorld:
         """The place's own history moves: its files as they are now are committed on its branch."""
         held = self.places[path]
         held["committed"] = self._in_place(path)
+        held["committed"].update(
+            (name, held["head"].encode()) for name in held["submodule_entries"]
+        )
         held["head"] = self._commit(held["committed"], held["head"])
         return held["head"]
 
@@ -1093,11 +1102,17 @@ class SimulatedWorld:
     def _in_place(self, place):
         """The files of a place as they are now: name to bytes."""
         prefix = place + "/"
-        return {
+        files = {
             name[len(prefix) :]: bytes(data)
             for name, data in self.files.items()
             if name.startswith(prefix)
         }
+        files.update(
+            (name[len(prefix) :], os.fsencode(target))
+            for name, target in self.links.items()
+            if name.startswith(prefix)
+        )
+        return files
 
     def _look_at_place(self, place, environment, plain_modes):
         self._enter("git.look_at_place", place, dict(environment))
@@ -1108,6 +1123,7 @@ class SimulatedWorld:
             "nested": [],
             "filtered": [],
             "submodule_entries": [],
+            "tracked_paths": [],
         }
         if place not in self.folders:
             return {"exists": False, **nothing}
@@ -1146,6 +1162,7 @@ class SimulatedWorld:
             ],
             "filtered": [],
             "submodule_entries": [],
+            "tracked_paths": sorted(committed),
         }
 
     def _package_folder(self):
@@ -1211,6 +1228,14 @@ class SimulatedWorld:
             raise OSError("git cannot count the commits")
         reached = self._reachable([*held.get("refs", {}).values(), held["head"]])
         return len(reached - self._reachable(tips))
+
+    def _commit_paths(self, place, environment, commit):
+        self._enter("git.commit_paths", place, dict(environment), commit)
+        if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
+            raise ValueError("not a commit id")
+        if place not in self.places or commit not in self.commits:
+            raise OSError("git could not find a commit at that id")
+        return sorted(self.commits[commit]["files"])
 
     def _freeze(self, command, environment):
         """Run the freeze's command: the scope's tool around the freeze script. The files of the

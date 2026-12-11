@@ -211,6 +211,7 @@ class StepResult(TypedDict, total=False):
     process: Any  # the handle the process operations made; nothing else looks inside
     ok: bool
     fingerprint: str  # a freeze: the commit that stands for the place's files
+    git_shaped_folders: list[str]  # a freeze whose commit holds folders shaped like a git folder
     files_added: int
     files_changed: int
     files_deleted: int
@@ -886,6 +887,7 @@ class PlaceFacts(TypedDict):
     unclean: list[str]  # names git reports as changed, or new and not ignored
     nested: list[str]  # folders, below the top, that hold a git repository of their own
     filtered: list[str]  # tracked paths with a `filter` attribute; when any, git looked no further
+    tracked_paths: list[str]  # every index path, once; empty when git looked no further
     submodule_entries: list[
         str
     ]  # paths of index entries of a mode outside those the look was given; when any, git looked no further
@@ -945,6 +947,9 @@ class GitOperations:
     commits_beyond: Callable[
         [str, Mapping[str, str], Sequence[str]], int
     ]  # (place, environment, tips): how many commits are reachable from the checked-out commit or any reference of the place (not those under `refs/shuttle/`) and not from `tips`. Looks only; OSError when git cannot answer, as when a tip is no longer in the repository
+    commit_paths: Callable[
+        [str, Mapping[str, str], str], list[str]
+    ]  # (place, environment, commit id): the paths of the commit's tree, links and submodule entries included, each name whole. Looks only; ValueError for what is not a commit id, OSError when git cannot answer
     look_at_package: Callable[
         [str, Mapping[str, str]], PackageFacts
     ]  # (package folder, environment): looks only, changes nothing, runs no filter; OSError when git cannot be run or cannot answer

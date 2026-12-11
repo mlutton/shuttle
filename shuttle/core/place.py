@@ -121,9 +121,52 @@ def usable_place(place: object) -> bool:
 
 
 def _shown(names: list[str]) -> str:
-    listed = ", ".join(repr(name) for name in names[:_NAMES_SHOWN])
+    listed = ", ".join(
+        repr(name) if name else "the top of the place" for name in names[:_NAMES_SHOWN]
+    )
     more = len(names) - _NAMES_SHOWN
     return listed + (f" and {more} more" if more > 0 else "")
+
+
+class _TrackedFolder:
+    __slots__ = ("children", "end", "entries", "first_path")
+
+    def __init__(self, first_path: str, end: int) -> None:
+        self.first_path = first_path
+        self.end = end
+        self.children: dict[str, _TrackedFolder] = {}
+        self.entries: set[str] = set()
+
+
+def git_shaped_folders(paths: Sequence[str]) -> list[str]:
+    """The folders, the top as "", whose tracked entries are shaped like a git folder.
+
+    Names only, with letter case folded over whole paths: git takes such a folder of ordinary
+    tracked files for a repository and runs what its configuration names, and a case-folding
+    filesystem merges names that differ in case. It refuses more than git takes (no content or
+    mode is read), which a rename cures."""
+    top = _TrackedFolder("", 0)
+    folders = [top]
+    for path in paths:
+        folder, end = top, 0
+        for name, folded in zip(path.split("/"), path.casefold().split("/"), strict=True):
+            if folded in ("head", "objects", "refs", "commondir"):
+                folder.entries.add(folded)
+            end += len(name)
+            if end == len(path):
+                break
+            if folded not in folder.children:
+                # Keep the first spelling without copying a prefix at every depth.
+                child = _TrackedFolder(path, end)
+                folder.children[folded] = child
+                folders.append(child)
+            folder = folder.children[folded]
+            end += 1
+    return sorted(
+        folder.first_path[: folder.end]
+        for folder in folders
+        if {"head", "commondir"} <= folder.entries or {"head", "objects", "refs"} <= folder.entries
+    )
 
 
 def check_place(place: object, facts: LookedPlace | None) -> Found | None:
@@ -162,6 +205,10 @@ def check_place(place: object, facts: LookedPlace | None) -> Found | None:
             f"git cannot name the git folders of the place {place!r}; make a linked working copy "
             "with git worktree add",
         )
+    return _contents_refusal(place, facts)
+
+
+def _contents_refusal(place: object, facts: LookedPlace) -> Found | None:
     if facts["filtered"]:
         return _refused(
             "place_has_filter_attribute",
@@ -175,6 +222,13 @@ def check_place(place: object, facts: LookedPlace | None) -> Found | None:
             f"the place {place!r} has a submodule entry at {_shown(facts['submodule_entries'])}; "
             "submodules are not supported; remove the entry from the index, remove any "
             "repository at that path, and commit",
+        )
+    shaped = git_shaped_folders(facts["tracked_paths"])
+    if shaped:
+        return _refused(
+            "place_has_nested_repository",
+            f"the place {place!r} has a tracked folder shaped like a git folder at "
+            f"{_shown(shaped)}; rename or remove one of its entries and commit",
         )
     if facts["nested"]:
         return _refused(
@@ -256,7 +310,8 @@ def own_commits(
 # or the user's and the system's configuration say (those are not read: see `git_environment`),
 # so an attribute naming a driver does nothing and a file is stored as the bytes on disk.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
-# place's as before. Only `update-ref` works in the place's own repository: it runs no filter.
+# place's as before. Only `update-ref` and, afterwards, the listing of the commit's paths
+# (`ls-tree`, which runs no filter) work in the place's own repository.
 # The script is given the repository recorded before any executor in `GIT_DIR`,
 # `GIT_COMMON_DIR` and `GIT_WORK_TREE`. Everything it takes from that repository is read while
 # they are set; they are unset before the scratch repository is made, since `git init` would
@@ -390,6 +445,25 @@ def closing_result(answer: FreezeAnswer | None, why_ended: str, seconds: float) 
             "duration_seconds": seconds,
         }
     return failed
+
+
+def checked_closing_result(result: StepResult, paths: Sequence[str] | None) -> StepResult:
+    if paths is None:
+        return {
+            "ok": False,
+            "duration_seconds": result["duration_seconds"],
+            "problem": "the commit could not be listed; no closing fingerprint is given",
+        }
+    shaped = git_shaped_folders(paths)
+    if not shaped:
+        return result
+    return {
+        "ok": False,
+        "duration_seconds": result["duration_seconds"],
+        "problem": f"the commit holds a tracked folder shaped like a git folder at {_shown(shaped)}; "
+        "no closing fingerprint is given",
+        "git_shaped_folders": shaped,
+    }
 
 
 def _failure(why: str) -> str:

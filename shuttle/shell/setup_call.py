@@ -194,6 +194,8 @@ def _place(state: RunState) -> tuple[str, StepResult]:
         result = closing_freeze.freeze(state, "setup_freeze")
     except Exception:
         return fixed.CANNOT_TELL, {"ok": False}
+    if result.get("git_shaped_folders"):
+        return "changed", result
     if not result.get("ok"):
         return fixed.CANNOT_TELL, result
     same = result.get("fingerprint") == opening.get("fingerprint")

@@ -49,6 +49,7 @@ def facts(**changes):
         "nested": [],
         "filtered": [],
         "submodule_entries": [],
+        "tracked_paths": [],
         "at": "/p",
         "git_link": False,
         "git_folders": ["/repo/.git/worktrees/p", "/repo/.git"],
@@ -105,6 +106,35 @@ class TheEnvironmentOfEveryGitCall(unittest.TestCase):
         self.assertEqual([k for k in env if not any(k.startswith(p) for p in allowed)], [])
 
 
+class GitShapedFolders(unittest.TestCase):
+    def test_head_objects_and_refs_at_the_same_folder(self):
+        paths = ["z/HEAD", "z/objects/a", "z/refs/b", "a/HEAD", "a/objects", "a/refs"]
+        self.assertEqual(place.git_shaped_folders(paths + paths), ["a", "z"])
+
+    def test_head_and_commondir_at_the_same_folder(self):
+        self.assertEqual(place.git_shaped_folders(["f/HEAD", "f/commondir/x"]), ["f"])
+
+    def test_case_is_folded_across_whole_paths(self):
+        paths = ["s/HEAD", "S/objects/x", "S/refs/y", "A/b/keep", "a/B/head", "a/b/COMMONDIR"]
+        self.assertEqual(place.git_shaped_folders(paths), ["A/b", "s"])
+
+    def test_missing_entries_do_not_make_a_shape(self):
+        paths = ["a/HEAD", "a/objects", "b/HEAD", "b/refs", "c/objects", "c/refs"]
+        self.assertEqual(place.git_shaped_folders(paths), [])
+
+    def test_the_top_can_be_shaped_too(self):
+        self.assertEqual(place.git_shaped_folders(["HEAD", "objects/x", "refs/y"]), [""])
+
+    def test_entries_split_across_folders_do_not_make_a_shape(self):
+        self.assertEqual(place.git_shaped_folders(["f/HEAD", "f/g/objects", "f/h/refs"]), [])
+
+    def test_many_paths_and_a_deep_folder(self):
+        paths = [f"files/{n}/keep" for n in range(12_000)]
+        deep = "/".join(["layer"] * 900)
+        paths.extend([f"{deep}/HEAD", f"{deep}/objects", f"{deep}/refs"])
+        self.assertEqual(place.git_shaped_folders(paths), [deep])
+
+
 class TheRefusals(unittest.TestCase):
     def reason(self, where, found):
         refusal = place.check_place(where, found)
@@ -112,6 +142,21 @@ class TheRefusals(unittest.TestCase):
 
     def test_a_place_that_can_be_run_on_is_not_refused(self):
         self.assertIsNone(place.check_place("/p", facts()))
+
+    def test_the_refusal_names_the_shaped_folder_or_the_top(self):
+        for prefix, shown in (("stored/", "'stored'"), ("", "the top of the place")):
+            with self.subTest(prefix=prefix):
+                paths = [prefix + name for name in ("HEAD", "objects/item", "refs/item")]
+                found = place.check_place("/p", facts(tracked_paths=paths, unclean=["other"]))
+                self.assertEqual(found and found["reason"], "place_has_nested_repository")
+                self.assertIn(shown, found["problem"])
+                self.assertIn("rename or remove", found["problem"])
+                self.assertIn("commit", found["problem"])
+
+    def test_incomplete_and_split_shapes_pass_unchanged_behaviour(self):
+        for paths in (["f/HEAD", "f/objects"], ["f/HEAD", "f/g/objects", "f/g/refs"]):
+            with self.subTest(paths=paths):
+                self.assertIsNone(place.check_place("/p", facts(tracked_paths=paths)))
 
     def test_a_place_that_is_not_given_or_cannot_be_a_path_is_missing(self):
         for where in (None, "", 3, ["/p"], "a\0b"):

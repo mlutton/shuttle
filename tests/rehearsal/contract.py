@@ -1217,6 +1217,7 @@ class ContractCases:
                 "nested": [],
                 "filtered": [],
                 "submodule_entries": [],
+                "tracked_paths": [],
             },
         )
 
@@ -1232,6 +1233,7 @@ class ContractCases:
                 "nested": [],
                 "filtered": [],
                 "submodule_entries": [],
+                "tracked_paths": [],
             },
         )
 
@@ -1254,8 +1256,27 @@ class ContractCases:
                 "nested": [],
                 "filtered": [],
                 "submodule_entries": [],
+                "tracked_paths": ["a", "dir/b"],
             },
         )
+
+    def test_a_commits_paths_include_links_and_submodule_entries_and_keep_names_whole(self):
+        name = "dir/tab\tand\nnewline"
+        where, opening = self.harness.checkout({name: "kept\n"})
+        self.harness.make_a_link(f"{where}/link", name)
+        with_link = self.harness.commit_everything(where)
+        looked = self.look(where)
+        self.harness.submodule(where, "dependency")
+        self.world.files.make_private_folder(f"{where}/dependency")
+        commit = self.harness.commit_everything(where)
+        self.harness.edit(where, "uncommitted", "new\n")
+        environment = place.git_environment(self.harness.environment()["PATH"])
+        listing = getattr(self.world.git, "commit_paths", None)
+        self.assertTrue(callable(listing))
+        self.assertEqual(looked.get("tracked_paths"), [name, "link"])
+        self.assertEqual(listing(where, environment, commit), ["dependency", name, "link"])
+        self.assertEqual(listing(where, environment, with_link), [name, "link"])
+        self.assertEqual(listing(where, environment, opening), [name])
 
     def test_a_new_a_changed_and_a_removed_file_are_each_unclean_and_named(self):
         where, _ = self.harness.checkout({"kept": "1\n", "changed": "1\n", "gone": "1\n"})
@@ -1311,6 +1332,7 @@ class ContractCases:
                 "nested": [],
                 "filtered": [],
                 "submodule_entries": ["inner"],
+                "tracked_paths": [],
             },
         )
 

@@ -124,6 +124,48 @@ class RealCommand(unittest.TestCase):
         return contents
 
 
+class CheckOfTrackedGitShapes(RealCommand):
+    def fill(self, names):
+        for name in names:
+            real_place.write(self.place, name, "sample\n")
+
+    def assert_shape_refused(self, shown):
+        real_place.commit_everything(self.place)
+        checked, lines = self.command("check", self.document())
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual(lines[-2], "check: refused: place_has_nested_repository")
+        reason = json.loads(lines[1])["receipt"]["ending"]["reason_text"]["value"]
+        self.assertIn(shown, reason)
+
+    def assert_check_passes(self):
+        checked, lines = self.command("check", self.document())
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual(lines[-2], "check: no refusal found")
+
+    def test_head_objects_and_refs_in_a_tracked_folder_are_refused(self):
+        self.fill(["stored/HEAD", "stored/objects/item", "stored/refs/item"])
+        self.assert_shape_refused("'stored'")
+
+    def test_head_and_commondir_in_a_tracked_folder_are_refused(self):
+        self.fill(["stored/HEAD", "stored/commondir"])
+        self.assert_shape_refused("'stored'")
+
+    def test_a_shape_at_the_top_is_refused(self):
+        self.fill(["HEAD", "objects/item", "refs/item"])
+        self.assert_shape_refused("the top of the place")
+
+    def test_head_and_objects_alone_pass_unchanged_behaviour(self):
+        self.fill(["stored/HEAD", "stored/objects/item"])
+        real_place.commit_everything(self.place)
+        self.assert_check_passes()
+
+    def test_an_ignored_shape_passes_unchanged_behaviour(self):
+        real_place.write(self.place, ".gitignore", "stored/\n")
+        self.fill(["stored/HEAD", "stored/objects/item", "stored/refs/item"])
+        real_place.commit_everything(self.place)
+        self.assert_check_passes()
+
+
 class Refusals(RealCommand):
     def test_each_input_check_refuses_by_one_input_and_the_executor_never_starts(self):
         taken = self.write("taken.json", "x")

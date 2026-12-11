@@ -424,6 +424,43 @@ class APlaceThatCannotBeRunOn(FingerprintCase):
         )
 
 
+WRITES_GIT_ENTRIES = """
+import sys
+from pathlib import Path
+folder = Path(sys.argv[1]) / "stored"
+for name in ["HEAD", "objects/item", *sys.argv[3:]]:
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("sample\\n")
+"""
+
+
+class AGitShapeInTheClosingCommit(FingerprintCase):
+    def test_a_shaped_folder_leaves_the_reference_but_gives_no_fingerprint(self):
+        doc = self.document_for(WRITES_GIT_ENTRIES, ["refs/item"])
+        code, lines, err = self.run_to_the_end(doc)
+        self.assertEqual((code, err, lines[-1]), (2, "", "execution_failed"))
+        found = outcome_fields(self)
+        self.assertEqual(
+            tuple(found["ending"][key] for key in ("ending", "reason", "failed_step")),
+            ("execution_failed", "closing_freeze_failed", "closing_freeze"),
+        )
+        self.assertIn("'stored'", found["ending"]["reason_text"])
+        self.assertIn("no closing fingerprint", found["ending"]["reason_text"])
+        self.assertNotIn("not frozen", found["ending"]["reason_text"])
+        self.assertEqual(found["execution"]["fingerprint_after"], "cannot tell")
+        self.assertEqual(found["execution"]["closing_reference"], "cannot tell")
+        commit = self.git("rev-parse", "--verify", "refs/shuttle/freeze/r-1")
+        self.assertIn("stored/refs/item", self.names_in(commit))
+
+    def test_head_and_objects_alone_give_a_fingerprint_unchanged_behaviour(self):
+        lines = self.finished(self.document_for(WRITES_GIT_ENTRIES))
+        self.assertEqual(lines[-1], "ended_by_itself")
+        after = outcome_fields(self)["execution"]["fingerprint_after"]
+        self.assertNotEqual(after, self.head)
+        self.assertIn("stored/HEAD", self.names_in(after))
+
+
 class AFailedFreeze(FingerprintCase):
     def test_is_execution_failed_with_the_opening_fingerprint_only_and_no_closing_commit(self):
         if os.geteuid() == 0:
