@@ -13,11 +13,12 @@ the decisions' to name.
 
 What the tool leaves is read a line at a time, so nothing held grows with the file. A line the
 shell had to cut, and a line that is not a JSON object (text that does not parse, such as a last
-line a tool ended in the middle of writing), is judged by its first bytes: when they show it was
-not one a field is read from, it costs nothing; otherwise what it would have held reads "cannot
-tell". In the event stream a line cut for its length that names a completed item is counted as
-one, while a line that is not a JSON object and names one is not counted and makes the activity
-"cannot tell". A blank line holds nothing.
+line a tool ended in the middle of writing or one nested too deep), is judged by its first bytes:
+when they show it was not one a field is read from, it costs nothing; otherwise what it would
+have held reads "cannot tell". In the event stream a line cut for its length that names a
+completed item is counted as one, while a line that is not a JSON object and names one is not
+counted and makes the activity "cannot tell". A blank line holds nothing. A string that holds
+half a surrogate pair is not text and is never handed on.
 """
 
 import json
@@ -43,6 +44,7 @@ from shuttle.core.shapes import (
     SetupRequest,
     StatementArrival,
 )
+from shuttle.core.tokens import MOST
 
 NAME = "codex"
 POOL: str | None = "codex"
@@ -295,6 +297,8 @@ class _Reply:
             self.unreadable = True  # a message after the turn ended: not understood
         text = item.get("text")
         self.message = text if isinstance(text, str) else None
+        if self.message is not None and not _encodes(self.message):
+            self.unreadable = True
 
     def result(self) -> tuple[str, str | None]:
         if self.unreadable:
@@ -310,11 +314,11 @@ def closing_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
     "replied" with the text of the last agent message of the call's turn, when a turn completed
     after it and the stream held nothing it could not read; "none" when the stream is whole and
     holds no reply (no turn completed, or the turn failed, or no agent message, or an empty one);
-    "unreadable" when a line was cut for its length or was not a JSON object, or a message came
-    after the turn completed: the reply may have been in what could not be read, so none is taken
-    (a partial or a guessed reply is never given). The longest reply this can carry is one whose
-    JSON line (the text with its quotes and escapes, and the event around it) is within the line
-    limit (`LINE_LIMIT` in `shuttle/shell/the_driver.py`)."""
+    "unreadable" when a line was cut for its length or was not a JSON object, a message held half
+    a surrogate pair, or a message came after the turn completed: the reply may have been in what
+    could not be read, so none is taken (a partial or a guessed reply is never given). The longest
+    reply this can carry is one whose JSON line (the text with its quotes and escapes, and the
+    event around it) is within the line limit (`LINE_LIMIT` in `shuttle/shell/the_driver.py`)."""
     if lines is None:
         return "unreadable", None
     folded = _Reply()
@@ -352,6 +356,7 @@ class _Commands:
             return
         output, code = item.get("aggregated_output"), item.get("exit_code")
         if code == 0 and isinstance(output, str):
+            self.unreadable = self.unreadable or not _encodes(output)
             self.found = ("ran", output)
         else:
             self.found = ("failed", None)
@@ -367,8 +372,9 @@ def ran_command(lines: Iterable[Line] | None, command: str) -> tuple[str, str | 
     command item whose command holds `command` (the tool runs it through a shell, so the text is
     inside a longer one) and whose exit code is 0 is "ran" with its output; one whose exit code
     is anything else is "failed", unless another that ran is also there; none is "not_seen". A
-    line cut for its length or that is not a JSON object makes it "unreadable": the command may
-    have been in what could not be read, so nothing is taken."""
+    line cut for its length or that is not a JSON object, or output to be handed on that holds
+    half a surrogate pair, makes it "unreadable": what is looked for may have been in what could
+    not be read, so nothing is taken."""
     if lines is None:
         return "unreadable", None
     folded = _Commands(command)
@@ -393,9 +399,18 @@ _COUNTS = {
 def _object(line: bytes) -> dict[str, Any] | None:
     try:
         held = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return held if isinstance(held, dict) else None
+
+
+def _encodes(text: str) -> bool:
+    """Whether a string the tool gave can be written out as text."""
+    try:
+        text.encode()
+    except ValueError:  # half a surrogate pair
+        return False
+    return True
 
 
 def _kind_of_cut(prefix: bytes) -> str | None:
@@ -405,8 +420,11 @@ def _kind_of_cut(prefix: bytes) -> str | None:
 
 
 def _count(held: object) -> int | None:
-    """A token count the tool gave: a whole number that is not negative; anything else is not one."""
-    return held if isinstance(held, int) and not isinstance(held, bool) and held >= 0 else None
+    """A token count the tool gave: a whole number from 0 to the largest that is used; anything
+    else is not one."""
+    return (
+        held if isinstance(held, int) and not isinstance(held, bool) and 0 <= held <= MOST else None
+    )
 
 
 class _Events:
@@ -452,10 +470,10 @@ class _Events:
             usage: dict[str, Any] = held_usage if isinstance(held_usage, dict) else {}
             for name, key in _COUNTS.items():
                 added, had = _count(usage.get(key)), self.counts[name]
-                self.counts[name] = None if added is None or had is None else had + added
+                self.counts[name] = None if added is None or had is None else _count(had + added)
 
     def note_session_named(self, held: object) -> None:
-        named = held if isinstance(held, str) and held else None
+        named = held if isinstance(held, str) and held and _encodes(held) else None
         self.named += 1
         self.unshaped = self.unshaped or named is None or not is_session_id(named)
         if self.started and named != self.thread_id:
@@ -536,7 +554,8 @@ def _from_record(
     if record is None or kind in record[1]:
         return pairs.cannot_tell()
     held = record[0].get(kind, {}).get(key)
-    return pairs.value(held) if isinstance(held, str) and held else pairs.cannot_tell()
+    usable = isinstance(held, str) and held and _encodes(held)
+    return pairs.value(held) if usable else pairs.cannot_tell()
 
 
 def _number(held: object) -> int | float | None:
