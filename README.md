@@ -232,7 +232,7 @@ What this check covers: the program file itself. It does not look at an interpre
 
 Gates and the closing freeze run in a scope with no box, so they see the whole machine as before.
 
-The path the check found is what starts. Every executor call is handed that path, never the name, so a program of the same name put earlier on `PATH` after the check does not run in its place. Two things follow for a command written as a path. A relative command with a slash is the file found from the folder Shuttle was started in, not a file inside the place. A `..` after a link is removed as text when the path is made absolute, so the file started is the one at the path as written out; where no file is there, the run ends `could_not_start`: reason `program_not_started` where the box shows that path (a real run shows it), `program_not_visible` where it does not.
+The path the check found is what starts. Every executor call is handed that path, never the name, so a program of the same name put earlier on `PATH` after the check does not run in its place. Two things follow for a command written as a path. A relative command with a slash is the file found from the folder Shuttle was started in, not a file inside the place. A `..` after a link is removed as text when the path is made absolute, so the file started is the one at the path as written out; where no file is there, the run ends `could_not_start`: reason `program_not_visible` where the box does not show that path, and `program_not_confirmed` where it does (the file could not be looked at, so no call is started).
 
 ## What a record says ran
 

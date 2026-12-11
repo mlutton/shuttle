@@ -80,9 +80,20 @@ class TheBoxCouldNotStartTheProgram(real_run.RealRun):
         self.a_program(hidden, "program", self.writes_witness(SHELL))
         os.symlink(os.path.join(hidden, "inner"), os.path.join(self.support, "link"))
         # The look finds the file through the link and gives the path as text, /support/program,
-        # which the box shows and which is not there: that path is what the call starts.
+        # which the box shows and which is not there: that path is what the call starts, and it is
+        # not a file that can be looked at, so no call is started (it was `program_not_started`
+        # before the program's file was looked at again at each call's start).
         receipt, witness = self.run_command(os.path.join(self.support, "link", "..", "program"))
-        self.assert_not_started(receipt, witness)
+        ending = receipt["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"], ending["failed_step"]),
+            ("could_not_start", "program_not_confirmed", "launch"),
+        )
+        self.assertIn("could not be looked at", ending["reason_text"])
+        self.assertEqual(receipt["execution"]["program_identity"], "cannot tell")
+        self.assertEqual(receipt["execution"]["exit_code"], "none")
+        self.assertFalse(os.path.exists(witness))
+        self.assertNotEqual(self.scope_state(), "active")
 
 
 class TheBoxFailingAfterTheForkIsNotBlamedOnTheProgram(real_run.RealRun):

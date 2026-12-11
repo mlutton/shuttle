@@ -234,7 +234,7 @@ class Refused(unittest.TestCase):
 
     # -------------------------------------------------- pinned: unchanged behaviour
 
-    def test_an_untouched_program_starts_all_three_calls(self):
+    def test_unchanged_an_untouched_program_still_starts_all_three_calls(self):
         # Pins behaviour that was there: shown red under a named break (the comparison refusing
         # every start) in the pull request, not on the base.
         world = closing.asked_thrice()
