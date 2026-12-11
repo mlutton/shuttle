@@ -38,8 +38,8 @@ FAULTS = {
     "the closing freeze": (("files.copy_private", KeyboardInterrupt, 1),),
     "the instruction call": (("files.copy_private", KeyboardInterrupt, 1),),
     "the closing call": (
-        ("files.exists", RuntimeError, 9),
-        ("files.exists", OSError, 9),
+        ("files.exists", RuntimeError, 7),
+        ("files.exists", OSError, 7),
         ("files.copy_private", KeyboardInterrupt, 7),
         ("files.copy_private", SystemExit, 7),
         ("files.look_at", KeyboardInterrupt, 13),

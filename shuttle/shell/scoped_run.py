@@ -12,7 +12,7 @@ What is run is handed to `start` as data: a `GateRun`, a `FreezeRun` or a `BoxCa
 (`shuttle.core.scope_runs`). The module builds the command of the scope from it with
 `scope_command` and itself makes the calls that start it, a gate's and a box call's with
 the means' `start_process` and a freeze's with its `freeze_folder`, each at the position it always had: the gate's
-report is opened and the freeze's place resolved after the clock was read and before the start,
+report is opened after the clock was read and before the start,
 and a box call's report is the site's, opened before `start`. `start` takes no function. Two
 things the module needs to read a scope afterwards are not asked of the site: whether it was
 started with a memory cap is read from the `BoxCall`, and what its start report says from its kind
@@ -246,7 +246,7 @@ class Scopes:
         called. A `BoxCall` starts the tool in the box: the command is built and `start_process`
         called with the report, the environment and the files the site gave. Each returns the
         process, which the scope holds and `finish` waits for and reads the report of. A
-        `FreezeRun` resolves the place, builds the command and calls `freeze_folder`, which returns
+        `FreezeRun` builds the command and calls `freeze_folder`, which returns
         only when the freeze is done: its answer is the caller's. That it returned is no witness of
         the start: what it returns cannot tell a command that failed from a scope that was never
         made. A value that is not a run of the kind of the scope, a function included, is
@@ -366,17 +366,15 @@ class _OneScope:
         return self._started_at, self._clock_start
 
     def _launch(self, run: GateRun | BoxCall | FreezeRun) -> Any:
-        """The world calls that start the thing, in the order the sites made them: the gate's
-        report is opened and the freeze's place resolved here, after the clock was read; a box
-        call's report was opened by its site."""
+        """The world calls that start the thing, in the order the sites made them. A box call's
+        report was opened by its site."""
         world = self._world
         if isinstance(run, GateRun):
             report = world.processes.open_report()
             argv = scope_command(self._name, dataclasses.replace(run, report=report))
             return self._means.start_process(argv, run.environment, report)
         if isinstance(run, FreezeRun):
-            resolved = world.boundary.resolve(run.place)
-            argv = scope_command(self._name, dataclasses.replace(run, place=resolved))
+            argv = scope_command(self._name, run)
             return self._means.freeze_folder(argv, run.environment)
         argv = scope_command(self._name, run)
         return self._means.start_process(

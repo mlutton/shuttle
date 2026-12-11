@@ -47,12 +47,13 @@ class BoxCall:
     input_from: str | None
     output_to: str | None
     error_to: str | None
+    # the PATH the tool is given in the box, where `environment` holds the scope's own
+    box_path: str | None = None
 
 
 @dataclass(frozen=True)
 class FreezeRun:
-    """A freeze of the place. `place` is the place as the document names it: the scope module
-    resolves it, at its own position in the start, and `scope_command` takes the resolved one."""
+    """A freeze of the place. `place` is the resolved place, as recorded before any executor."""
 
     limit_seconds: float
     place: str
@@ -78,6 +79,7 @@ def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
             run.reach,
             run.report,
             run.memory_limit_bytes,
+            run.box_path,
         )
     if isinstance(run, FreezeRun):
         return place.freeze_argv(

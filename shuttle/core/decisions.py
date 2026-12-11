@@ -795,9 +795,16 @@ def executor_driver_check(
 
 
 def claim_problem(kind: str, request_id: str, records_location: str, error_name: str) -> str:
-    """The one line for a request id that could not be claimed."""
+    """The one line for a request id that could not be claimed. For "through_place",
+    `error_name` is the records folder's real path."""
     if kind == "used":
         return f"request id {request_id!r} was already used; nothing was done; give the run a new request id"
+    if kind == "through_place":
+        return (
+            f"records_location {records_location!r} goes through the place by a link or '..', which "
+            "what is in the place can redirect; nothing was done and the request id is NOT spent; "
+            f"name its real path {error_name!r} instead"
+        )
     if kind == "not_built":
         return (
             f"the request record could not be built from the document ({error_name}); nothing was done and "

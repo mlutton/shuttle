@@ -43,16 +43,18 @@ def gather(
     raw: Mapping[str, Any],
     inputs_accepted: bool,
     looked: Callable[[str | None, str | None], None],
+    caller_path: str | None,
 ) -> tuple[DriverFacts, boundary.ProgramFacts]:
     """What the driver's check reads, and what the decision on whether the box shows its program
     reads: where the caller's machine finds the program the driver asks for and the file that
     leads to (looked at only when it is found), with the paths the box would show. Those are
     gathered only when the input checks passed: a document refused for its place, reach or
     references has no reach to judge the program against, and is refused anyway. `looked` is
-    handed the two paths as soon as the look returns, so a later failure does not lose them."""
+    handed the two paths as soon as the look returns, so a later failure does not lose them.
+    `caller_path` is the PATH the box is given, so the program is the one found with it."""
     driver = of(raw)
     login = driver.login_path(caller_variables(world, driver))
-    found = world.processes.find_program(driver.program(raw["executor"]["settings"]))
+    found = world.processes.find_program(driver.program(raw["executor"]["settings"]), caller_path)
     resolves_to = None if found is None else world.boundary.resolve(found)
     looked(found, resolves_to)
     login_found = login is not None and world.files.exists(login)
@@ -78,7 +80,7 @@ def launch_context(state: RunState) -> LaunchContext:
     """What a launch command is built from; a standard setting the document left out is the
     cautious one (the check has refused a driver that needs it). The program is the path the
     check's look found: a call never looks the name up again."""
-    world, raw, run_area = state["world"], state["raw"], state["run_area"]
+    raw, run_area = state["raw"], state["run_area"]
     look = state.get("program_look")
     program = None if look is None else look["found_at"]
     if program is None:
@@ -86,7 +88,7 @@ def launch_context(state: RunState) -> LaunchContext:
     network, changes = decisions.standard_settings(raw)
     return {
         "program": program,
-        "place": world.boundary.resolve(raw["place"]),
+        "place": state["reach"]["place"],
         "run_area": run_area,
         "network": network is True,
         "changes_allowed": changes is True,

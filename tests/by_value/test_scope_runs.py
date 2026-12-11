@@ -167,22 +167,22 @@ class AFreezeIsStartedByTheModule(AScopeInTheWorld):
     def freeze_scope(self, kind="freeze"):
         return self.scopes.begin(kind)
 
-    def test_the_calls_are_the_clock_then_the_place_then_the_freeze_in_that_order(self):
+    def test_the_calls_are_the_clock_then_the_freeze_in_that_order(self):
         self.scopes.start(self.freeze_scope(), a_freeze())
-        self.assertEqual(self.operations(), ["clock.now", "boundary.resolve", "git.freeze"])
+        self.assertEqual(self.operations(), ["clock.now", "git.freeze"])
 
-    def test_the_freeze_is_run_in_the_place_as_resolved_and_gives_its_answer(self):
-        self.world.links["/place"] = "/real/place"
+    def test_the_freeze_is_run_in_the_place_as_given_and_gives_its_answer(self):
+        self.world.links["/place"] = "/elsewhere"  # the recorded place is not followed again
         answer = self.scopes.start(self.freeze_scope(), a_freeze())
         ((args, _),) = self.world.calls("git.freeze")
         name = scope_names.scope_name("freeze", REQUEST, PART)
-        self.assertEqual(args[0], place.freeze_argv(name, 30.0, "/real/place", OPENING, "req-1"))
+        self.assertEqual(args[0], place.freeze_argv(name, 30.0, "/place", OPENING, "req-1"))
         self.assertEqual(args[1], {"PATH": "/bin"})
         self.assertEqual(answer.status, 128)  # the simulated place is not there
 
     def test_the_setup_freeze_is_started_the_same_way(self):
         self.scopes.start(self.freeze_scope("setup_freeze"), a_freeze())
-        self.assertEqual(self.operations(), ["clock.now", "boundary.resolve", "git.freeze"])
+        self.assertEqual(self.operations(), ["clock.now", "git.freeze"])
 
     def test_no_process_is_held_for_a_freeze(self):
         scope = self.freeze_scope()
@@ -193,17 +193,17 @@ class AFreezeIsStartedByTheModule(AScopeInTheWorld):
         self.assertIsNone(ended.wait_error)
         self.assertEqual(self.world.calls("processes.wait"), [])  # nothing was waited for
 
-    def test_a_bad_opening_commit_is_a_valueerror_after_the_place_was_resolved(self):
+    def test_a_bad_opening_commit_is_a_valueerror_before_any_freeze(self):
         scope = self.freeze_scope()
         with self.assertRaises(ValueError):
             self.scopes.start(scope, a_freeze(opening="x"))
-        self.assertEqual(self.operations()[:2], ["clock.now", "boundary.resolve"])
+        self.assertEqual(self.operations()[:1], ["clock.now"])
         self.assertEqual(self.world.calls("git.freeze"), [])
         self.assertEqual(len(self.world.calls("boundary.stop")), 1)
         self.assertIs(self.scopes.finish(scope).seen_to_start, False)  # could not be started
 
     def test_a_fault_at_each_call_stops_the_scope_by_name_and_goes_on(self):
-        for operation, make in itertools.product(("boundary.resolve", "git.freeze"), ERRORS):
+        for operation, make in itertools.product(("git.freeze",), ERRORS):
             with self.subTest(operation=operation, error=make("x").__class__.__name__):
                 self.setUp()
                 self.world.will_raise(operation, make("injected"))

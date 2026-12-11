@@ -11,9 +11,49 @@ import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from typing import BinaryIO
 
-from shuttle.core.shapes import FileOperations, NotARegularFile
+from shuttle.core.shapes import FileOperations, Followed, NotARegularFile
 
 _BLOCK = 1 << 20
+# The most links the kernel follows in one path.
+_MOST_LINKS = 40
+
+
+def follow(path: str) -> Followed:
+    links: list[str] = []
+    up_from: list[str] = []
+    here, complete = "/", True
+    try:
+        rest = (path if path.startswith("/") else os.path.join(os.getcwd(), path)).split("/")
+    except OSError:  # the working folder is gone
+        return {"links": links, "up_from": up_from, "end": path, "complete": False}
+    while rest:
+        name = rest.pop(0)
+        if name in ("", "."):
+            continue
+        if name == "..":
+            up_from.append(here)
+            here = os.path.dirname(here)
+            continue
+        there = os.path.join(here, name)
+        try:
+            if not stat.S_ISLNK(os.lstat(there).st_mode):
+                here = there
+                continue
+            links.append(there)
+            target = os.readlink(there)
+        except (FileNotFoundError, NotADirectoryError):
+            here = there
+            continue
+        except (OSError, ValueError):
+            here, complete = there, False
+            continue
+        if len(links) > _MOST_LINKS:
+            complete = False
+            break
+        if target.startswith("/"):
+            here = "/"
+        rest[:0] = target.split("/")
+    return {"links": links, "up_from": up_from, "end": here, "complete": complete}
 
 
 def _must_be_regular(mode: int, path: str) -> None:
@@ -496,6 +536,7 @@ def release_held(path: str) -> None:
 
 
 FILES = FileOperations(
+    follow=follow,
     read=read,
     read_lines=read_lines,
     exists=exists,

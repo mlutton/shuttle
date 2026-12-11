@@ -20,6 +20,7 @@ from collections.abc import Mapping, Sequence
 from typing import TypedDict
 
 from shuttle.core import refusals
+from shuttle.core.shapes import Followed
 
 # The limit's bounds, in seconds. The scope's timer takes whole microseconds, and a value that
 # rounds to zero microseconds means "no maximum", so the shortest limit is one microsecond. The
@@ -213,14 +214,64 @@ def _reach_binds(reach: Reach) -> list[str]:
     read_only.append(_dot_git(reach["place"]))
     if not reach["place_writable"]:
         read_only.append(reach["place"])
+    writable = [*_writable(reach), *_held_folders(reach, read_only)]
     wanted = [(path, 0, ["--ro-bind", path, path]) for path in dict.fromkeys(read_only)]
-    wanted += [(path, 1, ["--bind", path, path]) for path in _writable(reach)]
+    wanted += [(path, 1, ["--bind", path, path]) for path in dict.fromkeys(writable)]
     wanted.sort(key=lambda item: (_depth(item[0]), item[1]))
     return [part for _, _, parts in wanted for part in parts]
 
 
 def _inside(path: str, folder: str) -> bool:
     return refusals.inside_folder(path, folder)
+
+
+def _held_folders(reach: Reach, read_only: Sequence[str]) -> list[str]:
+    """The folders to bind over themselves so that the executor cannot rename or remove them: a
+    mounted folder cannot be, and what a later box mounts is then still where it was recorded.
+
+    A read-only path inside a writable folder ends the search, since nothing below it can be moved.
+    One above the writable folder does not: the writable bind covers it.
+    """
+    held: list[str] = []
+    for writable in _writable(reach):
+        for path in (reach["tmp"], reach["area"], reach["records"], *read_only):
+            way = _down_to(writable, path, read_only)
+            held += [folder for folder in way if folder != path or path == reach["tmp"]]
+    return held
+
+
+def _down_to(folder: str, path: str, ends_at: Sequence[str]) -> list[str]:
+    way: list[str] = []
+    if path == folder or not _inside(path, folder):
+        return way
+    for name in path[len(folder) :].strip("/").split("/"):
+        folder = folder.rstrip("/") + "/" + name
+        if folder in ends_at:
+            break
+        way.append(folder)
+    return way
+
+
+# Never empty text, which means the working folder.
+_PLAIN_PATH = "/usr/bin:/bin"
+
+
+def host_path(path: str | None, followed: Mapping[str, Followed], place: str | None) -> str:
+    """The PATH for what Shuttle starts outside the box: the caller's, without each entry that is
+    empty or relative (it means the working folder or below it) and each that ends in the place
+    or passes through it, where an executor could put a program. `followed` holds what following
+    each absolute entry found; one that was not followed to its end is left out. `place` is resolved."""
+
+    def usable(entry: str) -> bool:
+        found = followed.get(entry)
+        if not entry.startswith("/") or found is None or not found["complete"]:
+            return False
+        return place is None or not (
+            _inside(found["end"], place) or refusals.passes_through(found, place)
+        )
+
+    kept = [entry for entry in (path or "").split(":") if usable(entry)]
+    return ":".join(kept) or _PLAIN_PATH
 
 
 def _writable(reach: Reach) -> list[str]:
@@ -401,6 +452,7 @@ def launch_argv(
     reach: Reach,
     report_fd: int,
     memory_limit_bytes: int | None = None,
+    box_path: str | None = None,
 ) -> list[str]:
     """The command that starts `argv` in the boundary.
 
@@ -410,7 +462,8 @@ def launch_argv(
     reach systemd are taken out of the executor's environment unless the caller named them.
     Bubblewrap's status report goes to the descriptor `report_fd`, which says whether the
     executor was ever forked (see `executor_started`) and whether the program ended
-    (`executor_ended`). The executor starts in the place.
+    (`executor_ended`). The executor starts in the place, with `box_path` as its PATH: the
+    caller's own, which the scope's tool and bubblewrap are not started with (`host_path`).
     """
     left_out = [v for v in BUS_VARIABLES if v not in environment_names]
     return [
@@ -433,6 +486,7 @@ def launch_argv(
                 "--json-status-fd",
                 str(report_fd),
                 *box_arguments(reach),
+                *([] if box_path is None else ["--setenv", "PATH", box_path]),
                 *[part for variable in left_out for part in ("--unsetenv", variable)],
                 "--chdir",
                 reach["place"],

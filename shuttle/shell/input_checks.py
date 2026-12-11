@@ -12,7 +12,7 @@ from typing import Any
 from shuttle.core import boundary, place, refusals
 from shuttle.core.refusals import Found
 from shuttle.core.shapes import Document, Operations, VisibleLook
-from shuttle.shell import kinds, the_place, the_reach
+from shuttle.shell import kinds, the_paths, the_place, the_reach
 
 
 def _found_references(world: Operations, references: list[Document]) -> dict[str, dict[str, Any]]:
@@ -76,6 +76,7 @@ def _look_at_visible(world: Operations, raw: Document) -> dict[str, VisibleLook]
                 "exists": world.files.exists(path),
                 "folder": world.files.is_folder(path),
                 "resolved": world.boundary.resolve(path),
+                "followed": world.files.follow(path),
             }
     return found
 
@@ -113,6 +114,7 @@ def run_input_checks(world: Operations, raw: Document) -> list[Found | None]:
             world.boundary.resolve(raw["records_location"]),
             runtime,
             home,
+            the_paths.resolved_place(world, raw),
         ),
         place.check_place(raw.get("place"), the_place.look(world, raw)),
         _memory_cap_check(world, raw),
