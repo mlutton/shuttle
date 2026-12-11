@@ -1,8 +1,9 @@
 """What a test needs to run on each executor driver: one module per driver, named for it.
 
 A driver's module holds `SETTINGS`, a valid value for every key of the driver's own `SETTINGS`,
-and `DOCUMENT`, the further request fields its check needs. A test that loops the table of drivers
-asks here, so a driver added without such a module fails by name rather than going untested.
+and `DOCUMENT`, the further request fields its check needs. A test that needs these for each driver
+in the table asks here, so a driver added without such a module fails by name rather than going
+untested.
 """
 
 import copy
