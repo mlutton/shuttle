@@ -294,6 +294,7 @@ class SimulatedWorld:
             "committed": committed,
             "nested": list(nested),
             "filtered": [],
+            "submodule_entries": [],
         }
         return head
 
@@ -1058,7 +1059,7 @@ class SimulatedWorld:
             if name.startswith(prefix)
         }
 
-    def _look_at_place(self, place, environment):
+    def _look_at_place(self, place, environment, plain_modes):
         self._enter("git.look_at_place", place, dict(environment))
         nothing = {
             "is_checkout": False,
@@ -1066,6 +1067,7 @@ class SimulatedWorld:
             "unclean": [],
             "nested": [],
             "filtered": [],
+            "submodule_entries": [],
         }
         if place not in self.folders:
             return {"exists": False, **nothing}
@@ -1079,6 +1081,14 @@ class SimulatedWorld:
                 "is_checkout": True,
                 "head": held["head"],
                 "filtered": sorted(held["filtered"]),
+            }
+        if held.get("submodule_entries"):
+            return {
+                **nothing,
+                "exists": True,
+                "is_checkout": True,
+                "head": held["head"],
+                "submodule_entries": sorted(held["submodule_entries"]),
             }
         now, committed = self._in_place(place), held["committed"]
         unclean = sorted(
@@ -1095,6 +1105,7 @@ class SimulatedWorld:
                 if not any(name.startswith(other + "/") for other in held["nested"])
             ],
             "filtered": [],
+            "submodule_entries": [],
         }
 
     def _package_folder(self):
