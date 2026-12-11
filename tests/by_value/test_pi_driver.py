@@ -112,8 +112,8 @@ class TheSettings(WithTheDriver):
 
 
 class TheCheck(WithTheDriver):
-    """Each row of the table, and its place in the order: a row's request also breaks every later
-    row, so the reason shown is the row's own."""
+    """Each row of the table, and its place in the order: a row's request also breaks later
+    rows, so the reason shown is the row's own."""
 
     def test_each_row_in_its_order(self):
         broken = {
@@ -269,7 +269,6 @@ SECOND = reply("toolUse", usage(input=7, output=3, cacheRead=2, cacheWrite=0))
 
 
 def stream(*lines):
-    """A whole stream with two finished replies, the extra lines before it settles."""
     return [
         line(type="session", version=3, id="made-up", cwd="/place"),
         line(type="agent_start"),

@@ -6,8 +6,7 @@ pi's documentation for 1.8.0 as of 2026-12-11; no real pi has been run against t
 event or a message it does not know makes the token counts "cannot tell" rather than a guess.
 
 The caller's file of model servers is copied, never read here: it is already in the tool's own form,
-and its address is the caller's private setting. The instruction reaches the tool on standard input
-and the tool has no statement of its own, so the notice asks it to write the statement file.
+and its address is the caller's private setting.
 """
 
 import json
@@ -40,7 +39,6 @@ STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
 # The tool keeps no session here, so there is none to ask again: a run on it is one call.
 RESUMES = False
-# The file of the words a resuming driver's tool is sent (setup and closing text); this one has none.
 WORDING = ""
 
 PROGRAM = "pi"
@@ -54,7 +52,6 @@ _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
 # The name the file must have. It stops the likely slips (the tool's own folder, which holds its
 # logins, or its login file); it judges the name only, not what is there.
 _MODELS = "models.json"
-# The tool's folder inside the executor's own home, in the run area.
 _AGENT = f"{HOME_NAME}/.pi/agent"
 # The tool's default warms the model's cache with calls whose usage is on no assistant message, which
 # the token sums would then leave out.
@@ -80,8 +77,8 @@ def declare() -> dict[str, list[str]]:
 
 
 def settings_refusal(settings: Settings) -> tuple[str, str] | None:
-    """The first setting that is not this driver's. No line holds a setting's value: a value may be
-    private, and the line says what to give instead."""
+    """No line holds a setting's value: a value may be private, and the line says what to give
+    instead."""
     unknown = ", ".join(sorted(set(settings) - set(SETTINGS)))
     if unknown:
         return (
@@ -255,8 +252,7 @@ _EVENTS = frozenset(
 _ROLES = ("system", "user", "assistant", "toolResult")
 # A reply that failed, was aborted or is not finished reports no usage to rely on.
 _FINISHED = ("stop", "length", "toolUse")
-# Each receipt count and the usage keys it sums. As for the other tool, cached tokens are inside
-# the tokens in.
+# As for the other tool, cached tokens are inside the tokens in.
 _COUNTS: dict[str, tuple[str, ...]] = {
     "tokens_in": ("input", "cacheRead", "cacheWrite"),
     "tokens_out": ("output",),
@@ -276,7 +272,6 @@ def _object(line: bytes) -> dict[str, Any] | None:
 
 
 def _count(held: object) -> int | None:
-    """A token count the tool gave: a whole number from 0, not a boolean; anything else is not one."""
     if isinstance(held, bool) or not isinstance(held, int):
         return None
     return held if 0 <= held <= _LARGEST else None
@@ -288,8 +283,6 @@ def _summed(usage: dict[str, Any], keys: tuple[str, ...]) -> int | None:
 
 
 class _Events:
-    """What the event stream says, folded one line at a time."""
-
     def __init__(self) -> None:
         self.lost = False  # a line that is not a whole JSON object
         self.broken = False  # something that is not as expected, so the sums may be short

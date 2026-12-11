@@ -31,7 +31,6 @@ def files_under(folder):
 
 
 def holding_the_canary(folder):
-    """The files under `folder` that hold the canary, in their name or their bytes."""
     found = []
     for path in files_under(folder):
         with open(path, "rb") as f:

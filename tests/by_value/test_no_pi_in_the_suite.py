@@ -23,7 +23,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 other = importlib.import_module("by_value.test_no_codex_in_the_suite")
 
-PROGRAM = "p" + "i"  # written in two parts so this file never holds the word whole
+PROGRAM = "p" + "i"  # written in two parts so no string here names the program
 NAMES_IT = re.compile(rf"(^|/){PROGRAM}(\s|$)")
 WORD = re.compile(rf"\b{PROGRAM}\b", re.IGNORECASE)
 
