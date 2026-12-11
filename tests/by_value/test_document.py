@@ -159,7 +159,6 @@ def at_input_check(reason):
 
 
 def naming(name, version=2):
-    """A document of `version` whose executor has this name."""
     doc = with_change(format_version=version)
     doc["executor"]["name"] = name
     return doc
