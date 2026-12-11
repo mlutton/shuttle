@@ -8,7 +8,7 @@ whether the login's name is there, and whether each source the driver's setup ne
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from shuttle.core import boundary, decisions, run_area
+from shuttle.core import boundary, decisions, program_held, run_area
 from shuttle.core.drivers import table
 from shuttle.core.drivers.interface import Driver
 from shuttle.core.shapes import (
@@ -42,7 +42,7 @@ def gather(
     world: Operations,
     raw: Mapping[str, Any],
     inputs_accepted: bool,
-    looked: Callable[[str | None, str | None], None],
+    looked: Callable[[str | None, str | None, str | None], None],
     caller_path: str | None,
 ) -> tuple[DriverFacts, boundary.ProgramFacts]:
     """What the driver's check reads, and what the decision on whether the box shows its program
@@ -50,13 +50,15 @@ def gather(
     leads to (looked at only when it is found), with the paths the box would show. Those are
     gathered only when the input checks passed: a document refused for its place, reach or
     references has no reach to judge the program against, and is refused anyway. `looked` is
-    handed the two paths as soon as the look returns, so a later failure does not lose them.
+    handed the two paths and the file's identity as soon as the look returns, so a later failure
+    does not lose them. The identity is what each call's start compares (`unconfirmed_line`).
     `caller_path` is the PATH the box is given, so the program is the one found with it."""
     driver = of(raw)
     login = driver.login_path(caller_variables(world, driver))
     found = world.processes.find_program(driver.program(raw["executor"]["settings"]), caller_path)
     resolves_to = None if found is None else world.boundary.resolve(found)
-    looked(found, resolves_to)
+    identity = None if resolves_to is None else world.files.identity(resolves_to)
+    looked(found, resolves_to, identity)
     login_found = login is not None and world.files.exists(login)
     driver_facts = decisions.driver_facts(raw, found is not None, login_found)
     program: boundary.ProgramFacts = {
@@ -74,6 +76,26 @@ def gather(
         program["records"] = world.boundary.resolve(raw["records_location"])
         program["runtime"], program["home"] = the_reach.account_folders(world)
     return driver_facts, program
+
+
+def unconfirmed_line(state: RunState) -> str | None:
+    """None when the call about to start may start the program the check found; otherwise the line
+    that says why it may not (`program_not_confirmed`). Each call start asks: the found path is
+    resolved and its file read again here, fresh, and judged against the check's look by
+    `shuttle.core.program_held`. A look that raises is a program that could not be looked at.
+    It is asked before anything of the call is made, so a refused call leaves nothing behind."""
+    world = state["world"]
+    look = state.get("program_look")
+    found = None if look is None else look["found_at"]
+    leads_to = identity = None
+    if found is not None:
+        try:
+            leads_to = world.boundary.resolve(found)
+            identity = world.files.identity(leads_to)
+        except Exception:
+            leads_to = identity = None
+    why = program_held.refusal(look, leads_to, identity)
+    return None if why is None else program_held.line(found, why)
 
 
 def launch_context(state: RunState) -> LaunchContext:

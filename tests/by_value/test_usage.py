@@ -167,12 +167,23 @@ class Versions(unittest.TestCase):
         self.assertEqual(self.read(record(version=12))["kind"], "accepted")
         self.assertEqual(self.read(record(version=13))["kind"], "accepted")
         self.assertEqual(self.read(record(version=14))["kind"], "accepted")
-        for version in (0, 11, 16, 999999):
+        self.assertEqual(self.read(record(version=15))["kind"], "accepted")
+        self.assertEqual(self.read(record(version=16))["kind"], "accepted")
+        for version in (0, 11, 17, 999999):
             with self.subTest(version):
                 self.assertEqual(
                     self.read(record(version=version)),
                     {"kind": "unsupported_version", "version": version},
                 )
+
+    def test_a_record_of_version_sixteen_is_counted_with_the_others(self):
+        results = [
+            accepted(record("a", version=15, tokens_in=V(1))),
+            accepted(record("b", version=16, tokens_in=V(2))),
+        ]
+        out = usage.report(results, {"from": None, "to": None})
+        self.assertEqual(out["counts"]["unsupported_version"], 0)
+        self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 3)
 
     def test_a_version_that_is_not_a_small_whole_number_is_malformed(self):
         for version in (True, 13.0, "13", None, -1, 10**6 + 1, 10**30):
@@ -185,11 +196,11 @@ class Versions(unittest.TestCase):
             accepted(record("b", version=13, tokens_in=V(2))),
             usage.read_result("c", "file", json.dumps(record("c", version=11)).encode()),
             usage.read_result("d", "file", json.dumps(record("d", version=11)).encode()),
-            usage.read_result("e", "file", json.dumps(record("e", version=16)).encode()),
+            usage.read_result("e", "file", json.dumps(record("e", version=17)).encode()),
         ]
         out = usage.report(results, {"from": None, "to": None})
         self.assertEqual(out["counts"]["unsupported_version"], 3)
-        self.assertEqual(out["unsupported_versions"], {"11": 2, "16": 1})
+        self.assertEqual(out["unsupported_versions"], {"11": 2, "17": 1})
         self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 3)
         self.assertEqual(out["counts"]["candidates"], 5)
 

@@ -38,6 +38,7 @@ CALLS = {
     "files.release_lock": ("/f", False),
     "files.list_names": ("/g", "area-"),
     "files.look_at": ("/f",),
+    "files.identity": ("/f",),
     "files.follow": ("/f",),
     "files.hold_folder": ("/g",),
     "files.look_in_held": ("/g", "x"),

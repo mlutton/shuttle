@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 15
+    "record_version": 16
   },
   "receipt": {
     "ending": {
@@ -58,6 +58,10 @@
         "value": null
       },
       "program_resolves_to": {
+        "state": "none",
+        "value": null
+      },
+      "program_identity": {
         "state": "none",
         "value": null
       },

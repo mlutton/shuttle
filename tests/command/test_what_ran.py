@@ -3,6 +3,11 @@ the package in a scratch repository.
 
 The document each test gives is refused, so nothing is launched and no boundary is needed. The
 decision by value is in tests/by_value/test_place.py.
+
+Also the identity of a program file, read with the real operations and judged by the same
+comparison a call's start makes (`TheProgramFileAtACallsStart`): the answer for each way a file
+can be changed or lost between the check's look and a call. The decision by value is in
+tests/by_value/test_program_not_confirmed.py.
 """
 
 import importlib
@@ -13,6 +18,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+from shuttle.core import program_held
+from shuttle.world import boundary as real_boundary
+from shuttle.world import files as real_files
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_place = importlib.import_module("rehearsal.real_place")
@@ -224,6 +233,165 @@ class WhenGitCannotSay(ACopyOfShuttle):
         self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
         self.assertEqual(self.commit_field(self.record()), CANNOT)
+
+
+def looked_at(found):
+    """The look the check makes at a program found at `found`, with the real operations."""
+    leads_to = real_boundary.resolve(found)
+    return {
+        "returned": True,
+        "found_at": found,
+        "resolves_to": leads_to,
+        "identity": real_files.identity(leads_to),
+    }
+
+
+def refusal_now(held):
+    """What a call's start answers, looking at the found path again with the real operations."""
+    leads_to = real_boundary.resolve(held["found_at"])
+    return program_held.refusal(held, leads_to, real_files.identity(leads_to))
+
+
+class TheProgramFileAtACallsStart(unittest.TestCase):
+    """Two changes close together can carry the same change time on some kernels, so before the
+    first look the test rewrites a probe file until the probe's change time is later than the
+    fixture's: every change a case makes afterwards is made at a later change time."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.realpath(tmp.name)
+        self.bin = os.path.join(self.root, "bin")
+        os.mkdir(self.bin)
+        self.tool = os.path.join(self.bin, "tool")
+        self.write(self.tool, "#!/bin/sh\necho one\n", 0o755)
+
+    def write(self, path, text, mode=None):
+        with open(path, "w") as f:
+            f.write(text)
+        if mode is not None:
+            os.chmod(path, mode)
+
+    def later_change_time_than(self, path):
+        probe = os.path.join(self.root, "probe")
+        fixture = os.stat(path).st_ctime_ns
+        for number in range(200000):
+            self.write(probe, str(number))
+            if os.stat(probe).st_ctime_ns > fixture:
+                return
+        self.fail("the clock for change times did not move")
+
+    def look(self, found=None):
+        self.later_change_time_than(found or self.tool)
+        return looked_at(found or self.tool)
+
+    def test_an_untouched_file_starts(self):
+        held = self.look()
+        self.assertIsInstance(held["identity"], str)
+        self.assertIsNone(refusal_now(held))
+
+    def test_a_link_retargeted_and_put_back_starts(self):
+        other = os.path.join(self.bin, "other")
+        self.write(other, "#!/bin/sh\necho two\n", 0o755)
+        link = os.path.join(self.root, "link")
+        os.symlink(self.tool, link)
+        held = self.look(link)
+        os.remove(link)
+        os.symlink(other, link)
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)  # while it leads elsewhere
+        os.remove(link)
+        os.symlink(self.tool, link)
+        self.assertIsNone(refusal_now(held))
+
+    def test_another_file_renamed_over_it_is_refused(self):
+        held = self.look()
+        other = os.path.join(self.bin, "other")
+        self.write(other, "#!/bin/sh\necho one\n", 0o755)  # the same bytes, another file
+        os.rename(other, self.tool)
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_file_rewritten_in_place_is_refused(self):
+        held = self.look()
+        self.write(self.tool, "#!/bin/sh\necho two\n")
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_file_rewritten_with_its_modification_time_put_back_is_refused(self):
+        before = os.stat(self.tool)
+        held = self.look()
+        self.write(self.tool, "#!/bin/sh\necho two\n")  # the same size
+        os.utime(self.tool, ns=(before.st_atime_ns, before.st_mtime_ns))
+        after = os.stat(self.tool)
+        self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_changed_mode_is_refused(self):
+        held = self.look()
+        os.chmod(self.tool, 0o700)
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_hard_link_added_elsewhere_is_refused(self):
+        held = self.look()
+        os.link(self.tool, os.path.join(self.root, "elsewhere"))
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_hard_link_removed_elsewhere_is_refused(self):
+        elsewhere = os.path.join(self.root, "elsewhere")
+        os.link(self.tool, elsewhere)
+        held = self.look()
+        os.remove(elsewhere)
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_the_found_link_retargeted_is_refused(self):
+        other = os.path.join(self.bin, "other")
+        self.write(other, "#!/bin/sh\necho two\n", 0o755)
+        link = os.path.join(self.root, "link")
+        os.symlink(self.tool, link)
+        held = self.look(link)
+        os.remove(link)
+        os.symlink(other, link)
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_folder_on_the_path_replaced_by_a_link_is_refused_though_it_is_the_same_file(self):
+        held = self.look()
+        moved = os.path.join(self.root, "moved")
+        os.rename(self.bin, moved)
+        os.symlink(moved, self.bin)
+        self.assertEqual(real_files.identity(self.tool), held["identity"])  # the very same file
+        self.assertEqual(refusal_now(held), program_held.DIFFERS)
+
+    def test_a_file_removed_is_refused_as_unknown(self):
+        held = self.look()
+        os.remove(self.tool)
+        self.assertEqual(refusal_now(held), program_held.UNKNOWN)
+
+    def test_a_link_that_leads_nowhere_is_refused_as_unknown(self):
+        link = os.path.join(self.root, "link")
+        os.symlink(self.tool, link)
+        held = self.look(link)
+        os.remove(self.tool)
+        self.assertEqual(refusal_now(held), program_held.UNKNOWN)
+
+    def test_a_file_that_cannot_be_looked_at_now_is_refused_as_unknown(self):
+        if os.geteuid() == 0:
+            self.skipTest("a folder with no search permission does not stop this user")
+        held = self.look()
+        os.chmod(self.bin, 0)
+        self.addCleanup(os.chmod, self.bin, 0o755)
+        self.assertEqual(refusal_now(held), program_held.UNKNOWN)
+
+    def test_a_file_that_could_not_be_looked_at_by_the_check_is_never_started(self):
+        if os.geteuid() == 0:
+            self.skipTest("a folder with no search permission does not stop this user")
+        os.chmod(self.bin, 0)
+        held = {
+            "returned": True,
+            "found_at": self.tool,
+            "resolves_to": self.tool,
+            "identity": real_files.identity(self.tool),
+        }
+        self.assertIsNone(held["identity"])
+        os.chmod(self.bin, 0o755)
+        self.assertEqual(refusal_now(held), program_held.UNKNOWN)  # readable now: still refused
 
 
 if __name__ == "__main__":

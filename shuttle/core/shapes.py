@@ -313,6 +313,7 @@ class ProgramLook(TypedDict):
     returned: bool
     found_at: str | None
     resolves_to: str | None
+    identity: str | None  # None when the file there could not be looked at, or nothing was found
 
 
 class ExecutionGroup(TypedDict):
@@ -320,6 +321,7 @@ class ExecutionGroup(TypedDict):
     execution_commit: Pair
     program_found_at: Pair
     program_resolves_to: Pair
+    program_identity: Pair
     host: Pair
     started_at: Pair
     ended_at: Pair
@@ -692,6 +694,12 @@ class FileOperations:
     ]  # (kind, owned): kind is "missing", "file", "folder", "link" (to anything, a link that
     # leads nowhere too) or "other" (a pipe, a device, a socket); owned is whether the user the
     # command runs as owns the name itself, never what a link leads to; False for "missing"
+    identity: Callable[
+        [str], str | None
+    ]  # the file the name leads to, links followed, as one text: its device, inode, mode, size and
+    # the times of its last change to its bytes and to its status, in nanoseconds. None for a
+    # name that is gone, leads nowhere, is not a regular file or cannot be looked at; never raises
+    # for any of those. Two looks at one unchanged file give the same text
     # A folder held by a handle taken once, so what is looked at and removed in it is by name in
     # that very folder: no path is walked again and no link is followed at any step.
     hold_folder: Callable[

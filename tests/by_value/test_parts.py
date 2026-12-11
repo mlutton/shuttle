@@ -26,6 +26,7 @@ READY = {
     "stop_signal_seen": False,
     "vendor_limit_reached": False,
     "session_id": "thread-1",
+    "program_confirmed": True,
 }
 
 
@@ -79,6 +80,10 @@ class WhetherTheClosingCallIsMade(unittest.TestCase):
             (with_(session_id=""), "no_session_id"),
             (with_(vendor_limit_reached=True, session_id=None), "vendor_limit_reached"),
             (with_(wait="time_limit", session_id=None), "limit_passed"),
+            (with_(program_confirmed=False), "program_not_confirmed"),
+            (with_(program_confirmed=None), "program_not_confirmed"),
+            (with_(program_confirmed="yes"), "program_not_confirmed"),  # only True confirms
+            (with_(session_id=None, program_confirmed=False), "no_session_id"),
         ]
         for facts, why in table_:
             with self.subTest(facts):
@@ -88,7 +93,14 @@ class WhetherTheClosingCallIsMade(unittest.TestCase):
         self.assertEqual(parts.closing_decision(with_(vendor_limit_reached=None)), (True, None))
 
     def test_a_missing_fact_does_not_hold_so_nothing_is_asked(self):
-        for name in ("wait", "stop", "closing_freeze", "session_id", "takes_closing_call"):
+        for name in (
+            "wait",
+            "stop",
+            "closing_freeze",
+            "session_id",
+            "takes_closing_call",
+            "program_confirmed",
+        ):
             facts = dict(READY)
             del facts[name]
             with self.subTest(name):
@@ -103,6 +115,7 @@ class WhetherTheClosingCallIsMade(unittest.TestCase):
             "place_not_frozen",
             "vendor_limit_reached",
             "no_session_id",
+            "program_not_confirmed",
         ):
             self.assertIn(reason, fixed.CLOSING_NOT_ASKED)
         self.assertEqual(len(set(fixed.CLOSING_NOT_ASKED)), len(fixed.CLOSING_NOT_ASKED))

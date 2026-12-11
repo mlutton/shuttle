@@ -100,17 +100,25 @@ and `cannot tell` when the freeze failed.
 
 ### What ran
 
-Three more fields of `execution` say what produced a record:
+Four more fields of `execution` say what produced a record:
 
 - `execution_commit`: the commit of the Shuttle that wrote the record, beside `execution_version`.
   `cannot tell` unless Shuttle runs from a clean git checkout of its own.
 - `program_found_at`: the path the executor program was found at. Every call of the executor starts
   that path.
 - `program_resolves_to`: the file that path led to, once links were followed, when Shuttle checked.
+- `program_identity`: what Shuttle read of that file when it checked, as one text. Compare two for
+  equality and read nothing else from it: the device number in it may differ after a reboot or a
+  remount, with the file unchanged, so two records of one file need not match.
 
-The two program fields are `none` when the program was not found or the run was refused before
-Shuttle looked for it. They do not name an interpreter the file asks for, or what a wrapper goes on
-to start.
+The three program fields are `none` when the program was not found or the run was refused before
+Shuttle looked for it, and `cannot tell` when the check failed before its look returned;
+`program_identity` is also `cannot tell` when the program was found and its file could not be
+looked at. At the start of each call Shuttle looks at the path again, and starts the call only when
+it leads to the same file with the same identity; otherwise the run ends `could_not_start` with the
+reason `program_not_confirmed` (a closing call is not asked instead, and the run keeps the
+instruction's ending). The fields do not name an interpreter the file asks for, or what a wrapper
+goes on to start, and a file can change after the look at a call's start and before it is executed.
 
 ## Exit codes
 

@@ -130,6 +130,11 @@ def step(state: RunState) -> None:
     world = state["world"]
     raw = state["raw"]
     names = raw.get("environment", [])
+    unconfirmed = the_driver.unconfirmed_line(state)
+    if unconfirmed is not None:  # before anything of the call is made or sent
+        state["facts"]["launch"] = "program_not_confirmed"
+        state["problems"]["launch"] = unconfirmed
+        return
     session_id = state.get("setup_session_id")
     if session_id is None:
         spec = the_driver.of(raw).launch(

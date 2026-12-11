@@ -201,7 +201,12 @@ def step_run_input_checks_and_executor_driver_check(state: RunState) -> None:
     """The input checks that need the world, then the executor driver's check. Each is recorded
     under its own fact, so a run that fails both says the input check first."""
     world, facts = state["world"], state["facts"]
-    state["program_look"] = {"returned": False, "found_at": None, "resolves_to": None}
+    state["program_look"] = {
+        "returned": False,
+        "found_at": None,
+        "resolves_to": None,
+        "identity": None,
+    }
     refusal = refusals.first_refusal(input_checks.run_input_checks(world, state["raw"]))
     if refusal:
         facts["input_check"] = refusal["reason"]
@@ -222,8 +227,13 @@ def driver_check(state: RunState, inputs_accepted: bool) -> tuple[str | None, st
     world, raw = state["world"], state["raw"]
     names = raw.get("environment", [])
 
-    def looked(found_at: str | None, resolves_to: str | None) -> None:
-        state["program_look"] = {"returned": True, "found_at": found_at, "resolves_to": resolves_to}
+    def looked(found_at: str | None, resolves_to: str | None, identity: str | None) -> None:
+        state["program_look"] = {
+            "returned": True,
+            "found_at": found_at,
+            "resolves_to": resolves_to,
+            "identity": identity,
+        }
 
     driver_facts, program = the_driver.gather(
         world, raw, inputs_accepted, looked, state["caller_path"]

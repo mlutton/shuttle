@@ -96,7 +96,12 @@ def _every_check(state: RunState) -> list[Found | None]:
         ]
     inputs = input_checks.run_input_checks(world, raw)
     found: list[Found | None] = [_id_claim_refusal(state), *inputs]
-    state["program_look"] = {"returned": False, "found_at": None, "resolves_to": None}
+    state["program_look"] = {
+        "returned": False,
+        "found_at": None,
+        "resolves_to": None,
+        "identity": None,
+    }
     reason, text = run.driver_check(state, refusals.first_refusal(inputs) is None)
     if reason:
         found.append({"reason": reason, "step": "executor_driver_check", "problem": text or ""})
