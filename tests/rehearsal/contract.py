@@ -484,6 +484,29 @@ class ContractCases:
         self.assertRaisesExactly(FileNotFoundError, self.world.files.release_lock, lock, True)
         self.world.files.release_lock(lock, False)  # nothing held, nothing asked: no error
 
+    def test_a_path_followed_names_each_link_met_each_folder_left_by_two_dots_and_its_end(self):
+        if not hasattr(self.world.files, "follow"):
+            self.skipTest("the world follows no path yet")
+        folder = self.harness.folder()
+        follow = self.world.files.follow
+        self.world.files.make_folders(f"{folder}/a/b")
+        link = self.harness.make_a_link(f"{folder}/a/link", f"{folder}/a/b")
+        self.assertEqual(
+            follow(f"{folder}/a/link/../c"),
+            {
+                "links": [link],
+                "up_from": [f"{folder}/a/b"],
+                "end": f"{folder}/a/c",
+                "complete": True,
+            },
+        )
+        self.assertEqual(
+            follow(f"{folder}//a/./none/b"),
+            {"links": [], "up_from": [], "end": f"{folder}/a/none/b", "complete": True},
+        )
+        round_and_round = self.harness.make_a_link(f"{folder}/loop", f"{folder}/loop")
+        self.assertFalse(follow(round_and_round)["complete"])
+
     def test_a_name_looked_at_is_missing_a_file_a_folder_a_link_or_other_and_owned_or_not(self):
         folder = self.harness.folder()
         files = self.world.files
@@ -1499,6 +1522,13 @@ class ContractCases:
         self.assertEqual(read("SHUTTLE_CONTRACT_PADDED"), "  Mixed Case \t")
         self.assertIsNone(read("shuttle_contract_set"))  # a name is not case-folded
         self.assertIsNone(read("SHUTTLE_CONTRACT_NOT_SET"))
+
+    def test_the_path_put_in_use_is_the_one_read_back(self):
+        if not hasattr(self.world.environment, "use_path"):
+            self.skipTest("the world takes no path to use yet")
+        self.harness.set_variable("PATH", "/usr/bin:/bin")
+        self.world.environment.use_path("/usr/bin")
+        self.assertEqual(self.world.environment.read_variable("PATH"), "/usr/bin")
 
     def test_the_host_name_is_exactly_the_one_the_harness_says_this_host_has(self):
         self.assertEqual(self.world.identity.host_name(), self.harness.host_name())

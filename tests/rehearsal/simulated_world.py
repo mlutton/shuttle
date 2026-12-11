@@ -23,6 +23,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import posixpath
 import signal
 
 from shuttle.core import boundary
@@ -172,6 +173,11 @@ class SimulatedWorld:
                     for name in HELD_OPERATIONS
                     if name in {field.name for field in dataclasses.fields(FileOperations)}
                 },
+                **(
+                    {"follow": self._follow}
+                    if "follow" in {f.name for f in dataclasses.fields(FileOperations)}
+                    else {}
+                ),
             ),
             processes=ProcessOperations(
                 find_program=self._find_program,
@@ -209,7 +215,14 @@ class SimulatedWorld:
                 let_go=self._let_go,
             ),
             signals=SignalOperations(install=self._install, name_of=self._name_of),
-            environment=EnvironmentOperations(read_variable=self._read_variable),
+            environment=EnvironmentOperations(
+                read_variable=self._read_variable,
+                **(
+                    {"use_path": self._use_path}
+                    if "use_path" in {f.name for f in dataclasses.fields(EnvironmentOperations)}
+                    else {}
+                ),
+            ),
             identity=IdentityOperations(
                 host_name=self._host_name,
                 new_id=self._new_id,
@@ -834,7 +847,32 @@ class SimulatedWorld:
             self.dangling.discard(name)
             self.special.discard(name)
 
-    def _find_program(self, command):
+    def _follow(self, path):
+        self._enter("files.follow", path)
+        links, up_from, here = [], [], "/"
+        rest = path.split("/")
+        complete = True
+        while rest:
+            name = rest.pop(0)
+            if name in ("", "."):
+                continue
+            if name == "..":
+                up_from.append(here)
+                here = posixpath.dirname(here)
+                continue
+            there = posixpath.join(here, name)
+            if there not in self.links:
+                here = there
+                continue
+            links.append(there)
+            if len(links) > 40:
+                complete = False
+                break
+            here = "/"
+            rest[:0] = self.links[there].split("/")
+        return {"links": links, "up_from": up_from, "end": here, "complete": complete}
+
+    def _find_program(self, command, path=None):
         self._enter("processes.find_program", command)
         if command not in self.programs:
             return None
@@ -1262,6 +1300,10 @@ class SimulatedWorld:
             return signal.Signals(number).name
         except ValueError:
             return None
+
+    def _use_path(self, path):
+        self._enter("environment.use_path", path)
+        self.variables["PATH"] = path
 
     def _read_variable(self, name):
         self._enter("environment.read_variable", name)
