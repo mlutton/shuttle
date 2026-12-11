@@ -134,6 +134,8 @@ class SimulatedWorld:
         self.read_only = set()  # names the owner may not write
         self.modes = {}  # the permission bits of a file made owner-only; any other file is 0o644
         self.owners = {}  # the user number that owns a file; any other file is this user's
+        self.identity_changes = {}  # path -> how many times the file there was changed in place
+        self.identity_unreadable = set()  # paths whose identity cannot be read
         self.memory_cap = (
             "held"  # what a trial scope's cgroup shows: "held", "ignored" or "unreadable"
         )
@@ -166,6 +168,13 @@ class SimulatedWorld:
                 release_lock=self._release_lock,
                 list_names=self._list_names,
                 look_at=self._look_at,
+                # wired as soon as the operations have it (the harness comes first in a change
+                # that adds it, and passes without it)
+                **(
+                    {"identity": self._identity}
+                    if "identity" in {field.name for field in dataclasses.fields(FileOperations)}
+                    else {}
+                ),
                 # held folders: wired as soon as the operations have them (the harness comes
                 # first in a change that adds them, and passes without them)
                 **{
@@ -793,6 +802,37 @@ class SimulatedWorld:
         except FileNotFoundError:
             return "missing", False
         return {"special": "other"}.get(kind, kind), path not in self.foreign
+
+    def change_file_in_place(self, path):
+        """The file `path` leads to is rewritten in place (its identity differs), as when a program
+        is replaced by another file that is given its name and times back."""
+        ends = self._leads_to(path)
+        self.identity_changes[ends] = self.identity_changes.get(ends, 0) + 1
+
+    def make_identity_unreadable(self, path):
+        """The identity of the file `path` leads to can no longer be read (it is still there)."""
+        self.identity_unreadable.add(self._leads_to(path))
+
+    def _leads_to(self, path):
+        """The name `path` ends at once every link on it is followed, without a call being logged."""
+        for _ in range(40):
+            if path not in self.links:
+                break
+            path = self.links[path]
+        return path
+
+    def _identity(self, path):
+        self._enter("files.identity", path)
+        ends = self._leads_to(path)
+        if ends in self.identity_unreadable:
+            return None
+        if ends in self.files:
+            held = hashlib.sha256(bytes(self.files[ends])).hexdigest()
+        elif self._command_of(ends) is not None:  # a program registered by its name or path
+            held = ""
+        else:
+            return None  # gone, a link that leads nowhere, or not a file
+        return f"sim:{ends}:{self.identity_changes.get(ends, 0)}:{held}"
 
     def _make_folders(self, path):
         self._enter("files.make_folders", path)
