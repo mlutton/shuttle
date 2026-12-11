@@ -22,7 +22,6 @@ REACH: boundary.Reach = {
 
 
 def binds(**changed):
-    """(kind, destination) of each bind of a path at its own path, in order."""
     argv = boundary.box_arguments({**REACH, **changed})
     return [
         (part, argv[at + 2])

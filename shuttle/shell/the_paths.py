@@ -1,6 +1,5 @@
 """What the shell finds of the paths an executor could redirect: the caller's PATH, and whether a
-path the document names passes through the place. What to make of it is the core's
-(shuttle.core.boundary.host_path, shuttle.core.refusals.passes_through).
+path the document names passes through the place. What to make of it is the core's.
 """
 
 from collections.abc import Mapping

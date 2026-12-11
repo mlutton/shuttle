@@ -201,8 +201,6 @@ def _dot_git(place: str) -> str:
 def _reach_binds(reach: Reach) -> list[str]:
     """What binds the reach's own paths, in the order they must be given.
 
-    A folder that leads to something bound is bound over itself (`_held_folders`).
-
     A bind covers whatever an earlier one put at or below its destination, so a path must come
     after every path above it: a folder listed as visible can hold the place, a reference can be
     inside the place, and the place can be under the machine's temporary folder, which was bound
@@ -231,10 +229,8 @@ def _held_folders(reach: Reach, read_only: Sequence[str]) -> list[str]:
     """The folders to bind over themselves so that the executor cannot rename or remove them: a
     mounted folder cannot be, and what a later box mounts is then still where it was recorded.
 
-    They are the folders between a writable folder and anything below it that a box mounts, and
-    the executor's `/tmp` folder itself. The walk goes down from the writable folder and ends at a
-    read-only path, below which nothing can be moved. A read-only path above the writable folder
-    does not end it: the writable bind covers it.
+    A read-only path inside a writable folder ends the search, since nothing below it can be moved.
+    One above the writable folder does not: the writable bind covers it.
     """
     held: list[str] = []
     for writable in _writable(reach):
@@ -245,8 +241,6 @@ def _held_folders(reach: Reach, read_only: Sequence[str]) -> list[str]:
 
 
 def _down_to(folder: str, path: str, ends_at: Sequence[str]) -> list[str]:
-    """Each folder below `folder` on the way to `path`, and `path`, as far as the first one in
-    `ends_at`, which is left out; none when `path` is not below `folder`."""
     way: list[str] = []
     if path == folder or not _inside(path, folder):
         return way
@@ -258,7 +252,6 @@ def _down_to(folder: str, path: str, ends_at: Sequence[str]) -> list[str]:
     return way
 
 
-# What a program outside the box is found with when no entry of the caller's PATH may be used.
 # Never empty text, which means the working folder.
 _PLAIN_PATH = "/usr/bin:/bin"
 
@@ -267,8 +260,7 @@ def host_path(path: str | None, followed: Mapping[str, Followed], place: str | N
     """The PATH for what Shuttle starts outside the box: the caller's, without each entry that is
     empty or relative (it means the working folder or below it) and each that ends in the place
     or passes through it, where an executor could put a program. `followed` holds what following
-    each absolute entry found; one that was not followed to its end is left out. `place` is the
-    resolved place, or None when the document names none."""
+    each absolute entry found; one that was not followed to its end is left out. `place` is resolved."""
 
     def usable(entry: str) -> bool:
         found = followed.get(entry)

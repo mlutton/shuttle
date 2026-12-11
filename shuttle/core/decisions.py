@@ -795,8 +795,8 @@ def executor_driver_check(
 
 
 def claim_problem(kind: str, request_id: str, records_location: str, error_name: str) -> str:
-    """The one line for a request id that could not be claimed. `error_name` is what raised, or
-    for "through_place" the records folder's real path."""
+    """The one line for a request id that could not be claimed. For "through_place",
+    `error_name` is the records folder's real path."""
     if kind == "used":
         return f"request id {request_id!r} was already used; nothing was done; give the run a new request id"
     if kind == "through_place":

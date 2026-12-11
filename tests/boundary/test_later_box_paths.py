@@ -1,10 +1,7 @@
 """What a later box, and Shuttle itself, take from paths an earlier call could write, through the
-real command in the real boundary. The paths of a run's boxes are recorded before any executor,
-the folders that lead to them cannot be renamed, a path that goes through the place by a link or
-`..` is refused where Shuttle would follow it again, and what Shuttle starts outside the box is
-not found in the place. The cases of the box's arguments and of the PATH are by value in
-tests/by_value/test_held_folders.py. A test whose name starts with `unchanged` pins what the code
-did before.
+real command in the real boundary. The cases of the box's arguments and of the PATH are by value
+in tests/by_value/test_held_folders.py. A test whose name starts with `unchanged` pins what the
+code did before.
 """
 
 import hashlib
@@ -29,7 +26,6 @@ import os, sys
 open(sys.argv[1], "w").write(os.environ["PATH"])
 """
 
-# Tries to move the folder argv 1 away and to put a link to argv 2 in its place.
 MOVES_A_FOLDER = """
 import json, os, sys
 folder, elsewhere, report = sys.argv[1:]
@@ -50,7 +46,6 @@ def read(path):
 
 
 def records_in_the_place(case):
-    """Make the records folder one folder down in the place, in a folder git ignores."""
     case.records = os.path.join(case.place, "state", "records")
     case.records_folders = [case.records]
     os.makedirs(case.records)
@@ -75,7 +70,6 @@ class ThreeCalls(real_run.RealRun):
         return self.document_for_a_tool("statement_in_closing_call", text)
 
     def run_it(self, doc):
-        """Run the document to its end; what the closing call wrote to its standard error."""
         code, lines, err = self.run_a_stand_in_tool(doc, session_tool.SCRIPT, {"HOME": self.home})
         self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
         return read(os.path.join(self.records, "r-1.closing-standard-error.kept")).splitlines()
@@ -125,7 +119,7 @@ class ThreeCalls(real_run.RealRun):
         )
         doc["references"] = [self.reference(link, b"the first\n")]
         said = self.run_it(doc)
-        self.assertEqual(os.readlink(link), second)  # it was retargeted
+        self.assertEqual(os.readlink(link), second)
         self.assertEqual(said[-1], "NOT SHOWN")
         self.assertNotIn("the second", said)
 

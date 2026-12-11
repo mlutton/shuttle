@@ -1,7 +1,7 @@
 """What the shell finds of the box's reach.
 
-The run records it before any executor and every box is built from that record; the executor driver's check
-asks the core from it whether the box shows the program, so the two read the same paths.
+The record every box is built from, made before any executor, and the paths the executor driver's
+check judges the program against are both found here, so the two are found the same way.
 """
 
 from collections.abc import Mapping

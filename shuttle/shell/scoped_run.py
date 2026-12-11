@@ -366,9 +366,8 @@ class _OneScope:
         return self._started_at, self._clock_start
 
     def _launch(self, run: GateRun | BoxCall | FreezeRun) -> Any:
-        """The world calls that start the thing, in the order the sites made them: the gate's
-        report is opened here, after the clock was read; a box call's report was opened by its
-        site."""
+        """The world calls that start the thing, in the order the sites made them. A box call's
+        report was opened by its site."""
         world = self._world
         if isinstance(run, GateRun):
             report = world.processes.open_report()
