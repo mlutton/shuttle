@@ -373,8 +373,8 @@ def ran_command(lines: Iterable[Line] | None, command: str) -> tuple[str, str | 
     inside a longer one) and whose exit code is 0 is "ran" with its output; one whose exit code
     is anything else is "failed", unless another that ran is also there; none is "not_seen". A
     line cut for its length or that is not a JSON object, or output to be handed on that holds
-    half a surrogate pair, makes it "unreadable": the command may have been in what could not be
-    read, so nothing is taken."""
+    half a surrogate pair, makes it "unreadable": what is looked for may have been in what could
+    not be read, so nothing is taken."""
     if lines is None:
         return "unreadable", None
     folded = _Commands(command)

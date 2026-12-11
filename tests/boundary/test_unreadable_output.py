@@ -1,7 +1,6 @@
 """Output of the tool that the Codex driver does not take, through the real command in the real
 boundary, with a stand-in tool that keeps a session and can be resumed
-(tests/rehearsal/session_tool.py): the run ends by itself, and the receipt holds `cannot tell` for
-what was in that output and keeps the rest. The driver's own reading is tested by value in
+(tests/rehearsal/session_tool.py). The driver's own reading is tested by value in
 tests/by_value/test_codex_driver.py.
 """
 

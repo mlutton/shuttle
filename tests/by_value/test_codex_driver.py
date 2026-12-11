@@ -757,8 +757,6 @@ def turn_line(counts=None):
 
 
 class Reads(unittest.TestCase):
-    """A case here fails, rather than errs, when the driver does not read what it is handed."""
-
     def read(self, call, *args):
         try:
             return call(*args)
@@ -870,8 +868,6 @@ class AStringHoldingHalfASurrogatePair(Reads):
 
 
 class ATokenCountPastTheLargest(Reads):
-    """The largest is 2 to the 53rd power."""
-
     NAMES = ("tokens_in", "tokens_out", "tokens_cached")
 
     def states(self, *tokens_in):
