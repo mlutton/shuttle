@@ -48,6 +48,9 @@ def facts(**changes):
         "unclean": [],
         "nested": [],
         "filtered": [],
+        "at": "/p",
+        "git_link": False,
+        "git_folders": ["/repo/.git/worktrees/p", "/repo/.git"],
     }
     found.update(changes)
     return found
@@ -62,6 +65,18 @@ class TheEnvironmentOfEveryGitCall(unittest.TestCase):
         self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
         self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")  # nothing is ever asked
         self.assertEqual(env["GIT_OPTIONAL_LOCKS"], "0")  # looking never rewrites the index
+
+    def test_a_recorded_repository_is_named_to_git_and_nothing_else_is_added(self):
+        kept = {"git_dir": "/r/.git/worktrees/p", "common_dir": "/r/.git", "work_tree": "/p"}
+        plain, told = place.git_environment("/bin"), place.git_environment("/bin", kept)
+        self.assertEqual(
+            {name: value for name, value in told.items() if name not in plain},
+            {
+                "GIT_DIR": "/r/.git/worktrees/p",
+                "GIT_COMMON_DIR": "/r/.git",
+                "GIT_WORK_TREE": "/p",
+            },
+        )
 
     def test_it_overrides_the_places_own_settings_for_hooks_signing_and_the_ignore_file(self):
         env = place.git_environment("/bin")
@@ -119,6 +134,40 @@ class TheRefusals(unittest.TestCase):
         self.assertEqual(
             self.reason("/p", facts(head=None)), ("place_not_a_git_checkout", "input_check")
         )
+
+    def test_a_checkout_whose_git_folders_git_cannot_name_is_not_a_git_checkout(self):
+        self.assertEqual(
+            self.reason("/p", facts(git_folders=[])), ("place_not_a_git_checkout", "input_check")
+        )
+
+    # (the place's `.git` is a link, its git folders, whether the repository could be moved)
+    REPOSITORIES = (
+        ("a .git link, to anything", True, [], True),
+        ("a plain checkout", False, ["/p/.git"], False),
+        ("a linked working copy", False, ["/repo/.git/worktrees/p", "/repo/.git"], False),
+        ("a git folder kept outside the place", False, ["/elsewhere/p.git"], False),
+        ("a git folder under .git", False, ["/p/.git/modules/x"], False),
+        ("a git folder in the place", False, ["/p/kept.git"], True),
+        ("a git folder that is the place itself", False, ["/p"], True),
+        ("a git folder whose name only begins like .git", False, ["/p/.gitkept"], True),
+        ("a shared folder in the place", False, ["/repo/.git/worktrees/p", "/p/kept"], True),
+        ("a folder beside the place", False, ["/p-kept.git"], False),
+    )
+
+    def test_a_repository_that_could_be_moved_from_inside_the_place_is_refused_and_no_other(self):
+        for label, link, folders, movable in self.REPOSITORIES:
+            with self.subTest(label):
+                self.assertEqual(place.movable_repository("/p", link, folders), movable)
+                found = facts(git_link=link, git_folders=folders or ["/repo/.git"])
+                self.assertEqual(
+                    self.reason("/p", found),
+                    ("place_not_a_git_checkout", "input_check") if movable else None,
+                )
+
+    def test_the_line_for_a_movable_repository_says_what_to_make_instead(self):
+        refusal = place.check_place("/p", facts(head=None, git_link=True, git_folders=[]))
+        self.assertIn("git worktree add", refusal["problem"])
+        self.assertIn(".git that is a link", refusal["problem"])
 
     def test_uncommitted_or_new_files_refuse_the_place(self):
         self.assertEqual(

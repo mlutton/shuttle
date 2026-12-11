@@ -426,11 +426,10 @@ class APlaceThatCannotBeRunOn(FingerprintCase):
 
 class AFailedFreeze(FingerprintCase):
     def test_is_execution_failed_with_the_opening_fingerprint_only_and_no_closing_commit(self):
-        script = (
-            "import os, shutil, sys\n"
-            "os.remove(os.path.join(sys.argv[1], '.git'))\n"  # a linked working copy's .git is a file
-        )
-        code, lines, err = self.run_to_the_end(self.document_for(script))
+        if os.geteuid() == 0:
+            self.skipTest("a file mode cannot keep a file from the superuser")
+        # a file that cannot be read is what the executor can still leave to stop the freeze
+        code, lines, err = self.run_to_the_end(self.document_for(LEAVES_A_FILE_NOBODY_CAN_READ))
         self.assertEqual((code, err, lines[-1]), (2, "", "execution_failed"))
         found = outcome_fields(self)
         self.assertEqual(

@@ -27,7 +27,7 @@ def absent_reason() -> str | None:
     try:
         with tempfile.TemporaryDirectory() as folder:
             area = os.path.realpath(folder)
-            for name in ("home", "tmp", "place"):
+            for name in ("home", "tmp", "place", os.path.join("place", ".git")):
                 os.mkdir(os.path.join(area, name))
             reach: boundary.Reach = {
                 "place": os.path.join(area, "place"),

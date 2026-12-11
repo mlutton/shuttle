@@ -162,7 +162,8 @@ class Reach(Shown):
     `git_folders` are the place's own git folder and the one it shares with the checkout it was
     made from, as the shell found them: for a linked working copy (the usual place) they are
     outside the place, and git cannot run without them. They are read-only so that the executor
-    cannot change the repository's configuration, hooks or history. Nothing else of the repository the place was made from is shown. `resolver` is the file `/etc/resolv.conf` leads
+    cannot change the repository's configuration, hooks or history. The place's `.git`, file or
+    folder, is read-only too, so the executor cannot name another repository there. Nothing else of the repository the place was made from is shown. `resolver` is the file `/etc/resolv.conf` leads
     to, when there is one (see `_resolver_bind`).
     """
 
@@ -192,6 +193,10 @@ def _depth(path: str) -> int:
     return path.count("/") if path != "/" else 0
 
 
+def _dot_git(place: str) -> str:
+    return place.rstrip("/") + "/.git"
+
+
 def _reach_binds(reach: Reach) -> list[str]:
     """What binds the reach's own paths, in the order they must be given.
 
@@ -201,9 +206,11 @@ def _reach_binds(reach: Reach) -> list[str]:
     over before any of them. Ordered by the depth of the destination, and for equal depth with the
     read-only ones first so a path that is both visible and the place is writable when the place is
     (a listing never makes anything read-only or writable that was not). A git folder inside the
-    place is deeper, so it comes after it and is read-only inside a writable place.
+    place is deeper, so it comes after it and is read-only inside a writable place; the same
+    holds for the place's `.git`.
     """
     read_only = [*reach["visible"], *reach["references"], *reach["git_folders"]]
+    read_only.append(_dot_git(reach["place"]))
     if not reach["place_writable"]:
         read_only.append(reach["place"])
     wanted = [(path, 0, ["--ro-bind", path, path]) for path in dict.fromkeys(read_only)]
@@ -243,6 +250,7 @@ def shown_paths(shown: Shown) -> list[str]:
         *_SYSTEM_LINKS,
         *([target] if target else []),
         shown["place"],
+        _dot_git(shown["place"]),
         *shown["references"],
         *shown["visible"],
         *shown["git_folders"],

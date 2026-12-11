@@ -451,6 +451,14 @@ class OutcomeRecord(TypedDict):
     receipt: Receipt
 
 
+class Repository(TypedDict):
+    """The repository of a run's place, as git named it before any executor."""
+
+    git_dir: str
+    common_dir: str
+    work_tree: str
+
+
 class RunState(TypedDict, total=False):
     """The shell's state of one run, built up step by step."""
 
@@ -533,6 +541,8 @@ class RunState(TypedDict, total=False):
     setup_seconds: float  # how long the setup call took: the instruction call has what is left
     setup_session_ids: SessionIdFacts  # what the setup call's own stream said about its id
     setup_reply: str  # the file the setup call's reply was written to, in `setup_work`
+    # set by the opening fingerprint; every later git call and box takes the repository from here
+    repository: Repository
     # where the place's references led before the executor started; None when git could not say
     tips_before: list[str] | None
     executor_driver_observations: ExecutorDriverGroup
@@ -842,6 +852,16 @@ class PlaceFacts(TypedDict):
     unclean: list[str]  # names git reports as changed, or new and not ignored
     nested: list[str]  # folders, below the top, that hold a git repository of their own
     filtered: list[str]  # tracked paths with a `filter` attribute; when any, git looked no further
+
+
+class LookedPlace(PlaceFacts):
+    """The shell's whole look at a place: the world's facts and where its repository is. When the
+    repository could be moved from inside the place (`shuttle.core.place.movable_repository`) the
+    world's look is not made, and its facts say only that a checkout is there."""
+
+    at: str  # the place, resolved
+    git_link: bool  # the place's `.git` is a link
+    git_folders: list[str]  # as `GitOperations.git_folders`; none for a `.git` link
 
 
 class VisibleLook(TypedDict):
