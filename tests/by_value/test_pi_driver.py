@@ -1,7 +1,7 @@
 """By value: the pi driver's settings, check, set-up, launch command and reading of the event stream.
 
 No test starts a process. Most event lines are made here in the form of pi's documentation for its
-JSON mode, with made-up counts. Two tests read the whole of a cleaned copy of a stream pi 1.8.0
+JSON mode, with made-up counts. Some tests read the whole of a cleaned copy of a stream pi 1.8.0
 printed on a real run (`rehearsal/driver_fixtures/`), the only files opened.
 """
 
@@ -537,7 +537,7 @@ class TheStreamsPi180PrintedOnARealRun(Reading):
         self,
     ):
         group = self.observe(saved("pi-1.8.0-tool-call.jsonl"))["group"]
-        # 1364 + 15 + 1394 in, 30 + 2 out, 1394 cached: `turn_end` and `agent_end` repeat the usage
+        # `turn_end` and `agent_end` repeat the usage, so only the assistant messages are summed
         self.assertEqual(group["tokens_in"], pairs.value(2773))
         self.assertEqual(group["tokens_out"], pairs.value(32))
         self.assertEqual(group["tokens_cached"], pairs.value(1394))
