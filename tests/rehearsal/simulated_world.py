@@ -828,10 +828,10 @@ class SimulatedWorld:
             return None
         if ends in self.files:
             held = hashlib.sha256(bytes(self.files[ends])).hexdigest()
-        elif self._command_of(ends) is not None:  # a program registered by its name or path
+        elif self._command_of(ends) is not None:
             held = ""
         else:
-            return None  # gone, a link that leads nowhere, or not a file
+            return None
         return f"sim:{ends}:{self.identity_changes.get(ends, 0)}:{held}"
 
     def _make_folders(self, path):

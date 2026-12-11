@@ -532,12 +532,12 @@ class ContractCases:
         self.assertIsInstance(first, str)
         self.assertEqual(files.identity(f"{folder}/file"), first)
         to_file = self.harness.make_a_link(f"{folder}/to-file", f"{folder}/file")
-        self.assertEqual(files.identity(to_file), first)  # a link is followed
+        self.assertEqual(files.identity(to_file), first)
         files.write_new(f"{folder}/other", "a different text")
         self.assertNotEqual(files.identity(f"{folder}/other"), first)
         files.remove(f"{folder}/file")
         files.write_new(f"{folder}/file", "a longer text than before")
-        self.assertNotEqual(files.identity(f"{folder}/file"), first)  # another file at the name
+        self.assertNotEqual(files.identity(f"{folder}/file"), first)
 
     def test_the_identity_of_what_cannot_be_looked_at_is_none_and_never_an_error(self):
         if not hasattr(self.world.files, "identity"):
