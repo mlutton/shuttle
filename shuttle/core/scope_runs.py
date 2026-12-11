@@ -53,9 +53,7 @@ class BoxCall:
 
 @dataclass(frozen=True)
 class FreezeRun:
-    """A freeze of the place. `place` is the place as recorded before any executor: the scope
-    module resolves it, at its own position in the start, and `scope_command` takes the resolved
-    one."""
+    """A freeze of the place. `place` is the resolved place, as recorded before any executor."""
 
     limit_seconds: float
     place: str
