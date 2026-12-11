@@ -1,0 +1,84 @@
+"""A stand-in for the pi tool, for `run_a_stand_in_tool` (rehearsal/real_run.py).
+
+The form of what it prints is that of pi's documentation for its JSON mode, as of 2026-12-11: no
+real pi has been run to make or confirm it.
+
+Each stand-in reads its instruction from standard input and its model servers from
+`$PI_CODING_AGENT_DIR/models.json`, and writes what it saw into the place, as `SAW`: the hash of
+the models file, never its text. `PRINTS_THE_ADDRESS` is the control: it does show the address.
+"""
+
+# The driver's name, held here so a test that can start a process does not hold it itself
+# (by_value/test_no_pi_in_the_suite.py).
+DRIVER = "pi"
+SAW = "pi-saw.json"
+
+# What the settled stand-in's two replies add up to, and its finished tool calls.
+TOKENS_IN, TOKENS_OUT, TOKENS_CACHED = 144, 13, 32
+ACTIVITY = 1
+
+_READS = f"""
+import hashlib, json, os, sys
+
+instruction = sys.stdin.read()
+folder = os.environ["PI_CODING_AGENT_DIR"]
+with open(os.path.join(folder, "models.json"), "rb") as f:
+    models = f.read()
+with open(os.path.join(folder, "settings.json")) as f:
+    settings = json.load(f)
+with open({SAW!r}, "w") as f:
+    json.dump(
+        {{
+            "arguments": sys.argv[1:],
+            "instruction": instruction,
+            "models_sha256": hashlib.sha256(models).hexdigest(),
+            "settings": settings,
+            "tool_folder": sorted(os.listdir(folder)),
+        }},
+        f,
+    )
+
+
+def say(**event):
+    print(json.dumps(event), flush=True)
+
+
+def reply(stop, **counts):
+    usage = {{**counts, "totalTokens": sum(counts.values())}}
+    return {{"role": "assistant", "content": [], "stopReason": stop, "usage": usage}}
+"""
+
+_WORKS = """
+first = reply("toolUse", input=100, output=10, cacheRead=30, cacheWrite=5)
+last = reply("stop", input=7, output=3, cacheRead=2, cacheWrite=0)
+user = {"role": "user", "content": instruction}
+say(type="session", version=3, id="made-up", cwd=os.getcwd())
+say(type="agent_start")
+say(type="turn_start")
+say(type="message_start", message=user)
+say(type="message_end", message=user)
+say(type="message_end", message=first)
+say(type="tool_execution_start", toolCallId="call_1", toolName="bash", args={})
+say(type="tool_execution_end", toolCallId="call_1", toolName="bash", result={}, isError=False)
+say(type="message_end", message={"role": "toolResult", "content": []})
+say(type="turn_end", message=first, toolResults=[])
+say(type="turn_start")
+say(type="message_end", message=last)
+say(type="turn_end", message=last, toolResults=[])
+say(type="agent_end", messages=[], willRetry=False)
+"""
+
+_SETTLES = """
+say(type="agent_settled", aborted=False)
+"""
+
+_SHOWS = """
+address = json.loads(models)["providers"]["example"]["baseUrl"]
+print(address, file=sys.stderr)
+with open("shown.txt", "w") as f:
+    f.write(address)
+"""
+
+SETTLED = _READS + _WORKS + _SETTLES
+ENDS_UNSETTLED = _READS + _WORKS
+PRINTS_THE_ADDRESS = _READS + _WORKS + _SETTLES + _SHOWS
