@@ -1,8 +1,8 @@
 """A stand-in for the pi tool, for `run_a_stand_in_tool` (rehearsal/real_run.py).
 
 The form of what it prints is that of pi's documentation for its JSON mode, as of 2026-12-11, and of
-the streams pi 1.8.0 printed on a real run, saved in `driver_fixtures/` (`pi-1.8.0-*.jsonl`).
-Shuttle has not itself run the real tool.
+the cleaned copies of two streams pi 1.8.0 printed on a real run, saved in `driver_fixtures/`
+(`pi-1.8.0-*.jsonl`). Shuttle has not itself run the real tool.
 
 Each stand-in reads its instruction from standard input and its model servers from
 `$PI_CODING_AGENT_DIR/models.json`, and writes what it saw into the place, as `SAW`: the hash of
@@ -18,12 +18,14 @@ import json
 DRIVER = "pi"
 SAW = "pi-saw.json"
 
-# What a failed reply carries in place of usage, as printed. Made up; it is not the caller's
+# A failed reply as the real one was printed: usage of zeros beside the error, so a driver that took
+# `error` for a finished reply would read zero counts. The text is made up; it is not the caller's
 # models-file text, so a test can tell it from that.
 ERROR_TEXT = "made-up failure text 6c1d: no model answered"
 FAILED_REPLY = {
     "role": "assistant",
     "content": [],
+    "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0},
     "stopReason": "error",
     "errorMessage": ERROR_TEXT,
 }
