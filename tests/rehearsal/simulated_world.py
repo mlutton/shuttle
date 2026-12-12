@@ -46,6 +46,10 @@ from shuttle.core.shapes import (
 )
 from shuttle.shell import scoped_run
 
+# The scope tool's own option, written out here and not read from the code under test, so a wrong
+# text in the code is refused by this stand-in as the real tool would refuse it.
+THE_REAL_TOOLS_OPTION = "--expand-environment=no"
+
 HANDLED = ("SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2", "SIGALRM")
 EPOCH = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
 
@@ -945,13 +949,24 @@ class SimulatedWorld:
         self._reports += 1
         return 2 + self._reports
 
+    @staticmethod
+    def _after_the_scope_tool(argv):
+        """The command a `systemd-run` command starts, as given. The real tool expands `$` in
+        it unless told not to, so a command without the option is refused here: this stand-in
+        cannot drift back to a tool that changes what it is given."""
+        argv = list(argv)
+        before = argv[: argv.index("--")]
+        assert THE_REAL_TOOLS_OPTION in before, (
+            f"the scope tool is not told {THE_REAL_TOOLS_OPTION}: {before}"
+        )
+        return argv[argv.index("--") + 1 :]
+
     def _what_runs(self, argv):
         """(the program and its arguments, the scope's unit or None, whether it is a gate)."""
         if not argv or argv[0] != "systemd-run":
             return list(argv), None, False
         unit = next(p.split("=", 1)[1] for p in argv if p.startswith("--unit=")) + ".scope"
-        # the scope tool turns each "$$" back into "$" before it starts the command
-        inside = [p.replace("$$", "$") for p in list(argv)[list(argv).index("--") + 1 :]]
+        inside = self._after_the_scope_tool(argv)
         if inside[:3] == ["sh", "-c", boundary.GATE_SCRIPT]:  # sh, its report descriptor, the gate
             return inside[5:], unit, True
         if inside[:1] == ["bwrap"]:  # the box, then the executor
@@ -1248,7 +1263,7 @@ class SimulatedWorld:
         if not command or command[0] != "systemd-run":
             raise FileNotFoundError(command[0] if command else "")
         unit = next(p.split("=", 1)[1] for p in command if p.startswith("--unit=")) + ".scope"
-        inside = [p.replace("$$", "$") for p in list(command)[list(command).index("--") + 1 :]]
+        inside = self._after_the_scope_tool(command)
         assert inside[:3] == ["sh", "-c", place_decisions.FREEZE_SCRIPT], inside
         place, opening = inside[4], inside[5]
         if self.the_freeze == "times_out":
