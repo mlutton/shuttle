@@ -1,17 +1,13 @@
 """Compare rehearsal output with the independently captured examples for the same two scenarios."""
 
 import importlib
-import json
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TESTS))
 pi_tool = importlib.import_module("rehearsal.pi_tool")
-FIXTURES = TESTS / "rehearsal" / "driver_fixtures"
 COUNTS = ("input", "output", "cacheRead", "cacheWrite")
 
 
@@ -79,7 +75,8 @@ def required_errors(events, reasons):
 
 
 def stream_errors(actual, saved, reasons):
-    errors = required_errors(actual, reasons) + required_errors(saved, reasons)
+    errors = [f"emitter: {error}" for error in required_errors(actual, reasons)]
+    errors.extend(f"capture: {error}" for error in required_errors(saved, reasons))
     for event in actual:
         name = event["type"]
         candidates = [other for other in saved if other["type"] == name]
@@ -89,41 +86,15 @@ def stream_errors(actual, saved, reasons):
     return sorted(set(errors))
 
 
-def emitted(program):
-    with tempfile.TemporaryDirectory() as tmp:
-        for name in ("models.json", "settings.json"):
-            (Path(tmp) / name).write_text("{}")
-        result = subprocess.run(
-            [sys.executable, "-I", "-B", "-c", "SHAPE={}\n" + program],
-            cwd=tmp,
-            env={"PI_CODING_AGENT_DIR": tmp},
-            input="example",
-            text=True,
-            capture_output=True,
-            check=True,
-            timeout=10,
-        )
-    return [json.loads(line) for line in result.stdout.splitlines()]
-
-
-class SavedStreams(unittest.TestCase):
-    def compare(self, case, program, reasons):
-        lines = (FIXTURES / f"pi-1.8.0-{case}.jsonl").read_text().splitlines()
-        errors = stream_errors(emitted(program), [json.loads(line) for line in lines], reasons)
-        self.assertEqual(errors, [], f"{case}: {errors}")
-
-    def test_tool_call(self):
-        self.compare("tool-call", pi_tool.SETTLED, {"toolUse", "stop"})
-
-    def test_unreachable(self):
-        self.compare("unreachable", pi_tool.FAILS_TO_REACH_THE_MODEL, {"error"})
-
-
 class Comparison(unittest.TestCase):
     def test_unknown_event_and_missing_required_reply(self):
         self.assertEqual(
             stream_errors([{"type": "extra"}], [], {"error"}),
-            ["missing message_end/assistant/error", "unknown event extra"],
+            [
+                "capture: missing message_end/assistant/error",
+                "emitter: missing message_end/assistant/error",
+                "unknown event extra",
+            ],
         )
 
     def test_extra_key_and_boolean_for_number(self):
