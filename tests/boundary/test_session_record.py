@@ -70,5 +70,6 @@ class TheSessionRecordIsKept(real_run.RealRun):
             ("model", "example-model"),
             ("effort", "low"),
             ("quota_level", 12.5),
+            ("quota_window_minutes", 300),
         ):
             self.assertEqual(group[field], {"state": "value", "value": value}, field)

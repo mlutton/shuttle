@@ -257,6 +257,7 @@ class Observing(unittest.TestCase):
             "activity": ("value", 3),
             "session_id": ("value", "thread-0001"),
             "quota_level": ("value", 12.5),
+            "quota_window_minutes": ("value", 300),
             "vendor_limit_reached": ("value", False),
             "vendor_limit_reset": ("value", 1700000000),  # shown though no limit was reached
             "waiting_question": ("none", None),
@@ -270,6 +271,7 @@ class Observing(unittest.TestCase):
             "model",
             "effort",
             "quota_level",
+            "quota_window_minutes",
             "vendor_limit_reached",
             "refused_actions",
         ):
@@ -423,7 +425,9 @@ class Observing(unittest.TestCase):
             with self.subTest(label):
                 held = {"rate_limits": limits} if limits is not None else {}
                 got = codex._limits(({"token_count": held}, set()))
-                self.assertEqual([state_of(pair) for pair in got], [quota, reached, reset])
+                self.assertEqual(
+                    [state_of(pair) for pair in got], [quota, reached, reset, ("cannot tell", None)]
+                )
 
     def test_a_number_the_record_cannot_hold_never_reaches_the_receipt(self):
         for token in ("NaN", "Infinity", "-Infinity", "1e999"):
@@ -445,11 +449,11 @@ class Observing(unittest.TestCase):
     def test_a_record_that_could_not_be_read_cannot_tell_any_of_the_limits(self):
         for record in (None, ({}, {"token_count"})):
             got = codex._limits(record)
-            self.assertEqual([state_of(pair) for pair in got], [("cannot tell", None)] * 3)
+            self.assertEqual([state_of(pair) for pair in got], [("cannot tell", None)] * 4)
 
     def test_a_record_with_no_token_count_cannot_tell_any_of_the_limits(self):
         got = codex._limits(({}, set()))
-        self.assertEqual([state_of(pair) for pair in got], [("cannot tell", None)] * 3)
+        self.assertEqual([state_of(pair) for pair in got], [("cannot tell", None)] * 4)
 
     def test_the_driver_group_has_every_field_of_the_receipts_group(self):
         from shuttle.core.shapes import ExecutorDriverGroup
@@ -771,10 +775,50 @@ class Reads(unittest.TestCase):
         return self.observe(events, record)["group"]
 
 
+class TheQuotaWindow(Reads):
+    def quota(self, primary, secondary):
+        record = event_line(
+            {
+                "type": "token_count",
+                "payload": {"rate_limits": {"primary": primary, "secondary": secondary}},
+            }
+        )
+        group = self.group(record=[record])
+        return tuple(
+            state_of(group[name]) if name in group else None
+            for name in ("quota_level", "vendor_limit_reset", "quota_window_minutes")
+        )
+
+    def test_the_weekly_secondary_supplies_the_level_reset_and_window(self):
+        primary = {"window_minutes": 300, "used_percent": 12, "resets_at": 1700000300}
+        secondary = {"window_minutes": 10080, "used_percent": 65, "resets_at": 1700000600}
+        self.assertEqual(
+            self.quota(primary, secondary),
+            (("value", 65), ("value", 1700000600), ("value", 10080)),
+        )
+
+    def test_the_weekly_primary_supplies_the_level_reset_and_window(self):
+        primary = {"window_minutes": 10080, "used_percent": 12, "resets_at": 1700000300}
+        secondary = {"window_minutes": 300, "used_percent": 65, "resets_at": 1700000600}
+        self.assertEqual(
+            self.quota(primary, secondary),
+            (("value", 12), ("value", 1700000300), ("value", 10080)),
+        )
+
+    def test_without_a_whole_window_size_it_reads_the_primary_and_cannot_tell_the_size(self):
+        for window in ({}, {"window_minutes": "10080"}, {"window_minutes": 300.5}):
+            with self.subTest(window=window):
+                primary = {"used_percent": 12, "resets_at": 1700000300, **window}
+                self.assertEqual(
+                    self.quota(primary, None),
+                    (("value", 12), ("value", 1700000300), ("cannot tell", None)),
+                )
+
+
 class ALineNestedTooDeep(Reads):
     EVENTS = ("tokens_in", "tokens_out", "tokens_cached", "activity", "session_id")
     RECORD = ("tool_version", "model", "effort")
-    LIMITS = ("quota_level", "vendor_limit_reached", "vendor_limit_reset")
+    LIMITS = ("quota_level", "quota_window_minutes", "vendor_limit_reached", "vendor_limit_reset")
 
     def files(self):
         return (

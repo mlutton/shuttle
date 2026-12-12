@@ -946,6 +946,7 @@ def _driver_group_of(value: Pair) -> ExecutorDriverGroup:
         "session_id": value,
         "refused_actions": value,
         "quota_level": value,
+        "quota_window_minutes": value,
         "vendor_limit_reached": value,
         "vendor_limit_reset": value,
         "tool_made_own_commits": value,

@@ -17,7 +17,7 @@ OLDEST_INPUT_VERSION = 2
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 16
+RECORD_VERSION = 17
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -178,6 +178,9 @@ REASONS_BY_ENDING = {
         "program_not_visible",
         "no_login",
         "pool_full",
+        "quota_not_usable",
+        "quota_ahead_of_pace",
+        "quota_limit_reached",
         "limits_not_usable",
         "slots_not_usable",
         "request_id_used",
@@ -250,6 +253,9 @@ STEPS_FOR_REASON = {
     "program_not_visible": ("executor_driver_check",),
     "no_login": ("executor_driver_check",),
     "pool_full": ("pool",),
+    "quota_not_usable": ("pool",),
+    "quota_ahead_of_pace": ("pool",),
+    "quota_limit_reached": ("pool",),
     "limits_not_usable": ("pool",),
     "slots_not_usable": ("pool",),
     "gate_said_no": ("gates",),
@@ -391,6 +397,7 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "session_id": ("text", _SEEN),
         "refused_actions": ("unspecified", _SEEN),
         "quota_level": ("number", _SEEN),
+        "quota_window_minutes": ("integer", _SEEN),
         "vendor_limit_reached": ("boolean", _SEEN),
         "vendor_limit_reset": ("number", _SEEN),
         "tool_made_own_commits": ("boolean", _SEEN),

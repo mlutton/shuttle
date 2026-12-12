@@ -400,6 +400,7 @@ class ExecutorDriverGroup(TypedDict):
     session_id: Pair
     refused_actions: Pair
     quota_level: Pair
+    quota_window_minutes: Pair
     vendor_limit_reached: Pair
     vendor_limit_reset: Pair
     tool_made_own_commits: Pair
