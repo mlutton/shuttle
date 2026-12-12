@@ -28,6 +28,7 @@ from shuttle.core.shapes import (
 NAME = "command"
 # Never limited: the command gets no copy of a vendor login.
 POOL: str | None = None
+QUOTA_WINDOW_MINUTES: int | None = None
 VERSION = "1"
 STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
@@ -157,6 +158,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "session_id": nothing,
         "refused_actions": nothing,
         "quota_level": nothing,
+        "quota_window_minutes": nothing,
         "vendor_limit_reached": nothing,
         "vendor_limit_reset": nothing,
         # No tool says this: the run looks at the place itself and fills it (shuttle.shell.own_commits).

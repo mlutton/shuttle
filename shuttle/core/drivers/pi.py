@@ -36,6 +36,7 @@ from shuttle.core.tokens import MOST
 NAME = "pi"
 # The model runs on a server of the caller's own, not on a vendor's quota.
 POOL: str | None = "local"
+QUOTA_WINDOW_MINUTES: int | None = None
 VERSION = "1"
 STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
@@ -370,6 +371,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "session_id": unknown,
         "refused_actions": unknown,
         "quota_level": unknown,
+        "quota_window_minutes": unknown,
         "vendor_limit_reached": unknown,
         "vendor_limit_reset": unknown,
         # No tool says this: the run looks at the place itself and fills it (shuttle.shell.own_commits).

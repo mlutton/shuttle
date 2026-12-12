@@ -63,6 +63,15 @@ class TheLimitsFile(Refusals):
             with self.subTest(text):
                 self.assertIsNone(pools.judge_limits(file(text), POOL, PATH)[1])
 
+    def test_a_pool_may_name_a_margin_and_without_one_it_has_none(self):
+        self.assertIsNone(pools.judge_limits(file(), POOL, PATH)[0].pace_margin_percent)
+        for margin in (0, 10, 100):
+            with self.subTest(margin):
+                text = changed(lambda d, m=margin: figures(d).update(pace_margin_percent=m))
+                limit, refusal = pools.judge_limits(file(text), POOL, PATH)
+                self.assertIsNone(refusal)
+                self.assertEqual(limit.pace_margin_percent, margin)
+
     def test_l2_nothing_at_the_path_is_no_limit(self):
         facts = file(kind="missing", owner=-1, mode=0)
         self.assertEqual(pools.judge_limits(facts, POOL, PATH), (None, None))
@@ -130,6 +139,12 @@ class TheLimitsFile(Refusals):
             ("seconds above", lambda d: figures(d).update(typical_run_seconds=86401)),
             ("spread below", lambda d: figures(d).update(retry_spread_seconds=-1)),
             ("spread above", lambda d: figures(d).update(retry_spread_seconds=3601)),
+            ("a margin below", lambda d: figures(d).update(pace_margin_percent=-1)),
+            ("a margin above", lambda d: figures(d).update(pace_margin_percent=101)),
+            ("a margin true", lambda d: figures(d).update(pace_margin_percent=True)),
+            ("a margin 1.5", lambda d: figures(d).update(pace_margin_percent=1.5)),
+            ("a margin as text", lambda d: figures(d).update(pace_margin_percent="10")),
+            ("a margin null", lambda d: figures(d).update(pace_margin_percent=None)),
         ):
             with self.subTest(label):
                 self.assertLimitsRefused(file(changed(change)))

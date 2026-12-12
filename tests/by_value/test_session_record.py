@@ -252,6 +252,7 @@ class TheRun(unittest.TestCase):
             ("model", "example-model"),
             ("effort", "low"),
             ("quota_level", 12.5),
+            ("quota_window_minutes", 300),
             ("vendor_limit_reached", False),
         ):
             self.assertEqual(group[field], {"state": "value", "value": value}, field)
@@ -396,7 +397,12 @@ class TheRun(unittest.TestCase):
         unknown = {"state": "cannot tell", "value": None}
         cut = self.run_it(self.world({RECORD: self.record_ending_with(whole[:90])}))
         group = cut["executor_driver"]
-        for field in ("quota_level", "vendor_limit_reached", "vendor_limit_reset"):
+        for field in (
+            "quota_level",
+            "quota_window_minutes",
+            "vendor_limit_reached",
+            "vendor_limit_reset",
+        ):
             self.assertEqual(group[field], unknown, field)
         self.assertEqual(
             cut["execution"]["session_file_kept_at"]["state"], "value"
