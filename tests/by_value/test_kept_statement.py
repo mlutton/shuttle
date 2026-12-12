@@ -271,7 +271,7 @@ class TheReferences(unittest.TestCase):
         scenes.run_in(world)
         bound = self.bound_read_only(world)
         for name in names:
-            path = f"/refs/{name}".replace("$", "$$")  # the scope tool turns each "$$" back
+            path = f"/refs/{name}"  # the scope tool is told not to expand, so it is as given
             self.assertIn((path, path), bound, name)
         self.assertNotIn("/records", world.started[0][0])  # the records are not in the box at all
 

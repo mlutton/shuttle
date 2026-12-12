@@ -43,12 +43,14 @@ class TheTrialLeavesNothingOnTheTimeoutPath(unittest.TestCase):
                 "import os, sys\n"
                 "args = sys.argv[1:]\n"
                 "args = args[: args.index('--') + 1]\n"
+                f"open({os.path.join(tmp.name, 'args')!r}, 'w').write('\\n'.join(args))\n"
                 f"open({os.path.join(tmp.name, 'unit')!r}, 'w').write(\n"
                 "    next(a for a in args if a.startswith('--unit=')).split('=', 1)[1] + '.scope')\n"
                 f"os.execv({real!r}, [{real!r}, *args, 'sh', '-c', 'sleep 30 & sleep 30'])\n"
             )
         os.chmod(tool, os.stat(tool).st_mode | stat.S_IXUSR)
         self.addCleanup(self.stop_the_standins_unit, os.path.join(tmp.name, "unit"))
+        self.arguments_file = os.path.join(tmp.name, "args")
         was = os.environ["PATH"]
         os.environ["PATH"] = tmp.name + os.pathsep + was
         self.addCleanup(os.environ.__setitem__, "PATH", was)
@@ -69,6 +71,14 @@ class TheTrialLeavesNothingOnTheTimeoutPath(unittest.TestCase):
         with self.assertRaises(OSError):
             world_boundary.try_memory_cap(64 * 1024 * 1024, 0, timeout=1.0)
         self.assertEqual(probe_units() - before, set())
+
+    def test_the_trial_tells_the_scope_tool_not_to_expand_before_its_command(self):
+        with self.assertRaises(OSError):
+            world_boundary.try_memory_cap(64 * 1024 * 1024, 0, timeout=1.0)
+        with open(self.arguments_file) as f:
+            given = f.read().split("\n")
+        self.assertEqual(given.count("--expand-environment=no"), 1, given)
+        self.assertEqual(given[-1], "--")
 
 
 if __name__ == "__main__":

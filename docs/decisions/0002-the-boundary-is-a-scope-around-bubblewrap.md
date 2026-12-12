@@ -1,6 +1,6 @@
 # The boundary is a systemd user scope around bubblewrap
 
-Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30 and 2026-12-01 (see "Amendment: the promise, said as the code can keep it"; built by the change that added it). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
+Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30, 2026-12-01 and 2026-12-12 (see "Amendment: the promise, said as the code can keep it", built by the change that added it, and "Amendment: the scope tool is told not to expand `$`"). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
 
 ## Context
 
@@ -87,3 +87,13 @@ What holds: the guard refuses every form in its table, and every reach found in 
 This is an owner's exception for this guard only. `CODING_STANDARDS.md` has no provision for the owner accepting a gap: under **Rounds**, a way round a guard is always critical however unlikely, and the reviewer does not weigh it. The exception does not change that standard, and does not apply to any other guard.
 
 Since 2026-12-10, **Boundary gaps** (`CODING_STANDARDS.md`) lets the owner accept a gap in the boundary around the executor; it does not cover this or any other guard.
+
+## Amendment: the scope tool is told not to expand `$`
+
+Decided and built 2026-12-12. The Consequences say Shuttle doubles every `$` in a command it gives the scope tool, because the tool expands `$NAME`, `${NAME}` and `$$` in it. That held on systemd 262, where the tool turns each `$$` back into `$`, and did not hold on systemd 257, where it leaves `$$` as two characters: the freeze script's `"$1"` reached the shell as `"$$1"`, the `cd` to the place failed, and a closing freeze ended with status 2 though git had not run. Doubling rests on a behaviour that differs between versions of the tool.
+
+Every command that starts a scope (the box's launch, the gates, the freezes, and the trial of the memory cap) now carries `--expand-environment=no`, placed after `--unit=` and before the first `-p`, and the command after `--` is given exactly as it is: nothing is doubled. The text of the option is one named constant in `shuttle/core/boundary.py` (`SCOPE_TOOL_NO_EXPAND`); the trial in `shuttle/world/boundary.py`, which may import only the shapes, carries the same text, and a test holds the two equal. The stand-in for the scope tool in the tests refuses a command that has no such option before its first `--`.
+
+The option exists from systemd 254, so Shuttle now needs systemd 254 or later; the README says so. An older systemd refuses the unknown option and the scope fails at its first start. A refusal of an older version in `check` and in a run is not part of this change. The Consequences bullet that says the option "needs systemd 254" keeps its original wording; this section replaces the doubling it describes.
+
+Route: a correction, as `docs/decisions/README.md` describes one (a pull request here, which the maintainers carry back to their notes), and not a re-render from the notes. It is written as a dated amendment section, so the original wording stays readable and the section says what replaced it.
