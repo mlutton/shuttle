@@ -31,6 +31,8 @@ _RANGES = {
     "typical_run_seconds": (1, 86400),
     "retry_spread_seconds": (0, 3600),
 }
+# The one key a pool may leave out: without it the pool is not paced (`shuttle.core.quota`).
+_OPTIONAL_RANGES = {"pace_margin_percent": (0, 100)}
 _START = re.compile(rb"[0-9]{1,12}\n")
 
 
@@ -38,6 +40,7 @@ class Limit(NamedTuple):
     runs_at_once: int
     typical_run_seconds: int
     retry_spread_seconds: int
+    pace_margin_percent: int | None = None
 
 
 def _refused(reason: str, problem: str) -> Found:
@@ -66,6 +69,20 @@ def _has_exactly(value: object, keys: Iterable[str]) -> bool:
     return isinstance(value, dict) and set(value) == set(keys)
 
 
+def _has_figures(figures: object) -> bool:
+    """Whether a pool's figures hold every required key, no key but the optional ones, and each
+    value a whole number (`True` is not one) in its range."""
+    if not isinstance(figures, dict):
+        return False
+    ranges = {**_RANGES, **_OPTIONAL_RANGES}
+    if not set(_RANGES) <= set(figures) <= set(ranges):
+        return False
+    return all(
+        type(figures[name]) is int and ranges[name][0] <= figures[name] <= ranges[name][1]
+        for name in figures
+    )
+
+
 def _limits_of(read: object) -> dict[str, Limit] | None:
     """The limit of each pool, or None when what the file holds is not the format."""
     if not isinstance(read, dict) or not _has_exactly(read, ("format_version", "pools")):
@@ -77,10 +94,7 @@ def _limits_of(read: object) -> dict[str, Limit] | None:
         return None
     limits = {}
     for pool, figures in pools.items():
-        if not _has_exactly(figures, _RANGES) or not all(
-            type(figures[name]) is int and low <= figures[name] <= high
-            for name, (low, high) in _RANGES.items()
-        ):
+        if not _has_figures(figures):
             return None
         limits[pool] = Limit(**figures)
     return limits
