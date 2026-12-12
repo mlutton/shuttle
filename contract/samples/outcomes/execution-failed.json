@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 16
+    "record_version": 17
   },
   "receipt": {
     "ending": {
@@ -389,6 +389,10 @@
         "value": null
       },
       "quota_level": {
+        "state": "none",
+        "value": null
+      },
+      "quota_window_minutes": {
         "state": "none",
         "value": null
       },

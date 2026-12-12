@@ -82,13 +82,17 @@ SLOTS_FOLDER = "/var/lib/shuttle/slots"
 POOLS = ("codex", "claude", "local")
 
 
-def limits_text(runs_at_once=1, typical_run_seconds=1200, retry_spread_seconds=0):
-    """A limits file with the same figures for every pool."""
+def limits_text(
+    runs_at_once=1, typical_run_seconds=1200, retry_spread_seconds=0, pace_margin_percent=None
+):
+    """A limits file with the same figures for every pool; a margin only when one is given."""
     figures = {
         "runs_at_once": runs_at_once,
         "typical_run_seconds": typical_run_seconds,
         "retry_spread_seconds": retry_spread_seconds,
     }
+    if pace_margin_percent is not None:
+        figures["pace_margin_percent"] = pace_margin_percent
     return json.dumps({"format_version": 1, "pools": {pool: figures for pool in POOLS}})
 
 

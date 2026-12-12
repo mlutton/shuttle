@@ -20,7 +20,7 @@ from shuttle.core import fixed, tokens
 
 # The record versions this reader knows the receipt of (`contract/lock.json`); the receipt fields
 # it reads are the same in each. A record of another version is skipped and counted, never guessed.
-KNOWN_VERSIONS = (12, 13, 14, 15, 16)
+KNOWN_VERSIONS = (12, 13, 14, 15, 16, 17)
 # The most bytes read of one candidate; a larger file is malformed.
 READ_LIMIT = 1 << 20
 # The most a version number may be to be shown in the output; a larger one is malformed.

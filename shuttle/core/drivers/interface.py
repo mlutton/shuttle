@@ -32,6 +32,8 @@ class Driver(Protocol):
     # The pool the driver's runs count against, one of POOLS; None for a driver that is never
     # limited.
     POOL: str | None
+    # The length of the quota window this driver can pace.
+    QUOTA_WINDOW_MINUTES: int | None
     VERSION: str
     # The settings the driver takes, each with its type (as `fixed.REQUEST_FIELDS` says types) and
     # whether the document must give it; the contract's request shape is generated from this.

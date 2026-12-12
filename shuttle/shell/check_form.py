@@ -45,7 +45,7 @@ class _PoolLookFailed(Exception):
 
 def _pool_refusal(state: RunState) -> Found | None:
     try:
-        refusal, wait = pool_slot.look(state["world"], state["raw"], keep=False)
+        refusal, wait = pool_slot.look(state, keep=False)
     except BaseException as error:  # an interrupt too: the check ends with its one line
         raise _PoolLookFailed(type(error).__name__) from error
     if wait is not None:
@@ -138,7 +138,7 @@ def _receipt(state: RunState, decision: Decision, problems: str) -> Receipt:
         "executor_driver_observations": None,
         "stand_ins": {},
         "reason_text": problems,
-        # a wait only where the full pool is the refusal the record names
+        # The pool's wait belongs to its refusal when that is the one the record names.
         "retry_after_seconds": state.get("retry_after_seconds")
         if decision["failed_step"] == "pool"
         else None,

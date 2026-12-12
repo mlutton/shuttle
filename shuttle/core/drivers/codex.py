@@ -48,6 +48,7 @@ from shuttle.core.tokens import MOST
 
 NAME = "codex"
 POOL: str | None = "codex"
+QUOTA_WINDOW_MINUTES: int | None = 10080
 VERSION = "1"
 STATEMENT: StatementArrival = "reply"
 READS: tuple[str, ...] = ("CODEX_HOME", "HOME")
@@ -566,15 +567,22 @@ def _number(held: object) -> int | float | None:
     return held if isinstance(held, int) or math.isfinite(held) else None
 
 
-def _reset_time(primary: object) -> Pair:
+def _window_minutes(window: object) -> int | None:
+    if not isinstance(window, dict):
+        return None
+    minutes = _number(window.get("window_minutes"))
+    return int(minutes) if minutes is not None and int(minutes) == minutes else None
+
+
+def _reset_time(window: object) -> Pair:
     """When the quota resets, whenever the tool reports a time, reached or not: "none" only when
     the record names no time; a time that is not a number, or a window that is not an object,
     cannot be told."""
-    if primary is None:
+    if window is None:
         return pairs.none()
-    if not isinstance(primary, dict):
+    if not isinstance(window, dict):
         return pairs.cannot_tell()
-    held = primary.get("resets_at")
+    held = window.get("resets_at")
     if held is None:
         return pairs.none()
     reset = _number(held)
@@ -583,23 +591,26 @@ def _reset_time(primary: object) -> Pair:
 
 def _limits(
     record: tuple[dict[str, dict[str, Any]], set[str]] | None,
-) -> tuple[Pair, Pair, Pair]:
-    """The quota used, whether a limit was reached, and when it resets (when the tool says, in
-    any case)."""
-    unknown = pairs.cannot_tell(), pairs.cannot_tell(), pairs.cannot_tell()
+) -> tuple[Pair, Pair, Pair, Pair]:
+    """Level, reached, reset and duration, using the paced window when the tool gives one."""
+    unknown = (pairs.cannot_tell(),) * 4
     if record is None or "token_count" in record[1]:
         return unknown
     limits = record[0].get("token_count", {}).get("rate_limits")
     if not isinstance(limits, dict):
         return unknown
     held = limits.get("primary")
-    primary: dict[str, Any] = held if isinstance(held, dict) else {}
-    used = _number(primary.get("used_percent"))
+    secondary = limits.get("secondary")
+    minutes = _window_minutes(held)
+    if minutes != QUOTA_WINDOW_MINUTES and _window_minutes(secondary) == QUOTA_WINDOW_MINUTES:
+        held, minutes = secondary, QUOTA_WINDOW_MINUTES
+    used = _number(held.get("used_percent")) if isinstance(held, dict) else None
     reached = limits.get("rate_limit_reached_type") is not None
     return (
         pairs.cannot_tell() if used is None else pairs.value(used),
         pairs.value(reached),
         _reset_time(held),
+        pairs.cannot_tell() if minutes is None else pairs.value(minutes),
     )
 
 
@@ -636,7 +647,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
     given, question = _read_last_message(saved["last_message"])
     unknown = pairs.cannot_tell()
     tokens = events.tokens() if events else {name: unknown for name in _COUNTS}
-    quota, reached, reset = _limits(record)
+    quota, reached, reset, window = _limits(record)
     group: ExecutorDriverGroup = {
         "executor_driver_name": pairs.value(NAME),
         "executor_driver_version": pairs.value(VERSION),
@@ -650,6 +661,7 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "session_id": events.session() if events else unknown,
         "refused_actions": unknown,  # the tool marks a refused action only in the text it prints
         "quota_level": quota,
+        "quota_window_minutes": window,
         "vendor_limit_reached": reached,
         "vendor_limit_reset": reset,
         # No tool says this: the run looks at the place itself and fills it (shuttle.shell.own_commits).

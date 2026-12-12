@@ -50,6 +50,8 @@ way anything the session was told does: `stand-in: <word>` or `stand-in: <word> 
 
   no-session-id        the first call prints no `thread.started`
   vendor-limit         the first call's record says a vendor limit was reached
+  weekly-quota USED    the first call's record gives a 10080-minute window with USED percent used,
+                       reset three days after the real clock's now
   first-up PATH        the first call writes a word to PATH (a named pipe) before it works
   first-sleep SECONDS  the first call sleeps before it works
   first-exit N         the first call ends with status N after it has replied
@@ -188,9 +190,12 @@ append(rollout, {"type": "turn_context", "payload": {"model": "example-model", "
                                                      "last_message": last}})
 append(rollout, {"type": "user_message", "payload": {"text": prompt}})
 reached = "primary" if "vendor-limit" in directives and phase == "first" else None
+window = {"used_percent": 12.5, "window_minutes": 300, "resets_at": 1700000000}
+if "weekly-quota" in directives and phase == "first":
+    window = {"used_percent": float(directives["weekly-quota"]), "window_minutes": 10080,
+              "resets_at": int(time.time()) + 3 * 86400}
 append(rollout, {"type": "event_msg", "payload": {"type": "token_count", "rate_limits": {
-    "primary": {"used_percent": 12.5, "window_minutes": 300, "resets_at": 1700000000},
-    "rate_limit_reached_type": reached}}})
+    "primary": window, "rate_limit_reached_type": reached}}})
 
 if directives.get(f"{phase}-up"):
     with open(directives[f"{phase}-up"], "w") as f:

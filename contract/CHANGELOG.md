@@ -4,6 +4,27 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 4, record 17, exit codes 1
+
+A pool can be paced against the vendor's weekly quota. The pacing is set on the host, by an optional
+`pace_margin_percent` for the pool in the limits file (`README.md` at the top of the repository,
+"Pools"); without it nothing is paced. The input and the exit codes are unchanged. What a caller
+must do:
+
+- **Accept record version 17.** One field is new, in the receipt's `executor_driver` group:
+  `quota_window_minutes`, a whole number, with the states `value`, `none` and `cannot tell`. It is
+  the length in minutes of the window that `quota_level` and `vendor_limit_reset` describe: `none`
+  for the `command` driver, `cannot tell` for the `pi` driver and for a `codex` record that gives no
+  window length. Read `quota_level` and `vendor_limit_reset` as the 7-day window's when the tool
+  reports one (10080 minutes); before this version they were the first window's, whatever its length.
+- **Treat `could_not_start` with the reason `quota_ahead_of_pace`, `quota_limit_reached` or
+  `quota_not_usable` as a refusal to start.** The failed step is `pool`, and nothing was started.
+  The first two come with `retry_after_seconds`, the seconds to wait; send the request again with a
+  new request id, as for `pool_full`. For `quota_not_usable` the reason text names a file on the
+  host that its owner must remove; sending the request again does not help until then.
+- **A Shuttle from before this version refuses a limits file that has the new key,** as
+  `limits_not_usable`; the key goes in only after Shuttle is upgraded.
+
 ## input 4, record 16, exit codes 1
 
 The record says what Shuttle read of the program file when it checked, and a call is not started

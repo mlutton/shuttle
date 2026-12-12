@@ -497,6 +497,7 @@ class TheOtherFields(Reading):
             "session_id",
             "refused_actions",
             "quota_level",
+            "quota_window_minutes",
             "vendor_limit_reached",
             "vendor_limit_reset",
             "tool_made_own_commits",
