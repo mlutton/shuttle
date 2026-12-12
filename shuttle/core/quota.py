@@ -30,9 +30,11 @@ _NO_READING = {
 }
 
 
-def is_paced(limit: pools.Limit, window_minutes: int | None) -> bool:
-    """Whether a pool is paced: its limit names a margin and its driver declares a window."""
-    return limit.pace_margin_percent is not None and window_minutes is not None
+def pace_of(limit: pools.Limit, window_minutes: int | None) -> tuple[int, int] | None:
+    """(margin, window in minutes) when the pool is paced: its limit names a margin and its driver
+    declares a window; else None."""
+    margin = limit.pace_margin_percent
+    return None if margin is None or window_minutes is None else (margin, window_minutes)
 
 
 def not_saved_line(pool: str, problem: str) -> str:

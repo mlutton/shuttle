@@ -71,7 +71,7 @@ def _under_the_mutex(
         names = world.files.names_in_held(folder)
     except OSError as error:
         return pools.folder_unusable(pool, folder, type(error).__name__), None
-    if quota.is_paced(limit, window_minutes):
+    if quota.pace_of(limit, window_minutes) is not None:
         try:
             kind, data = quota_save.read_saved(world, folder, quota.file_name(pool), names)
         except OSError:
@@ -146,9 +146,9 @@ def look(state: RunState, keep: bool) -> Look:
         refusal, wait = _in_the_folder(world, folder, pool, limit, window_minutes, keep)
     finally:
         world.files.release_held(folder)
-    margin = limit.pace_margin_percent
-    if keep and refusal is None and margin is not None and quota.is_paced(limit, window_minutes):
-        state["pool_pace"] = pool, margin, window_minutes
+    pace = quota.pace_of(limit, window_minutes)
+    if keep and refusal is None and pace is not None:
+        state["pool_pace"] = pool, *pace
     return refusal, wait
 
 

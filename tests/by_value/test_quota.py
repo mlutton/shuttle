@@ -239,7 +239,10 @@ class TheLinesAndThePredicate(QuotaTest):
             (10, None, False),
         ):
             with self.subTest(margin=margin, window=window):
-                self.assertIs(quota.is_paced(pools.Limit(1, 60, 0, margin), window), paced)
+                self.assertEqual(
+                    quota.pace_of(pools.Limit(1, 60, 0, margin), window),
+                    (margin, window) if paced else None,
+                )
 
     def test_the_line_for_a_reading_not_saved_is_one_line_naming_the_pool_and_why(self):
         line = quota.not_saved_line("codex", quota.no_reading_problem("stop"))
