@@ -305,7 +305,6 @@ class TheFreezeCommand(unittest.TestCase):
 
     @staticmethod
     def inside(argv):
-        """What the scope's command is: everything after the first `--`, as given."""
         return argv[argv.index("--") + 1 :]
 
     def test_it_runs_in_a_scope_of_its_own_with_the_limit_on_the_scope(self):
@@ -365,14 +364,11 @@ class TheFreezeCommand(unittest.TestCase):
         self.assertTrue(place.FREEZE_SCRIPT.startswith("unset " + " ".join(boundary.BUS_VARIABLES)))
 
 
-# Arguments the scope tool would change if it were left to expand them, and one it never touches.
+# Arguments the scope tool would change if it were left to expand them, and two it never touches.
 SCOPE_TOOL_ARGUMENTS = ("$", "${X}", "$$", "$HOME", "%h", "back\\slash")
 
 
 class TheScopeToolIsToldNotToExpand(unittest.TestCase):
-    """Every command that starts a scope carries the option once, before the first `--` and
-    after the unit, and what follows that `--` is the command as it was given."""
-
     REACH: boundary.Reach = {
         "place": "/p$HOME",
         "area": "/area",
