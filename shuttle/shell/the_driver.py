@@ -133,7 +133,6 @@ def instruction_files(state: RunState) -> tuple[OutputFiles, bool]:
 
 
 def instruction_reply_unknown(state: RunState) -> bool:
-    """Whether the record says "cannot tell" of the instruction call's reply (`shuttle.core.parts`)."""
     _, in_area = instruction_files(state)
     return parts.instruction_reply_unknown(
         in_area, state["facts"].get("launch"), state.get("instruction_reply_found")

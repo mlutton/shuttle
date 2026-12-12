@@ -143,13 +143,12 @@ def closing_answer(reply: str | None, statement_state: str | None) -> str:
 
 
 def instruction_reply_unknown(in_area: bool, launch: object, found: str | None) -> bool:
-    """Whether what the instruction call replied cannot be told, in a run of three calls whose
-    instruction call was started (`launch` is "ok"; its files are then not in the run area, which
-    is `in_area` false). `found` is what the driver said of the call's whole event stream,
-    "replied" (and the reply was written whole) or "none", and is None when the stream was not
-    read, the reply could not be written, or the call's box was not seen empty. Anything else
-    cannot be told: the part's answer and the kept final message read "cannot tell", and nothing
-    is copied. A run of one or two calls, or an instruction call never started, is not asked."""
+    """Whether what the instruction call replied cannot be told, so the part's answer and the kept
+    final message read "cannot tell". `found` is what the driver said of the call's whole event
+    stream: "replied" (and the reply was written whole), "none" or "unreadable"; it is None when the
+    stream was not read, the reply could not be written, or the call's box was not seen empty.
+    Anything but "replied" and "none" cannot be told: a reply not known whole must not stand as
+    the caller's answer."""
     return not in_area and launch == "ok" and found not in ("replied", "none")
 
 

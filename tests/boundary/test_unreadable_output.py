@@ -31,7 +31,7 @@ TURN_DONE = (
     r"""'{"type":"turn.completed","usage":{"input_tokens":2100,"cached_input_tokens":1000,"""
     r""""output_tokens":120}}'"""
 )
-# a line of the instruction call's stream over the limit of a line (1 MiB)
+# a line of the instruction call's stream over the limit of a line
 LONG_REPLY = (
     """python3 -c 'import json; print(json.dumps({"type":"item.completed","item":"""
     """{"type":"agent_message","text":"x"*(2<<20)}}))'; printf '%s\\n' """ + TURN_DONE

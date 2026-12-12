@@ -707,7 +707,6 @@ class WhenTheInstructionReplyCannotBeRead(unittest.TestCase):
         return "".join(json.dumps(line) + "\n" for line in lines)
 
     def written_by_the_run(self, world):
-        """The call numbers of the writes of the instruction call's reply file."""
         calls = [args[0] for op, args, _ in world.log if op == "files.write_new"]
         return [
             n
