@@ -1,6 +1,6 @@
 # The boundary is a systemd user scope around bubblewrap
 
-Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30, 2026-12-01 and 2026-12-12 (see "Amendment: the promise, said as the code can keep it"; built by the change that added it). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
+Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30, 2026-12-01 and 2026-12-12 (see "Amendment: the promise, said as the code can keep it", built by the change that added it, and "Amendment: the scope tool is told not to expand `$`"). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
 
 ## Context
 

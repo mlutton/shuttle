@@ -72,8 +72,8 @@ _READ_THE_CAP = (
 
 
 # The same text as `SCOPE_TOOL_NO_EXPAND` in `shuttle/core/boundary.py`, which the world may not
-# import; a test holds the two equal. It makes the `$p` and `$(...)` of the script below the
-# shell's own.
+# import; a test holds the two equal. It makes the `$p` and `$(...)` of the script above (what
+# `_READ_THE_CAP` runs) the shell's own.
 SCOPE_TOOL_NO_EXPAND = "--expand-environment=no"
 
 
