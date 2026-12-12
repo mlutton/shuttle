@@ -10,6 +10,7 @@ import unittest
 from shuttle.core import boundary, fixed, place
 from shuttle.core import decisions as core
 from shuttle.core.shapes import FreezeAnswer
+from shuttle.world import boundary as world_boundary
 
 # Names that break careless code (the full table is looped, with the real filesystem, by the
 # contract cases in tests/rehearsal/contract.py): what these tests need is that a name never
@@ -34,6 +35,9 @@ AWKWARD = (
 def one_line(text):
     return len(text.splitlines()) <= 1 and all(c.isprintable() for c in text)
 
+
+# The scope tool's own option, written out and not read from the code under test.
+OPTION = "--expand-environment=no"
 
 COMMIT = "a" * 40
 OTHER = "b" * 40
@@ -299,15 +303,17 @@ class TheFreezeCommand(unittest.TestCase):
     def argv(self, where="/p", opening=COMMIT):
         return place.freeze_argv("scope-1", 2.5, where, opening, "req-1")
 
-    def inside(self, argv):
-        """What the scope's command is, once the scope tool turned each `$$` back into `$`."""
-        return [part.replace("$$", "$") for part in argv[argv.index("--") + 1 :]]
+    @staticmethod
+    def inside(argv):
+        """What the scope's command is: everything after the first `--`, as given."""
+        return argv[argv.index("--") + 1 :]
 
     def test_it_runs_in_a_scope_of_its_own_with_the_limit_on_the_scope(self):
         argv = self.argv()
         self.assertEqual(
             argv[:5], ["systemd-run", "--user", "--scope", "--quiet", "--unit=scope-1"]
         )
+        self.assertEqual(argv[5], OPTION)
         self.assertIn("RuntimeMaxSec=2500000us", argv)
         self.assertEqual(argv, boundary.scoped_argv("scope-1", 2.5, self.inside(argv)))
 
@@ -324,9 +330,12 @@ class TheFreezeCommand(unittest.TestCase):
             with self.subTest(where):
                 self.assertEqual(self.inside(self.argv(where=where))[4], where)
 
-    def test_a_dollar_in_the_place_is_doubled_for_the_scope_tool_as_every_argument_is(self):
+    def test_a_dollar_in_the_place_is_left_as_it_is_for_the_scope_tool_which_is_told_not_to_expand(
+        self,
+    ):
         argv = self.argv(where="/p$HOME")
-        self.assertIn("/p$$HOME", argv)
+        self.assertIn("/p$HOME", argv)
+        self.assertNotIn("/p$$HOME", argv)
 
     def test_an_opening_that_is_not_a_commit_id_is_refused_so_it_can_never_read_as_an_option(self):
         for opening in (
@@ -356,6 +365,79 @@ class TheFreezeCommand(unittest.TestCase):
         self.assertTrue(place.FREEZE_SCRIPT.startswith("unset " + " ".join(boundary.BUS_VARIABLES)))
 
 
+# Arguments the scope tool would change if it were left to expand them, and one it never touches.
+SCOPE_TOOL_ARGUMENTS = ("$", "${X}", "$$", "$HOME", "%h", "back\\slash")
+
+
+class TheScopeToolIsToldNotToExpand(unittest.TestCase):
+    """Every command that starts a scope carries the option once, before the first `--` and
+    after the unit, and what follows that `--` is the command as it was given."""
+
+    REACH: boundary.Reach = {
+        "place": "/p$HOME",
+        "area": "/area",
+        "home": "/area/home",
+        "tmp": "/area/tmp",
+        "references": [],
+        "visible": [],
+        "git_folders": [],
+        "place_writable": True,
+        "resolver": None,
+        "records": "/rec",
+    }
+
+    def assert_told_not_to_expand(self, argv):
+        option = OPTION
+        self.assertEqual(argv.count(option), 1)
+        at, first_dashes = argv.index(option), argv.index("--")
+        self.assertLess(at, first_dashes)
+        self.assertTrue(argv[at - 1].startswith("--unit="), argv[: at + 1])
+        self.assertNotEqual(argv[first_dashes - 1], option)
+        return argv[first_dashes + 1 :]
+
+    def test_a_scoped_command_reaches_the_scope_as_given(self):
+        given = ["sh", "-c", "script", "sh", *SCOPE_TOOL_ARGUMENTS]
+        argv = boundary.scoped_argv("n", 1, given)
+        self.assertEqual(self.assert_told_not_to_expand(argv), given)
+
+    def test_a_gate_s_arguments_reach_the_scope_as_given(self):
+        argv = boundary.gate_argv("n", 1, ["check", *SCOPE_TOOL_ARGUMENTS], 7)
+        inside = self.assert_told_not_to_expand(argv)
+        self.assertEqual(inside[:3], ["sh", "-c", boundary.GATE_SCRIPT])
+        self.assertEqual(inside[-len(SCOPE_TOOL_ARGUMENTS) - 1 :], ["check", *SCOPE_TOOL_ARGUMENTS])
+
+    def test_the_executor_s_arguments_and_the_place_reach_the_box_as_given(self):
+        argv = boundary.launch_argv("n", 1, ["t", *SCOPE_TOOL_ARGUMENTS], [], self.REACH, 3)
+        inside = self.assert_told_not_to_expand(argv)
+        self.assertEqual(inside[0], "bwrap")
+        self.assertEqual(inside[inside.index("--chdir") + 1], "/p$HOME")
+        self.assertEqual(
+            inside[inside.index("--", inside.index("--chdir")) + 1 :], ["t", *SCOPE_TOOL_ARGUMENTS]
+        )
+
+    def test_a_capped_launch_carries_the_option_once_and_before_its_properties(self):
+        argv = boundary.launch_argv("n", 1, ["t"], [], self.REACH, 3, 1 << 28)
+        self.assert_told_not_to_expand(argv)
+        self.assertLess(argv.index(OPTION), argv.index("-p"))
+
+    def test_the_freeze_s_place_reaches_the_scope_as_given(self):
+        for where in ("/p$HOME", "/p", "/$$", "/${X}%h\\"):
+            with self.subTest(where):
+                argv = place.freeze_argv("n", 1, where, COMMIT, "req-1")
+                inside = self.assert_told_not_to_expand(argv)
+                self.assertEqual(inside[:4], ["sh", "-c", place.FREEZE_SCRIPT, "sh"])
+                self.assertEqual(inside[4], where)
+
+    def test_the_trial_of_the_memory_cap_carries_the_same_text(self):
+        self.assertEqual(world_boundary.SCOPE_TOOL_NO_EXPAND, OPTION)
+        self.assertEqual(boundary.SCOPE_TOOL_NO_EXPAND, OPTION)
+
+    def test_nothing_in_the_core_doubles_a_dollar(self):
+        for given in SCOPE_TOOL_ARGUMENTS:
+            argv = boundary.scoped_argv("n", 1, [given])
+            self.assertEqual(argv[-1], given)
+
+
 class TheExecutorsWorkingDirectory(unittest.TestCase):
     @staticmethod
     def argv_for(where):
@@ -371,7 +453,7 @@ class TheExecutorsWorkingDirectory(unittest.TestCase):
             "resolver": None,
             "records": "/rec",
         }
-        return [p.replace("$$", "$") for p in boundary.launch_argv("n", 1, ["t"], [], reach, 3)]
+        return boundary.launch_argv("n", 1, ["t"], [], reach, 3)
 
     def test_the_executor_starts_in_the_place_before_its_own_command(self):
         inside = self.argv_for("/p")

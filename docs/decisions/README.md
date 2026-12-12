@@ -6,7 +6,7 @@ The maintainers' notes are the source for the reasons. A correction is a pull re
 
 Where the notes say a reason was not recorded, the record says so; it does not supply one.
 
-Records 0007 and 0008 were written with the change they record. Records 0001 to 0006 were last rendered on 2026-11-28, against `main` at `71aa930`; records 0002, 0003 and 0004 were amended on 2026-11-30 (see each one's amendment section), which the maintainers are to carry back to their notes.
+Records 0007 and 0008 were written with the change they record. Records 0001 to 0006 were last rendered on 2026-11-28, against `main` at `71aa930`; records 0002, 0003 and 0004 were amended on 2026-11-30 (see each one's amendment section), and record 0002 again on 2026-12-12 ("Amendment: the scope tool is told not to expand `$`"), which the maintainers are to carry back to their notes.
 
 - [0001](0001-the-reach-is-hidden-unless-declared.md): the executor's reach is hidden unless declared.
 - [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md): the boundary is a systemd user scope around bubblewrap.

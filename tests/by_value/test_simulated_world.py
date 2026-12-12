@@ -18,6 +18,8 @@ from shuttle.core import place, shapes
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 simulated = importlib.import_module("rehearsal.simulated_world")
 
+OPTION = "--expand-environment=no"  # the scope tool's own text, not read from the code under test
+
 # How to call each operation: its arguments (None: the handle `start` returned, the first).
 CALLS = {
     "files.read": ("/f",),
@@ -94,6 +96,7 @@ CALLS = {
         [
             "systemd-run",
             "--unit=u",
+            OPTION,
             "--",
             "sh",
             "-c",
@@ -172,6 +175,46 @@ class EveryOperationIsCountedAndCanBeFailed(unittest.TestCase):
                 with contextlib.suppress(OSError):
                     call(world, child, operation)
                 self.assertEqual(seen, [1])
+
+
+class TheSimulatedScopeToolIsToldNotToExpand(unittest.TestCase):
+    """The stand-in for the scope tool refuses a command the real tool would change: a command
+    without the option before its first `--` cannot be run here, so a build that drops the option
+    fails in the suite that has no real tool, not only on a machine that has one."""
+
+    def scope_command(self, *options):
+        return ["systemd-run", "--user", "--scope", "--unit=u", *options, "--", "tool", "$$"]
+
+    def freeze_command(self, *options):
+        command = list(CALLS["git.freeze"][0])
+        command[2:3] = list(options)
+        return command
+
+    def test_a_start_without_the_option_is_refused_and_one_with_it_runs(self):
+        world, _ = a_world()
+        with self.assertRaises(AssertionError) as refused:
+            world.means.start_process(self.scope_command(), {})
+        self.assertIn(OPTION, str(refused.exception))
+        child = world.means.start_process(self.scope_command(OPTION), {})
+        self.assertEqual(child.argv, ["tool", "$$"])
+
+    def test_the_option_after_the_first_double_dash_does_not_count(self):
+        world, _ = a_world()
+        command = ["systemd-run", "--unit=u", "--", "tool", OPTION]
+        with self.assertRaises(AssertionError):
+            world.means.start_process(command, {})
+
+    def test_a_freeze_without_the_option_is_refused_and_one_with_it_runs(self):
+        world, _ = a_world()
+        with self.assertRaises(AssertionError):
+            world.means.freeze_folder(self.freeze_command(), {})
+        answer = world.means.freeze_folder(self.freeze_command(OPTION), {})
+        self.assertIsInstance(answer, shapes.FreezeAnswer)
+
+    def test_a_dollar_in_a_command_reaches_the_stand_in_as_given(self):
+        world, _ = a_world()
+        child = world.means.start_process(self.scope_command(OPTION), {})
+        self.assertEqual(child.argv[-1], "$$")
 
 
 if __name__ == "__main__":

@@ -111,15 +111,12 @@ def unit_of(name: str) -> str:
     return name + ".scope"
 
 
-def for_the_scope_tool(argv: Sequence[str]) -> list[str]:
-    """`argv` as the scope tool must be given it so the command it starts gets it unchanged.
-
-    `systemd-run` expands `$NAME`, `${NAME}` and `$$` in the command it is given, and a `$` is
-    only literal when written `$$`. The tool has an option that turns this off
-    (`--expand-environment=no`), but only from systemd 254; doubling every `$` works on every
-    version. `%` and a backslash are not touched (shown against systemd 262): left alone.
-    """
-    return [part.replace("$", "$$") for part in argv]
+# The scope tool is told not to expand `$NAME`, `${NAME}` and `$$` in the command it is given, so
+# the command reaches the scope byte for byte. The option exists from systemd 254; Shuttle needs
+# that version or later. `%` and a backslash are not touched by the tool. The trial of the memory
+# cap (`shuttle/world/boundary.py`, which may import only the shapes) carries the same text, and
+# a test holds the two equal.
+SCOPE_TOOL_NO_EXPAND = "--expand-environment=no"
 
 
 class Shown(TypedDict):
@@ -472,28 +469,25 @@ def launch_argv(
         "--scope",
         "--quiet",
         f"--unit={name}",
+        SCOPE_TOOL_NO_EXPAND,
         "-p",
         f"RuntimeMaxSec={limit_microseconds(limit_seconds)}us",
         "-p",
         f"TimeoutStopSec={GRACE_SECONDS}s",
         *_memory_cap_properties(memory_limit_bytes),
         "--",
-        *for_the_scope_tool(
-            [
-                "bwrap",
-                "--unshare-pid",
-                "--die-with-parent",
-                "--json-status-fd",
-                str(report_fd),
-                *box_arguments(reach),
-                *([] if box_path is None else ["--setenv", "PATH", box_path]),
-                *[part for variable in left_out for part in ("--unsetenv", variable)],
-                "--chdir",
-                reach["place"],
-                "--",
-                *argv,
-            ]
-        ),
+        "bwrap",
+        "--unshare-pid",
+        "--die-with-parent",
+        "--json-status-fd",
+        str(report_fd),
+        *box_arguments(reach),
+        *([] if box_path is None else ["--setenv", "PATH", box_path]),
+        *[part for variable in left_out for part in ("--unsetenv", variable)],
+        "--chdir",
+        reach["place"],
+        "--",
+        *argv,
     ]
 
 
@@ -724,12 +718,13 @@ def scoped_argv(name: str, limit_seconds: float, argv: Sequence[str]) -> list[st
         "--scope",
         "--quiet",
         f"--unit={name}",
+        SCOPE_TOOL_NO_EXPAND,
         "-p",
         f"RuntimeMaxSec={limit_microseconds(limit_seconds)}us",
         "-p",
         f"TimeoutStopSec={GRACE_SECONDS}s",
         "--",
-        *for_the_scope_tool(argv),
+        *argv,
     ]
 
 
