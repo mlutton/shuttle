@@ -25,6 +25,7 @@ from shuttle.world import files as real_files
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_place = importlib.import_module("rehearsal.real_place")
+caller_environment = importlib.import_module("rehearsal.caller_environment").caller_environment
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CANNOT = {"state": "cannot tell", "value": None}
@@ -39,6 +40,10 @@ class ACopyOfShuttle(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = os.path.realpath(tmp.name)
+        self.caller_home = os.path.join(self.root, "caller-home")
+        os.mkdir(self.caller_home)
+        self.temporary = os.path.join(self.root, "temporary")
+        os.mkdir(self.temporary)
         self.repo = os.path.join(self.root, "repo")
         self.records = os.path.join(self.root, "records")
         self.place = os.path.join(self.root, "place")
@@ -80,13 +85,13 @@ class ACopyOfShuttle(unittest.TestCase):
         given = os.path.join(self.root, "document.json")
         with open(given, "w") as f:
             json.dump(document, f)
-        environment = dict(os.environ)
-        if path is not None:
-            environment["PATH"] = path
+        overrides = None if path is None else {"PATH": path}
         done = subprocess.run(
             [sys.executable, "-B", "-m", "shuttle", form, given],
             cwd=run_from or self.repo,
-            env=environment,
+            env=caller_environment(
+                os.environ, self.caller_home, self.temporary, overrides=overrides
+            ),
             capture_output=True,
             text=True,
             timeout=120,

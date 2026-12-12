@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_place = importlib.import_module("rehearsal.real_place")
 real_run = importlib.import_module("rehearsal.real_run")
 statements = importlib.import_module("rehearsal.statements")
+caller_environment = importlib.import_module("rehearsal.caller_environment").caller_environment
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -41,6 +42,8 @@ class RealCommand(unittest.TestCase):
         self.root = self._tmp.name
         self.temporary = os.path.join(self.root, "temporary")
         os.mkdir(self.temporary)
+        self.caller_home = os.path.join(self.root, "caller-home")
+        os.mkdir(self.caller_home)
         self.records = os.path.join(self.root, "records")
         os.mkdir(self.records)
         self.place = os.path.join(self.root, "place")
@@ -89,10 +92,8 @@ class RealCommand(unittest.TestCase):
             "limit_seconds": 20,
         }
 
-    def with_own_temporary(self, env=None):
-        """`env` (the test's own environment when None) with a temporary folder of this test's
-        own, so no run makes or removes anything in the machine's."""
-        return {**(os.environ if env is None else env), "TMPDIR": self.temporary}
+    def environment(self, path_first=None):
+        return caller_environment(os.environ, self.caller_home, self.temporary, path_first)
 
     def command(self, form, doc, name="input.json", env=None):
         path = os.path.join(self.root, name)
@@ -104,7 +105,7 @@ class RealCommand(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=60,
-            env=self.with_own_temporary(env),
+            env=self.environment() if env is None else env,
         )
         return done, done.stdout.splitlines()
 
@@ -267,13 +268,12 @@ class Refusals(RealCommand):
             )
         misnamed = os.path.join(self.root, "a-misnamed-folder")
         os.mkdir(misnamed)
-        environments = (
-            ("naming other folders", {**os.environ, "HOME": misnamed, "XDG_RUNTIME_DIR": misnamed}),
-            (
-                "unset",
-                {k: v for k, v in os.environ.items() if k not in ("HOME", "XDG_RUNTIME_DIR")},
-            ),
-        )
+        unset = self.environment()
+        del unset["HOME"]
+        unset.pop("XDG_RUNTIME_DIR", None)
+        misnamed_environment = self.environment()
+        misnamed_environment.update(HOME=misnamed, XDG_RUNTIME_DIR=misnamed)
+        environments = (("naming other folders", misnamed_environment), ("unset", unset))
         cases = (
             ("visible_overlaps_the_box", "/proc"),
             ("visible_overlaps_the_runtime_folder", runtime),
@@ -358,7 +358,7 @@ class Refusals(RealCommand):
         real = self.a_program_in(installed)
         os.symlink("1.2", os.path.join(self.root, "inst", "latest"))
         through = os.path.join(self.root, "inst", "latest", "bin")
-        env = {**os.environ, "PATH": through + os.pathsep + os.environ["PATH"]}
+        env = self.environment(path_first=through)
         doc = self.document_naming("the-program")
         return doc, env, through, real, installed
 
