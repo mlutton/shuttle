@@ -22,10 +22,18 @@ SAW = "pi-saw.json"
 # `error` for a finished reply would read zero counts. The text is made up; it is not the caller's
 # models-file text, so a test can tell it from that.
 ERROR_TEXT = "made-up failure text 6c1d: no model answered"
+ZERO_COST = dict.fromkeys(("input", "output", "cacheRead", "cacheWrite", "total"), 0)
 FAILED_REPLY = {
     "role": "assistant",
     "content": [],
-    "usage": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0},
+    "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 0,
+        "cost": ZERO_COST,
+    },
     "stopReason": "error",
     "errorMessage": ERROR_TEXT,
 }
@@ -62,13 +70,15 @@ def say(**event):
 
 def reply(stop, **counts):
     usage = {{**counts, "totalTokens": sum(counts.values())}}
+    usage["reasoning"] = 0
+    usage["cost"] = {{**{ZERO_COST!r}, "totalFromProvider": False}}
     return {{"role": "assistant", "content": [], "stopReason": stop, "usage": usage}}
 """
 
 _WORKS = """
 first = reply("toolUse", input=100, output=10, cacheRead=30, cacheWrite=5)
 last = reply("stop", input=7, output=3, cacheRead=2, cacheWrite=0)
-user = {"role": "user", "content": instruction}
+user = {"role": "user", "content": [{"type": "text", "text": instruction}]}
 say(type="session", version=3, id="made-up", cwd=os.getcwd())
 say(type="agent_start")
 say(type="turn_start")
@@ -98,7 +108,7 @@ with open("shown.txt", "w") as f:
 
 _FAILS = f"""
 failed = json.loads({json.dumps(FAILED_REPLY)!r})
-user = {{"role": "user", "content": instruction}}
+user = {{"role": "user", "content": [{{"type": "text", "text": instruction}}]}}
 say(type="session", version=3, id="made-up", cwd=os.getcwd())
 say(type="agent_start")
 say(type="turn_start")
