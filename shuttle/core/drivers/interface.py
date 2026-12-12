@@ -32,7 +32,7 @@ class Driver(Protocol):
     # The pool the driver's runs count against, one of POOLS; None for a driver that is never
     # limited.
     POOL: str | None
-    # The length of the quota window this driver can pace.
+    # None when the driver has no window to pace: its pools are never paced.
     QUOTA_WINDOW_MINUTES: int | None
     VERSION: str
     # The settings the driver takes, each with its type (as `fixed.REQUEST_FIELDS` says types) and
