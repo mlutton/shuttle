@@ -491,6 +491,7 @@ class RunState(TypedDict, total=False):
     problem: str
     signal: str | None
     retry_after_seconds: int
+    pool_pace: tuple[str, int, int]  # pool, margin in percentage points, window in minutes
     raw: Document
     input_text: str
     input_hash: str

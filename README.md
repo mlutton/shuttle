@@ -141,6 +141,7 @@ A refusal ends `could_not_start` at the failed step `pool`, exit 2, like the row
 - A run that ends at its setup call saves nothing, and what a closing call uses is not saved.
 - A record with a reached limit and no window figures saves nothing; the vendor's own refusal is what stops then.
 - A tool that stops reporting a window of this length is not paced; the standard-error line says so.
+- A run killed while it writes the reading can leave the file empty (nothing known, so the gate passes) or cut short (refused `quota_not_usable` until the owner removes it).
 - The figure is the tool's own account.
 - A saved reading has no age limit: within one window the figure all but only rises, so an old one is a floor. It can refuse rightly and can pass too much, and it stops counting at its window's reset.
 - A vendor that lifts a limit early leaves the saved reading in place until a run reports otherwise or the owner removes the file.

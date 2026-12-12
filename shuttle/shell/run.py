@@ -56,6 +56,7 @@ from shuttle.shell import (
     opening_fingerprint,
     own_commits,
     pool_slot,
+    quota_save,
     records,
     scoped_run,
     session_record,
@@ -303,6 +304,7 @@ def step_observe(state: RunState) -> None:
         ):
             with contextlib.suppress(OSError):  # nothing left there is a statement not given
                 world.files.copy(reply, inner)
+    quota_save.save(state, observed["group"])
 
 
 def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:

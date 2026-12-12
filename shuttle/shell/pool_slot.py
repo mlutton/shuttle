@@ -6,16 +6,15 @@ go here: it is held until the process ends. The check form makes the same look a
 Shuttle never makes the slot folder and never removes a file in it.
 """
 
-from shuttle.core import pools
+from shuttle.core import pools, quota
 from shuttle.core.refusals import Found
-from shuttle.core.shapes import Document, Operations, RunState
-from shuttle.shell import the_driver
+from shuttle.core.shapes import Operations, RunState
+from shuttle.shell import quota_save, the_driver
 
 # The most read of a slot: longer content is not the form a start is written in.
 _SLOT_BYTES = 64
 
-# (the refusal, or None when the run may start; the seconds to wait, only for a full pool whose
-# limit is above 0)
+# (the refusal, or None when the run may start; the seconds to wait when the refusal has one)
 Look = tuple[Found | None, int | None]
 
 
@@ -31,13 +30,9 @@ def _seen(world: Operations, folder: str, name: str) -> tuple[bool, bytes | None
 
 
 def _held_slots(
-    world: Operations, folder: str, pool: str, now: int
+    world: Operations, folder: str, pool: str, names: list[str], now: int
 ) -> tuple[dict[int, int], Found | None]:
     """Each locked slot of the pool, its number to its holder's start; or the refusal."""
-    try:
-        names = world.files.names_in_held(folder)
-    except OSError as error:
-        return {}, pools.folder_unusable(pool, folder, type(error).__name__)
     looks = {}
     for number in pools.slot_numbers(pool, names):
         name = pools.slot_name(pool, number)
@@ -64,10 +59,37 @@ def _take(world: Operations, folder: str, pool: str, number: int, now: int) -> F
 
 
 def _under_the_mutex(
-    world: Operations, folder: str, pool: str, limit: pools.Limit, keep: bool
+    world: Operations,
+    folder: str,
+    pool: str,
+    limit: pools.Limit,
+    window_minutes: int | None,
+    keep: bool,
 ) -> Look:
     now = world.clock.epoch_seconds()
-    held, refusal = _held_slots(world, folder, pool, now)
+    try:
+        names = world.files.names_in_held(folder)
+    except OSError as error:
+        return pools.folder_unusable(pool, folder, type(error).__name__), None
+    if limit.pace_margin_percent is not None and window_minutes is not None:
+        try:
+            kind, data = quota_save.read_saved(world, folder, quota.file_name(pool), names)
+        except OSError:
+            kind, data = "unreadable", None
+        refusal, wait = quota.verdict(
+            pool,
+            limit,
+            window_minutes,
+            kind=kind,
+            data=data,
+            now=now,
+            fresh_id=world.identity.new_id(),
+            folder=folder,
+            id_used=keep,
+        )
+        if refusal is not None:
+            return refusal, wait
+    held, refusal = _held_slots(world, folder, pool, names, now)
     if refusal is not None:
         return refusal, None
     number = pools.number_to_take(held, limit)
@@ -79,7 +101,12 @@ def _under_the_mutex(
 
 
 def _in_the_folder(
-    world: Operations, folder: str, pool: str, limit: pools.Limit, keep: bool
+    world: Operations,
+    folder: str,
+    pool: str,
+    limit: pools.Limit,
+    window_minutes: int | None,
+    keep: bool,
 ) -> Look:
     mutex = pools.mutex_name(pool)
     try:
@@ -89,15 +116,17 @@ def _in_the_folder(
     if not had:
         return pools.mutex_not_had(pool, folder, mutex), None
     try:
-        return _under_the_mutex(world, folder, pool, limit, keep)
+        return _under_the_mutex(world, folder, pool, limit, window_minutes, keep)
     finally:
         world.pools.let_go(folder, mutex)
 
 
-def look(world: Operations, raw: Document, keep: bool) -> Look:
+def look(state: RunState, keep: bool) -> Look:
     """Whether the document's run may start now. With `keep`, a run: its slot is taken and held.
     Without it, the check form: nothing is kept and no slot file is made."""
-    pool = the_driver.of(raw).POOL
+    world = state["world"]
+    driver = the_driver.of(state["raw"])
+    pool = driver.POOL
     if pool is None:
         return None, None
     path = world.pools.limits_path()
@@ -112,14 +141,19 @@ def look(world: Operations, raw: Document, keep: bool) -> Look:
         world.files.hold_folder(folder)
     except OSError as error:
         return pools.folder_unusable(pool, folder, type(error).__name__), None
+    window_minutes = driver.QUOTA_WINDOW_MINUTES
     try:
-        return _in_the_folder(world, folder, pool, limit, keep)
+        refusal, wait = _in_the_folder(world, folder, pool, limit, window_minutes, keep)
     finally:
         world.files.release_held(folder)
+    margin = limit.pace_margin_percent
+    if keep and refusal is None and margin is not None and window_minutes is not None:
+        state["pool_pace"] = pool, margin, window_minutes
+    return refusal, wait
 
 
 def step(state: RunState) -> None:
-    refusal, wait = look(state["world"], state["raw"], keep=True)
+    refusal, wait = look(state, keep=True)
     if refusal is None:
         return
     state["facts"]["pool"] = refusal["reason"]

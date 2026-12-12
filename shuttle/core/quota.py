@@ -166,10 +166,8 @@ def verdict(
     since_start = window - until_reset
     elapsed = max(0, since_start) / window * 100
     used = reading.used_percent
-    figures = (
-        f"pool {pool} has used {used}% of its weekly quota and its pace allows "
-        f"{min(100, elapsed + margin):.1f}%"
-    )
+    allowed = elapsed + margin if elapsed + margin < 100 else 100
+    figures = f"pool {pool} has used {used}% of its weekly quota and its pace allows {allowed:.1f}%"
     if reading.limit_reached or used == 100:
         wait = _wait(until_reset, limit, fresh_id)
         line = (
