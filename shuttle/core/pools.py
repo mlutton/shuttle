@@ -31,7 +31,7 @@ _RANGES = {
     "typical_run_seconds": (1, 86400),
     "retry_spread_seconds": (0, 3600),
 }
-# The one key a pool may leave out: without it the pool is not paced (`shuttle.core.quota`).
+# A pool without this key is not paced (`shuttle.core.quota`).
 _OPTIONAL_RANGES = {"pace_margin_percent": (0, 100)}
 _START = re.compile(rb"[0-9]{1,12}\n")
 
@@ -70,8 +70,7 @@ def _has_exactly(value: object, keys: Iterable[str]) -> bool:
 
 
 def _has_figures(figures: object) -> bool:
-    """Whether a pool's figures hold every required key, no key but the optional ones, and each
-    value a whole number (`True` is not one) in its range."""
+    """`True` is not a whole number here, though `bool` is an `int`."""
     if not isinstance(figures, dict):
         return False
     ranges = {**_RANGES, **_OPTIONAL_RANGES}

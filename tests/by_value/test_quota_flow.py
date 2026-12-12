@@ -1,5 +1,3 @@
-"""The weekly pace gate and saved reading through whole runs and checks."""
-
 import json
 import unittest
 

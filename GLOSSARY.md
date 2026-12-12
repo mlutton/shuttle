@@ -59,7 +59,7 @@ _Avoid_: queue (a run over the limit is refused, not held)
 
 **Pace**:
 How fast a pool uses the vendor's weekly quota, compared with an even burn over the window. A pool with a margin in the limits file is refused a run while the last figure a run reported is ahead of the even burn by more than the margin.
-_Avoid_: throttle or rate limit (a paced run is refused with the seconds to wait, never slowed)
+_Avoid_: throttle or rate limit (a paced run is refused, with the seconds to wait where waiting helps, never slowed)
 
 **Slot**:
 One file of a pool in the slot folder, held by the lock a run's Shuttle keeps on it while its process lives. Only the lock says it is held.

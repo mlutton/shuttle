@@ -592,7 +592,7 @@ def _reset_time(window: object) -> Pair:
 def _limits(
     record: tuple[dict[str, dict[str, Any]], set[str]] | None,
 ) -> tuple[Pair, Pair, Pair, Pair]:
-    """Level, reached, reset and duration, using the paced window when the tool gives one."""
+    """The paced window, whichever of primary and secondary the tool puts it in."""
     unknown = (pairs.cannot_tell(),) * 4
     if record is None or "token_count" in record[1]:
         return unknown

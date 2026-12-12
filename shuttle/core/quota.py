@@ -38,12 +38,10 @@ def pace_of(limit: pools.Limit, window_minutes: int | None) -> tuple[int, int] |
 
 
 def not_saved_line(pool: str, problem: str) -> str:
-    """The one line on standard error when a paced run saves no reading."""
     return f"the quota reading for pool {pool} was not saved: {problem}\n"
 
 
 def no_reading_problem(reason: str | None) -> str:
-    """Why `from_driver` gave no reading, from the reason word it returned."""
     return _NO_READING.get(reason or "", "the driver gave no usable quota reading")
 
 
