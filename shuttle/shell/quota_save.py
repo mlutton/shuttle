@@ -3,14 +3,6 @@
 from shuttle.core import pools, quota
 from shuttle.core.shapes import ExecutorDriverGroup, Operations, RunState
 
-_NO_READING = {
-    "unpaced": "no weekly window is configured for the driver",
-    "stop": "the stop was not confirmed",
-    "window": "the driver did not report the expected weekly window",
-    "level": "the driver did not report a usable quota level",
-    "reset": "the driver did not report a usable reset time",
-}
-
 
 def read_saved(
     world: Operations, folder: str, name: str, names: list[str]
@@ -67,9 +59,9 @@ def save(state: RunState, group: ExecutorDriverGroup) -> None:
         problem = (
             _save(world, pool, reading, now, window_minutes)
             if reading is not None
-            else _NO_READING.get(reason or "", "the driver gave no usable quota reading")
+            else quota.no_reading_problem(reason)
         )
     except Exception as error:  # whatever goes wrong here must not change the run's ending
-        problem = f"accessing the pool's quota failed ({type(error).__name__})"
+        problem = quota.save_failed_problem(type(error).__name__)
     if problem is not None:
-        state["err"].write(f"the quota reading for pool {pool} was not saved: {problem}\n")
+        state["err"].write(quota.not_saved_line(pool, problem))

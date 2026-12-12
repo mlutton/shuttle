@@ -228,3 +228,23 @@ class TheReadingFromTheDriver(QuotaTest):
                 self.reading(vendor_limit_reached=field),
                 (quota.Reading(NOW + WEEK, 20, False), None),
             )
+
+
+class TheLinesAndThePredicate(QuotaTest):
+    def test_a_pool_is_paced_only_with_a_margin_and_a_window(self):
+        for margin, window, paced in (
+            (10, 10080, True),
+            (0, 1, True),
+            (None, 10080, False),
+            (10, None, False),
+        ):
+            with self.subTest(margin=margin, window=window):
+                self.assertIs(quota.is_paced(pools.Limit(1, 60, 0, margin), window), paced)
+
+    def test_the_line_for_a_reading_not_saved_is_one_line_naming_the_pool_and_why(self):
+        line = quota.not_saved_line("codex", quota.no_reading_problem("stop"))
+        self.assertEqual(
+            line, "the quota reading for pool codex was not saved: the stop was not confirmed\n"
+        )
+        self.assertIn("no usable", quota.no_reading_problem("other"))
+        self.assertIn("PermissionError", quota.save_failed_problem("PermissionError"))

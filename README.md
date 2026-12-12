@@ -42,7 +42,7 @@ A host can limit how many runs of one kind of executor go at once. Each driver d
 - `/etc/shuttle/limits.json`, the limits file, owned by root. With nothing there, there is no limit.
 - `/var/lib/shuttle/slots`, the slot folder, owned by the user who runs Shuttle. Shuttle never makes it.
 
-The limits file names all three pools, each with the three keys below and no other, in whole numbers: `runs_at_once` from 0 to 64, `typical_run_seconds` from 1 to 86400 and `retry_spread_seconds` from 0 to 3600. A pool may also carry `pace_margin_percent`, a whole number from 0 to 100, which turns on the pace gate below; without it the pool is not paced. The file is at most 65536 bytes.
+The limits file names all three pools, each with the three keys below (and, optionally, the one named after them), in whole numbers: `runs_at_once` from 0 to 64, `typical_run_seconds` from 1 to 86400 and `retry_spread_seconds` from 0 to 3600. A pool may also carry `pace_margin_percent`, a whole number from 0 to 100, which turns on the pace gate below; without it the pool is not paced. The file is at most 65536 bytes.
 
 ```json
 {"format_version": 1,

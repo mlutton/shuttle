@@ -21,6 +21,34 @@ class Reading(NamedTuple):
     limit_reached: bool
 
 
+_NO_READING = {
+    "unpaced": "no weekly window is configured for the driver",
+    "stop": "the stop was not confirmed",
+    "window": "the driver did not report the expected weekly window",
+    "level": "the driver did not report a usable quota level",
+    "reset": "the driver did not report a usable reset time",
+}
+
+
+def is_paced(limit: pools.Limit, window_minutes: int | None) -> bool:
+    """Whether a pool is paced: its limit names a margin and its driver declares a window."""
+    return limit.pace_margin_percent is not None and window_minutes is not None
+
+
+def not_saved_line(pool: str, problem: str) -> str:
+    """The one line on standard error when a paced run saves no reading."""
+    return f"the quota reading for pool {pool} was not saved: {problem}\n"
+
+
+def no_reading_problem(reason: str | None) -> str:
+    """Why `from_driver` gave no reading, from the reason word it returned."""
+    return _NO_READING.get(reason or "", "the driver gave no usable quota reading")
+
+
+def save_failed_problem(error_name: str) -> str:
+    return f"accessing the pool's quota failed ({error_name})"
+
+
 def file_name(pool: str) -> str:
     return f"{pool}.quota"
 
