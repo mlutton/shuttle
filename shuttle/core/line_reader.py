@@ -26,30 +26,38 @@ MOST_DEPTH = 64
 # held here so that `PYTHONINTMAXSTRDIGITS` does not change what a line is read as.
 MOST_NUMBER_DIGITS = 4300
 
+_PIECE = 600
 _BOM = "\ufeff"
 # A string (to its end, or the line's end when it has none) or a bracket: nothing else in a
 # line changes its depth. Linear in the line's length, whatever it holds.
 _STRING_OR_BRACKET = re.compile(r'(?s)"[^"\\]*(?:\\.[^"\\]*)*"?|[\[\]{}]')
 
 
-def _deepest(text: str) -> int:
-    """How deep the brackets outside strings nest, at most one past `MOST_DEPTH`."""
+def _too_deep(text: str) -> bool:
+    """Whether the brackets outside strings nest more than `MOST_DEPTH` levels at any point."""
     depth = 0
     for found in _STRING_OR_BRACKET.finditer(text):
         bracket = found.group()
         if bracket in "[{":
             depth += 1
             if depth > MOST_DEPTH:
-                return depth
+                return True
         elif bracket in "]}":
             depth -= 1
-    return depth
+    return False
 
 
 def _whole_number(digits: str) -> int:
+    """The integer, read in pieces under the lowest limit Python allows on turning text into an
+    integer (640 digits), so that no setting of the interpreter changes the answer."""
     if len(digits.lstrip("-")) > MOST_NUMBER_DIGITS:
         raise ValueError("an integer of too many digits")
-    return int(digits)
+    magnitude = 0
+    body = digits.lstrip("-")
+    for start in range(0, len(body), _PIECE):
+        piece = body[start : start + _PIECE]
+        magnitude = magnitude * 10 ** len(piece) + int(piece)
+    return -magnitude if digits.startswith("-") else magnitude
 
 
 def _each_key_once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -65,7 +73,7 @@ def read_object(line: bytes) -> dict[str, Any] | None:
         return None
     try:
         text = line.decode("utf-8")
-        if text.startswith(_BOM) or _deepest(text) > MOST_DEPTH:
+        if text.startswith(_BOM) or _too_deep(text):
             return None
         held = json.loads(text, parse_int=_whole_number, object_pairs_hook=_each_key_once)
     except (ValueError, RecursionError):

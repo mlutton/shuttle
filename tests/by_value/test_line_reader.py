@@ -66,6 +66,7 @@ ROWS = (
     ("UTF-16 big-endian, no mark", text_as("utf-16-be"), "refused", ENCODING),
     ("UTF-32", text_as("utf-32"), "refused", ENCODING),
     ("UTF-8 with a byte order mark", b'\xef\xbb\xbf{"a":1}', "refused", "a mark before the object"),
+    ("a surrogate written as UTF-8", b'{"a":"\xed\xa0\x80"}', "refused", "bytes that are not text"),
     ("a cut line", b'{"a":1,"b":', "refused", "a tool ended while writing"),
     ("text after the object", b'{"a":1} x', "refused", "more than one value"),
     ("two objects on a line", b'{"a":1}{"b":2}', "refused", "more than one value"),
@@ -132,35 +133,39 @@ class TheReaderReadsEachRow(unittest.TestCase):
         self.assertEqual(the_driver.LINE_LIMIT, line_reader.LINE_LIMIT)
 
     def test_a_setting_of_the_interpreter_does_not_change_the_digits_read(self):
-        long_line = number(DIGITS + 1)
-        short_line = number(DIGITS)
         before = sys.get_int_max_str_digits()
-        sys.set_int_max_str_digits(0)
-        try:
-            self.assertIsNone(line_reader.read_object(long_line))
-            self.assertIsNotNone(line_reader.read_object(short_line))
-        finally:
-            sys.set_int_max_str_digits(before)
+        for setting in (0, 640):
+            sys.set_int_max_str_digits(setting)
+            try:
+                with self.subTest(setting=setting):
+                    self.assertIsNone(line_reader.read_object(number(DIGITS + 1)))
+                    self.assertIsNone(line_reader.read_object(number(DIGITS + 1, b"-")))
+                    got = line_reader.read_object(number(DIGITS))
+                    self.assertEqual(got["n"], 10**DIGITS - 1)
+                    self.assertEqual(line_reader.read_object(number(1000, b"-"))["n"], 1 - 10**1000)
+            finally:
+                sys.set_int_max_str_digits(before)
 
     def test_a_stack_nearly_full_does_not_make_it_raise(self):
         line = nested_objects(DEPTH)
 
         def deeper(room):
-            if room:
-                return deeper(room - 1)
-            return line_reader.read_object(line)
+            return deeper(room - 1) if room else line_reader.read_object(line)
 
-        def read_with_room(room):
+        def raised_inside_the_reader(room):
             try:
-                return deeper(room)
-            except RecursionError:
-                return {}  # the test's own calls ran out first; nothing was raised inside the reader
+                deeper(room)
+            except RecursionError as error:
+                frame = error.__traceback__
+                while frame.tb_next:
+                    frame = frame.tb_next
+                return frame.tb_frame.f_code.co_filename == line_reader.__file__
+            return False
 
         top = sys.getrecursionlimit()
-        for room in range(top - 120, top - 20, 5):
+        for room in range(top - 80, top - 5):
             with self.subTest(room=room):
-                got = read_with_room(room)
-                self.assertTrue(got is None or isinstance(got, dict))
+                self.assertFalse(raised_inside_the_reader(room))
 
 
 def empty_files():
