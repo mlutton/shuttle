@@ -2,13 +2,7 @@
 
 When a coding agent says it finished, a caller still needs to know how the process ended, what changed in Git, and what evidence survived. Shuttle runs one command or agent under a time limit in a Linux workspace and writes a **receipt** the caller can inspect. A program can build on that receipt even when the run times out.
 
-```mermaid
-flowchart TD
-    A["Caller supplies a request and a Git working copy"] --> B["Shuttle checks the request"]
-    B --> C["Run the command or agent inside a boundary"]
-    C --> D["Observe the ending and capture the Git state"]
-    D --> E["Caller reads the outcome record"]
-```
+![The caller supplies a request and Git working copy. Shuttle checks the request, runs the executor inside a boundary, and records the ending and Git state. The caller reads the receipt.](docs/images/run.svg)
 
 **Read one example.** The [sample request](contract/samples/requests/plain.json) gives a command 30 seconds. In the [sample timeout receipt](contract/samples/outcomes/time-limit.json), `ending` is `time_limit` and `everything_stopped` is true. Those are observations Shuttle records for this example. An agent's own account of what it built belongs in a separate part of the receipt.
 

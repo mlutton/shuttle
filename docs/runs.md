@@ -4,12 +4,7 @@
 
 A plain request has one call. A resumable session that asks for a statement at the end can use three. Each call has its own box.
 
-```mermaid
-flowchart LR
-    S["Setup: check readiness"] --> I["Instruction: do the work"]
-    I --> F["Freeze the working copy"]
-    F --> C["Closing: ask for the statement"]
-```
+![The setup call checks readiness. The instruction call does the work. Shuttle freezes the working copy before the closing call asks for the statement.](images/session.svg)
 
 The scope starts commands with `--expand-environment=no` so their arguments arrive literally. This requires systemd 254 or later. A time limit must resolve to at least one microsecond and be at most 10⁹ seconds.
 

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="300" viewBox="0 0 320 300" role="img" aria-labelledby="title">
+  <title id="title">Calls in a resumable session</title>
+  <rect x="8" y="8" width="304" height="56" rx="8" fill="#edf4fa" stroke="#73899c"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <text x="160" y="28" font-size="13" fill="#354f65">Setup call</text>
+    <text x="160" y="51" font-size="18" font-weight="bold" fill="#162e41">Check readiness</text>
+  </g>
+  <path d="M160 64 v14 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
+  <rect x="8" y="84" width="304" height="56" rx="8" fill="#edf4fa" stroke="#73899c"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <text x="160" y="104" font-size="13" fill="#354f65">Instruction call</text>
+    <text x="160" y="127" font-size="18" font-weight="bold" fill="#162e41">Do the work</text>
+  </g>
+  <path d="M160 140 v14 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
+  <rect x="8" y="160" width="304" height="56" rx="8" fill="#edf4fa" stroke="#73899c"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <text x="160" y="180" font-size="13" fill="#354f65">Shuttle</text>
+    <text x="160" y="203" font-size="18" font-weight="bold" fill="#162e41">Freeze the working copy</text>
+  </g>
+  <path d="M160 216 v14 m-4 -4 4 4 4 -4" fill="none" stroke="#768596" stroke-width="2"/>
+  <rect x="8" y="236" width="304" height="56" rx="8" fill="#edf4fa" stroke="#73899c"/>
+  <g text-anchor="middle" font-family="sans-serif">
+    <text x="160" y="256" font-size="13" fill="#354f65">Closing call</text>
+    <text x="160" y="279" font-size="18" font-weight="bold" fill="#162e41">Ask for the statement</text>
+  </g>
+</svg>
