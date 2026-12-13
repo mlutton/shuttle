@@ -20,6 +20,7 @@ flat = importlib.import_module("rehearsal.receipts").flat
 the_boundary = importlib.import_module("rehearsal.the_boundary")
 real_place = importlib.import_module("rehearsal.real_place")
 real_run = importlib.import_module("rehearsal.real_run")
+caller_environment = importlib.import_module("rehearsal.caller_environment").caller_environment
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -47,6 +48,8 @@ class CommandSeam(unittest.TestCase):
         self.root = self._tmp.name
         self.temporary = os.path.join(self.root, "temporary")
         os.mkdir(self.temporary)
+        self.caller_home = os.path.join(self.root, "caller-home")
+        os.mkdir(self.caller_home)
         self.records = os.path.join(self.root, "records")
         os.mkdir(self.records)
         self.place = os.path.join(self.root, "place")
@@ -82,10 +85,8 @@ class CommandSeam(unittest.TestCase):
         doc.update(extra)
         return doc
 
-    def with_own_temporary(self, env=None):
-        """`env` (the test's own environment when None) with a temporary folder of this test's
-        own, so no run makes or removes anything in the machine's."""
-        return {**(os.environ if env is None else env), "TMPDIR": self.temporary}
+    def environment(self, overrides=None):
+        return caller_environment(os.environ, self.caller_home, self.temporary, overrides=overrides)
 
     def run_command(self, doc, name="input.json", argv=None, env=None):
         path = os.path.join(self.root, name)
@@ -100,7 +101,7 @@ class CommandSeam(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=60,
-            env=self.with_own_temporary(env),
+            env=self.environment(env),
         )
         return done, done.stdout.splitlines()
 
@@ -294,7 +295,7 @@ class CommandSeam(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=60,
-            env=self.with_own_temporary(),
+            env=self.environment(),
             preexec_fn=limit,
         )
         self.assertNotEqual(done.returncode, 0)
@@ -312,7 +313,7 @@ class CommandSeam(unittest.TestCase):
             capture_output=True,
             text=True,
             timeout=60,
-            env=self.with_own_temporary(),
+            env=self.environment(),
             preexec_fn=limit,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -359,7 +360,7 @@ class CommandSeam(unittest.TestCase):
             subprocess.Popen(
                 [sys.executable, "-m", "shuttle", "run", p],
                 cwd=REPO,
-                env=self.with_own_temporary(),
+                env=self.environment(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -408,7 +409,7 @@ class CommandSeam(unittest.TestCase):
         return subprocess.Popen(
             [sys.executable, "-m", "shuttle", "run", path],
             cwd=REPO,
-            env=self.with_own_temporary(env),
+            env=self.environment(env),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -558,9 +559,7 @@ class CommandSeam(unittest.TestCase):
 
     def test_the_executor_gets_path_and_the_named_variables_and_no_values_are_recorded(self):
         self.environment_script()
-        env = dict(
-            os.environ, SHUTTLE_TEST_NAMED="named-value-123", SHUTTLE_TEST_OTHER="other-value-456"
-        )
+        env = {"SHUTTLE_TEST_NAMED": "named-value-123", "SHUTTLE_TEST_OTHER": "other-value-456"}
         doc = self.document(environment=["SHUTTLE_TEST_NAMED"])
         doc["executor"]["settings"]["arguments"] = [self.script, self.witness]
         done, lines = self.run_command(doc, env=env)
@@ -571,7 +570,7 @@ class CommandSeam(unittest.TestCase):
         self.assertIn("SHUTTLE_TEST_NAMED", seen)
         self.assertNotIn("SHUTTLE_TEST_OTHER", seen)
         # HOME is the box's: the executor's own home in its run area, never the caller's
-        self.assertNotEqual(seen["HOME"], os.environ.get("HOME"))
+        self.assertNotEqual(seen["HOME"], self.caller_home)
         self.assertTrue(seen["HOME"].endswith("/home"), seen["HOME"])
         for name in os.listdir(self.records):
             with open(os.path.join(self.records, name)) as f:
@@ -580,8 +579,7 @@ class CommandSeam(unittest.TestCase):
             self.assertNotIn("other-value-456", text)
 
     def test_a_named_variable_the_caller_does_not_have_is_refused(self):
-        env = {k: v for k, v in os.environ.items() if k != "SHUTTLE_TEST_ABSENT"}
-        done, lines = self.run_command(self.document(environment=["SHUTTLE_TEST_ABSENT"]), env=env)
+        done, lines = self.run_command(self.document(environment=["SHUTTLE_TEST_ABSENT"]))
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertEqual(lines[-1], "could_not_start")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]

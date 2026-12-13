@@ -13,6 +13,7 @@ import unittest
 TESTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, TESTS)
 usage_records = importlib.import_module("by_value.usage_records")
+caller_environment = importlib.import_module("rehearsal.caller_environment").caller_environment
 record, V = usage_records.record, usage_records.V
 
 REPO = os.path.dirname(TESTS)
@@ -33,6 +34,8 @@ class TheUsageCommand(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = os.path.realpath(tmp.name)
+        self.caller_home = os.path.join(self.root, "caller-home")
+        os.mkdir(self.caller_home)
         self.records = os.path.join(self.root, "records")
         os.mkdir(self.records)
 
@@ -50,7 +53,7 @@ class TheUsageCommand(unittest.TestCase):
             text=True,
             timeout=60,
             preexec_fn=_limits,
-            env={**os.environ, "TMPDIR": self.root},
+            env=caller_environment(os.environ, self.caller_home, self.root),
         )
 
     def totals(self, *arguments):

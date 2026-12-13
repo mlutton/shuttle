@@ -18,6 +18,7 @@ import unittest
 from shuttle.core import boundary, fixed, scope_names
 from shuttle.core.drivers import table
 
+import rehearsal.caller_environment as caller_environment
 import rehearsal.driver_fixtures as driver_fixtures
 import rehearsal.real_place as real_place
 import rehearsal.statements as statements
@@ -70,6 +71,8 @@ class RealRun(unittest.TestCase):
         # stale areas from its temporary folder, so it must never be the machine's own.
         self.temporary = os.path.join(self.root, "run-areas")
         os.mkdir(self.temporary)
+        self.caller_home = os.path.join(self.root, "caller-home")
+        os.mkdir(self.caller_home)
         # What the executor may read but not write, listed as visible in every document: its
         # scripts, the pipes it says it is up through (a named pipe can be written to where a file
         # cannot) and the stand-in tool. The test's root is not: it holds the records.
@@ -151,7 +154,9 @@ class RealRun(unittest.TestCase):
         proc = subprocess.Popen(
             [sys.executable, *(command or ("-m", "shuttle")), form, path],
             cwd=REPO,
-            env={**self.environment(path_first), "TMPDIR": self.temporary, **(variables or {})},
+            env=caller_environment.caller_environment(
+                os.environ, self.caller_home, self.temporary, path_first, variables
+            ),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -159,13 +164,6 @@ class RealRun(unittest.TestCase):
         )
         self.addCleanup(self.end, doc["request_id"], proc)
         return proc
-
-    @staticmethod
-    def environment(path_first):
-        environment = dict(os.environ)
-        if path_first:
-            environment["PATH"] = path_first + os.pathsep + environment.get("PATH", "")
-        return environment
 
     def end(self, request_id, proc):
         """Nothing a test started outlives it."""
