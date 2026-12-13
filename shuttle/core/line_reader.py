@@ -20,7 +20,7 @@ from typing import Any
 
 # The longest line (bytes) the files layer hands over whole; a longer one arrives cut.
 LINE_LIMIT = 1 << 20
-# The deepest a line may nest, `{}` being 1. The deepest line in the saved real output is 11.
+# The deepest a line may nest, `{}` being 1.
 MOST_DEPTH = 64
 # The most digits an integer may have (a leading minus not counted): Python's own default limit,
 # held here so that `PYTHONINTMAXSTRDIGITS` does not change what a line is read as.
