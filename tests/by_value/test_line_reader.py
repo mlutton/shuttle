@@ -24,74 +24,47 @@ def nested_objects(levels):
     return b'{"a":' * (levels - 1) + b"{}" + b"}" * (levels - 1)
 
 
+def number(digits, sign=b""):
+    """An object holding an integer of `digits` digits."""
+    return b'{"n":' + sign + b"9" * digits + b"}"
+
+
+def text_as(encoding):
+    return '{"a":1}'.encode(encoding)
+
+
 def padded(size):
     """An object of exactly `size` bytes."""
     return b'{"a":"' + b"x" * (size - 8) + b'"}'
 
 
+ENCODING = "an encoding json.loads detects"
+KEPT_OUT = "a constant the driver keeps out of a field"
+STACK = "a stack that runs out"
+
 # (label, the line, "object" or "refused", what it attacks). Each row starts on its own line.
 ROWS = (
     ("a plain object", b'{"type":"x","n":1}', "object", "nothing: the control row"),
-    (
-        "a string with brackets in it",
-        b'{"a":"[[[[{{{{ \\" ]]}}"}',
-        "object",
-        "depth counted in strings",
-    ),
+    ("brackets inside a string", b'{"a":"[[[[{{{{ \\" ]]}}"}', "object", "depth in strings"),
     ("64 levels of objects", nested_objects(DEPTH), "object", "the deepest line read"),
     ("65 levels of objects", nested_objects(DEPTH + 1), "refused", "one level too deep"),
-    ("200000 arrays inside one another", b"[" * 200000, "refused", "a stack that runs out"),
-    ("100000 objects inside one another", b'{"a":' * 100000, "refused", "a stack that runs out"),
-    (
-        "an integer of 4300 digits",
-        b'{"n":' + b"9" * DIGITS + b"}",
-        "object",
-        "the longest integer read",
-    ),
-    (
-        "a negative integer of 4300 digits",
-        b'{"n":-' + b"9" * DIGITS + b"}",
-        "object",
-        "a minus sign is not a digit",
-    ),
-    (
-        "an integer of 4301 digits",
-        b'{"n":' + b"9" * (DIGITS + 1) + b"}",
-        "refused",
-        "one digit too long",
-    ),
-    ("NaN", b'{"n":NaN}', "object", "a constant the driver keeps out of a field"),
-    ("Infinity", b'{"n":Infinity}', "object", "a constant the driver keeps out of a field"),
-    ("-Infinity", b'{"n":-Infinity}', "object", "a constant the driver keeps out of a field"),
+    ("200000 arrays inside one another", b"[" * 200000, "refused", STACK),
+    ("100000 objects inside one another", b'{"a":' * 100000, "refused", STACK),
+    ("an integer of 4300 digits", number(DIGITS), "object", "the longest integer read"),
+    ("a negative 4300-digit integer", number(DIGITS, b"-"), "object", "a minus is no digit"),
+    ("an integer of 4301 digits", number(DIGITS + 1), "refused", "one digit too long"),
+    ("NaN", b'{"n":NaN}', "object", KEPT_OUT),
+    ("Infinity", b'{"n":Infinity}', "object", KEPT_OUT),
+    ("-Infinity", b'{"n":-Infinity}', "object", KEPT_OUT),
     ("a number too large for a float", b'{"n":1e999}', "object", "infinity from text"),
     ("a key twice at the top", b'{"n":1,"n":2}', "refused", "the last key winning"),
     ("a key twice in a nested object", b'{"a":{"b":1,"b":2}}', "refused", "the last key winning"),
-    (
-        "a key twice with the same value",
-        b'{"a":1,"a":1}',
-        "refused",
-        "a repeat that looks harmless",
-    ),
+    ("a key twice, same value", b'{"a":1,"a":1}', "refused", "a harmless-looking repeat"),
     ("invalid UTF-8", b'{"a":"\xff\xfe"}', "refused", "bytes that are not text"),
-    (
-        "UTF-16 with a byte order mark",
-        '{"a":1}'.encode("utf-16"),
-        "refused",
-        "an encoding json.loads detects",
-    ),
-    (
-        "UTF-16 little-endian, no mark",
-        '{"a":1}'.encode("utf-16-le"),
-        "refused",
-        "an encoding json.loads detects",
-    ),
-    (
-        "UTF-16 big-endian, no mark",
-        '{"a":1}'.encode("utf-16-be"),
-        "refused",
-        "an encoding json.loads detects",
-    ),
-    ("UTF-32", '{"a":1}'.encode("utf-32"), "refused", "an encoding json.loads detects"),
+    ("UTF-16 with a byte order mark", text_as("utf-16"), "refused", ENCODING),
+    ("UTF-16 little-endian, no mark", text_as("utf-16-le"), "refused", ENCODING),
+    ("UTF-16 big-endian, no mark", text_as("utf-16-be"), "refused", ENCODING),
+    ("UTF-32", text_as("utf-32"), "refused", ENCODING),
     ("UTF-8 with a byte order mark", b'\xef\xbb\xbf{"a":1}', "refused", "a mark before the object"),
     ("a cut line", b'{"a":1,"b":', "refused", "a tool ended while writing"),
     ("text after the object", b'{"a":1} x', "refused", "more than one value"),
@@ -159,8 +132,8 @@ class TheReaderReadsEachRow(unittest.TestCase):
         self.assertEqual(the_driver.LINE_LIMIT, line_reader.LINE_LIMIT)
 
     def test_a_setting_of_the_interpreter_does_not_change_the_digits_read(self):
-        long_line = b'{"n":' + b"9" * (DIGITS + 1) + b"}"
-        short_line = b'{"n":' + b"9" * DIGITS + b"}"
+        long_line = number(DIGITS + 1)
+        short_line = number(DIGITS)
         before = sys.get_int_max_str_digits()
         sys.set_int_max_str_digits(0)
         try:

@@ -29,7 +29,7 @@ MOST_NUMBER_DIGITS = 4300
 _BOM = "\ufeff"
 # A string (to its end, or the line's end when it has none) or a bracket: nothing else in a
 # line changes its depth. Linear in the line's length, whatever it holds.
-_STRING_OR_BRACKET = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"?|[\[\]{}]', re.DOTALL)
+_STRING_OR_BRACKET = re.compile(r'(?s)"[^"\\]*(?:\\.[^"\\]*)*"?|[\[\]{}]')
 
 
 def _deepest(text: str) -> int:
