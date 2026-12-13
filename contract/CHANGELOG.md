@@ -7,8 +7,7 @@ codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version 
 ## input 4, record 17, exit codes 1
 
 A pool can be paced against the vendor's weekly quota. The pacing is set on the host, by an optional
-`pace_margin_percent` for the pool in the limits file (`README.md` at the top of the repository,
-"Pools"); without it nothing is paced. The input and the exit codes are unchanged. What a caller
+`pace_margin_percent` for the pool in the limits file ([pool limits](../docs/pools.md)); without it nothing is paced. The input and the exit codes are unchanged. What a caller
 must do:
 
 - **Accept record version 17.** One field is new, in the receipt's `executor_driver` group:
@@ -44,8 +43,7 @@ unchanged. What a caller must do:
 
 ## input 4, record 15, exit codes 1
 
-A request can name the `pi` executor driver, which no real pi has yet been run with (`README.md` at the top of the repository, "Executor
-drivers"). The request shape's description is reworded; no field changed. The records and the exit
+A request can name the `pi` executor driver, which no real pi has yet been run with ([executor drivers](../docs/runs.md#executor-drivers)). The request shape's description is reworded; no field changed. The records and the exit
 codes are unchanged. What a caller must do:
 
 - **Nothing, to keep sending version 2 or 3.**
@@ -64,7 +62,7 @@ oldest accepted version, 2, to 3 (`README.md`, "Versions"). What a caller must d
 ## input 3, record 15, exit codes 1
 
 Runs can be limited in number, and a request can carry a ticket label. The limit is set on the host
-(`README.md` at the top of the repository, "Pools"); without a limits file nothing is limited. What
+([pool limits](../docs/pools.md)); without a limits file nothing is limited. What
 a caller must do:
 
 - **Send input version 3.** `format_version` is 3; a document with 2 is refused.
@@ -82,7 +80,7 @@ a caller must do:
 A record says which Shuttle and which program ran. What a caller must do:
 
 - **Accept record version 14.** The input version and the exit codes are unchanged.
-- **Read the four new fields of the receipt's `execution` group** as `README.md` says:
+- **Read the four new fields of the receipt's `execution` group** as the [record guide](../docs/records.md#what-a-record-says-ran) describes:
   `execution_commit`, `program_found_at`, `program_resolves_to` and `closing_reference`.
 - **Expect the found path to be what starts.** Every executor call is handed the path the check
   found, not the name, so the box does not look the name up again.

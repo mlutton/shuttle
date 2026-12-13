@@ -473,7 +473,7 @@ class SecondPassTest(unittest.TestCase):
         ]
         with open(SCRIPT) as f:
             header = f.read().split("\nTESTS_SECONDS=", 1)[0]
-        with open(os.path.join(REPO, "README.md")) as f:
+        with open(os.path.join(REPO, "docs", "checks.md")) as f:
             readme = f.read()
         for text, output in printed:
             with self.subTest(text=text):
