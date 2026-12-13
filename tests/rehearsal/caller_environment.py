@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from os import pathsep
 
-# The two bus settings locate the existing systemd user manager from a disposable home.
+# The bus settings locate the existing systemd user manager from a disposable home.
 # Coverage uses its process config to start measurement again after exec.
 RUNTIME_NAMES = ("PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "COVERAGE_PROCESS_CONFIG")
 
