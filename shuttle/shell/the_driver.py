@@ -8,7 +8,7 @@ whether the login's name is there, and whether each source the driver's setup ne
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from shuttle.core import boundary, decisions, parts, program_held, run_area
+from shuttle.core import boundary, decisions, line_reader, parts, program_held, run_area
 from shuttle.core.drivers import table
 from shuttle.core.drivers.interface import Driver
 from shuttle.core.shapes import (
@@ -116,9 +116,9 @@ def launch_context(state: RunState) -> LaunchContext:
     }
 
 
-# The longest line read from the tool's output. It bounds what one line can cost; the stream as a
-# whole has no size limit, since it is never held.
-LINE_LIMIT = 1 << 20
+# The longest line read from the tool's output, named once in the line reader. It bounds what one
+# line can cost; the stream as a whole has no size limit, since it is never held.
+LINE_LIMIT = line_reader.LINE_LIMIT
 
 
 def instruction_files(state: RunState) -> tuple[OutputFiles, bool]:

@@ -13,7 +13,8 @@ the decisions' to name.
 
 What the tool leaves is read a line at a time, so nothing held grows with the file. A line the
 shell had to cut, and a line that is not a JSON object (text that does not parse, such as a last
-line a tool ended in the middle of writing or one nested too deep), is judged by its first bytes:
+line a tool ended in the middle of writing, or one the shared line reader refuses, such as one
+nested too deep: `shuttle/core/line_reader.py`), is judged by its first bytes:
 when they show it was not one a field is read from, it costs nothing; otherwise what it would
 have held reads "cannot tell". In the event stream a line cut for its length that names a
 completed item is counted as one, while a line that is not a JSON object and names one is not
@@ -21,13 +22,12 @@ counted and makes the activity "cannot tell". A blank line holds nothing. A stri
 half a surrogate pair is not text and is never handed on.
 """
 
-import json
 import math
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from shuttle.core import pairs
+from shuttle.core import line_reader, pairs
 from shuttle.core.run_area import HOME_NAME, standard_error_path
 from shuttle.core.shapes import (
     DriverFacts,
@@ -279,7 +279,7 @@ class _Reply:
         self.unreadable = False  # something that could not be read, or was not understood
 
     def add(self, line: bytes, cut: bool) -> None:
-        event = None if cut else _object(line)
+        event = None if cut else line_reader.read_object(line)
         if event is None:
             self.unreadable = self.unreadable or cut or bool(line.strip())
             return
@@ -319,7 +319,7 @@ def closing_reply(lines: Iterable[Line] | None) -> tuple[str, str | None]:
     a surrogate pair, or a message came after the turn completed: the reply may have been in what
     could not be read, so none is taken (a partial or a guessed reply is never given). The longest
     reply this can carry is one whose JSON line (the text with its quotes and escapes, and the
-    event around it) is within the line limit (`LINE_LIMIT` in `shuttle/shell/the_driver.py`)."""
+    event around it) is within the line limit (`LINE_LIMIT` in `shuttle/core/line_reader.py`)."""
     if lines is None:
         return "unreadable", None
     folded = _Reply()
@@ -343,7 +343,7 @@ class _Commands:
         self.found: tuple[str, str | None] | None = None
 
     def add(self, line: bytes, cut: bool) -> None:
-        event = None if cut else _object(line)
+        event = None if cut else line_reader.read_object(line)
         if event is None:
             self.unreadable = self.unreadable or cut or bool(line.strip())
             return
@@ -397,14 +397,6 @@ _COUNTS = {
 }
 
 
-def _object(line: bytes) -> dict[str, Any] | None:
-    try:
-        held = json.loads(line)
-    except (ValueError, RecursionError):
-        return None
-    return held if isinstance(held, dict) else None
-
-
 def _encodes(text: str) -> bool:
     """Whether a string the tool gave can be written out as text."""
     try:
@@ -448,7 +440,7 @@ class _Events:
         last line and the tool was ended while writing it, the item may not have completed and the
         count is one too many. A line that is not a JSON object (and not blank) may be one a tool
         ended mid-write, so an item it names is not counted and the count reads "cannot tell"."""
-        event = None if cut else _object(line)
+        event = None if cut else line_reader.read_object(line)
         if event is None and not cut and not line.strip():
             return
         kind = _kind_of_cut(line) if event is None else None
@@ -535,7 +527,7 @@ def _fold_record(lines: Iterable[Line] | None) -> tuple[dict[str, dict[str, Any]
     found: dict[str, dict[str, Any]] = {}
     lost: set[str] = set()
     for line, cut in lines:
-        entry = None if cut else _object(line)
+        entry = None if cut else line_reader.read_object(line)
         if cut or (entry is None and line.strip()):
             kind = _kind_of_cut(line)
             lost |= {k for k in _RECORD_KINDS if kind in (None, "event_msg", k)}

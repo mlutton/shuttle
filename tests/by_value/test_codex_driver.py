@@ -939,6 +939,33 @@ class ATokenCountPastTheLargest(Reads):
                 )
 
 
+class ALineTheReaderRefusesLeavesEveryCountCannotTell(Reads):
+    NAMES = ("tokens_in", "tokens_out", "tokens_cached")
+    COUNTS = {"input_tokens": 3, "output_tokens": 2, "cached_input_tokens": 1}
+
+    def states(self, raw):
+        got = self.group([(raw, False)])
+        return [state_of(got[name]) for name in self.NAMES]
+
+    def test_the_usage_line_is_one_the_reader_reads_when_it_is_whole(self):
+        raw = turn(self.COUNTS).encode()
+        self.assertEqual(self.states(raw), [("value", 3), ("value", 2), ("value", 1)])
+
+    def test_a_usage_line_written_a_way_it_refuses_gives_no_count(self):
+        whole = turn(self.COUNTS)
+        deep = {**json.loads(whole), "deep": json.loads("[" * 64 + "]" * 64)}
+        for label, raw in {
+            "with a key twice": whole.replace(
+                '{"type"', '{"type": "turn.completed", "type"', 1
+            ).encode(),
+            "as UTF-16": whole.encode("utf-16"),
+            "with a byte order mark": b"\xef\xbb\xbf" + whole.encode(),
+            "nested 65 deep": json.dumps(deep).encode(),
+        }.items():
+            with self.subTest(label):
+                self.assertEqual(self.states(raw), [("cannot tell", None)] * 3)
+
+
 class TheDriverNamesNoEnding(unittest.TestCase):
     def test_nothing_in_the_driver_names_an_ending_or_a_reason_of_one(self):
         path = os.path.join(os.path.dirname(codex.__file__), "codex.py")
