@@ -276,7 +276,7 @@ class TestRecognition(unittest.TestCase):
     ):
         # Round-two review of pull request #12, note N1: 24 plausible new signatures. The word
         # rule saw 6 of them (the first six) and now sees 12; the other 12 are the holes
-        # the README names. The list is the reviewer's, the annotations are filled in.
+        # docs/checks.md names. The list is the reviewer's, the annotations are filled in.
         flagged = [
             "def a(file: str): pass",
             "def b(file_path: str): pass",

@@ -15,7 +15,7 @@ SUCCEEDED = 0
 NO_RECORD = 1
 NOT_SUCCEEDED = 2
 
-# The one table of the run form's exit codes. The README and the module docstring of
+# The one table of the run form's exit codes. The records guide (docs/records.md) and the module docstring of
 # `shuttle.shell.cli` repeat these lines word for word, and a test holds them to it. Exit 1 is
 # decided where no record was written (`shuttle.core.decisions.conclude`), not from a receipt.
 TABLE = (

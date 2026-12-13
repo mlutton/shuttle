@@ -15,7 +15,9 @@ DOCUMENTS = [
     "CODING_STANDARDS.md",
     "CODING_STANDARDS_SHARED.md",
     "README.md",
-    "docs/process.md",
+    *sorted(
+        f"docs/{name}" for name in os.listdir(os.path.join(ROOT, "docs")) if name.endswith(".md")
+    ),
     ".github/pull_request_template.md",
     ".claude/agents/shuttle-builder.md",
     ".claude/agents/shuttle-reviewer.md",

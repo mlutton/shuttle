@@ -3,7 +3,7 @@
 Pins unchanged behaviour: every test here passes on `main`. Each fix it pins is shown by reverting
 that fix in a scratch copy (the pull request says which), not by a failure on the base commit.
 
-The rule (README, "A run in three parts"): Shuttle relies on a file from the run area only when it
+The rule (docs/runs.md, "A run in three parts"): Shuttle relies on a file from the run area only when it
 made the path fresh while no executor existed, only the call the file belongs to ran while it was
 written, and it reads the file after that call's box is seen empty, judging its own copy. What it
 observed decides whether something exists, never what is at a path. It never removes or writes at a

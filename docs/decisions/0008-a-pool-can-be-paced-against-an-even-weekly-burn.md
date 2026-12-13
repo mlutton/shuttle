@@ -1,6 +1,6 @@
 # A pool can be paced against an even burn of the weekly quota
 
-Status: accepted, 2026-12-12. Built with the change that adds this record; the README's "Pools" section ("Pace: a margin on the weekly quota") says how it behaves.
+Status: accepted, 2026-12-12. Built with the change that adds this record; the [pool guide](../pools.md) says how it behaves.
 
 ## Context
 

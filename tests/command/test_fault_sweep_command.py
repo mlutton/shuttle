@@ -1,6 +1,6 @@
 """The fault sweep run as a command on this tree: it runs, its records compare equal to a second
 sweep's, and a planted difference in a record shows in the comparison. One small scenario of each
-shape (a run and a check) keeps it short; the full sweep is run by hand (README, "The fault sweep").
+shape (a run and a check) keeps it short; the full sweep is run by hand (docs/checks.md, "The fault sweep").
 """
 
 import json

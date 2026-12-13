@@ -1,4 +1,4 @@
-"""The limit on runs at once, by value: the rows of the table in the README, and the wait.
+"""The limit on runs at once, by value: the rows of the table in docs/pools.md, and the wait.
 
 L rows are the limits file, S rows the slots. Every refusal is one line that says what fixes it.
 """

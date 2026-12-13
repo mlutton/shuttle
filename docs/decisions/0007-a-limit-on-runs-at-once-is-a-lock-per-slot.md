@@ -1,6 +1,6 @@
 # A limit on runs at once is a lock held per slot, set by a file root owns
 
-Status: accepted, 2026-12-10. Built with the change that adds this record; the README's "Pools" section says how it behaves.
+Status: accepted, 2026-12-10. Built with the change that adds this record; the [pool guide](../pools.md) says how it behaves.
 
 ## Context
 
@@ -23,7 +23,7 @@ Shuttle is one command per run, with no process that stays between runs. Nothing
 
 ## Consequences
 
-- The limit stops accidents, not intent; the ways round it are listed in the README.
+- The limit stops accidents, not intent; the ways round it are listed in the [pool guide](../pools.md).
 - It counts one user's runs on one host.
 - A run that ends with something it started not seen stopped gives its slot back when Shuttle exits.
 - The wait is a guess from a typical run's length that the host's owner gives, not a promise.
