@@ -479,6 +479,34 @@ class OneCountThatCannotBeSummedLeavesTheOthers(Reading):
         self.assertEqual(self.tokens([(long, False), SETTLED]), (UNKNOWN,) * 3)
 
 
+def refused_forms(whole):
+    """The same line of the tool, written four ways the shared line reader refuses."""
+    text = whole.decode()
+    deep = json.loads(text)
+    deep["deep"] = json.loads("[" * 64 + "]" * 64)
+    return {
+        "with a key twice": text.replace('{"type"', '{"type": "message_end", "type"', 1).encode(),
+        "as UTF-16": text.encode("utf-16"),
+        "with a byte order mark": b"\xef\xbb\xbf" + whole,
+        "nested 65 deep": json.dumps(deep).encode(),
+    }
+
+
+class ALineTheReaderRefusesLeavesEveryCountCannotTell(Reading):
+    def test_the_usage_line_is_one_the_reader_reads_when_it_is_whole(self):
+        whole, _ = ended(reply(held=usage(1, 2, 3, 0)))
+        self.assertEqual(
+            self.tokens(stream((whole, False))),
+            (pairs.value(148), pairs.value(15), pairs.value(35)),
+        )
+
+    def test_a_usage_line_written_a_way_it_refuses_gives_no_count(self):
+        whole, _ = ended(reply(held=usage(1, 2, 3, 0)))
+        for label, refused in refused_forms(whole).items():
+            with self.subTest(label):
+                self.assertEqual(self.tokens(stream((refused, False))), (UNKNOWN,) * 3)
+
+
 class TheOtherFields(Reading):
     def test_they_are_as_listed(self):
         got = self.observe(stream())

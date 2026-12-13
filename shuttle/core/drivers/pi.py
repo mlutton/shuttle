@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from shuttle.core import pairs
+from shuttle.core import line_reader, pairs
 from shuttle.core.run_area import HOME_NAME, standard_error_path, standard_output_path, valid_source
 from shuttle.core.shapes import (
     DriverFacts,
@@ -263,14 +263,6 @@ _COUNTS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _object(line: bytes) -> dict[str, Any] | None:
-    try:
-        held = json.loads(line)
-    except (ValueError, RecursionError):  # a line nested too deeply raises the second
-        return None
-    return held if isinstance(held, dict) else None
-
-
 def _count(held: object) -> int | None:
     if isinstance(held, bool) or not isinstance(held, int):
         return None
@@ -294,7 +286,7 @@ class _Events:
     def add(self, line: bytes, cut: bool) -> None:
         if not cut and not line.strip():
             return
-        event = None if cut else _object(line)
+        event = None if cut else line_reader.read_object(line)
         if event is None:
             self.lost = True
             return
