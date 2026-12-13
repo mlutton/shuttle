@@ -16,6 +16,6 @@
 - planning or sequencing a change: `docs/process.md`
 - reviewing: `CODING_STANDARDS_SHARED.md`, then `CODING_STANDARDS.md`
 - writing code that takes a file name or judges an import: the hostile-case tables in `tests/hostile/`
-- you need to know what the checks do: `README.md`
+- you need to know what the checks do: `docs/checks.md`
 - naming what a run starts, reaches or leaves behind: `GLOSSARY.md`
 - why something is the way it is: `docs/decisions/`

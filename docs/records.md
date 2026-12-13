@@ -6,7 +6,19 @@
 
 ## The records
 
-Two records are written per run, both JSON:
+The caller needs only the outcome record to learn how a recorded run ended. Command and vendor drivers expose the same outcome format. Its ending has exactly one value:
+
+- `ended_by_itself`
+- `time_limit`
+- `memory_limit`
+- `stopped_from_outside`
+- `asked_for_a_human`
+- `could_not_start`
+- `execution_failed`
+
+Once Shuttle knows the ending of a recorded run, failure to build the full receipt falls back to a minimal receipt carrying that ending. If writing the outcome file fails, Shuttle prints the receipt instead. A field supplied by a stand-in has state `not built`. The [tests](checks.md#tests) track which behavior is implemented.
+
+The request record precedes executor startup. The outcome record follows the run. Together they trace one request ID in two JSON records:
 
 - A request record (a header, and `input`, the exact text the caller gave, nothing rewritten or dropped, a duplicate key included; the receipt's `input_hash` is over those same bytes, so it can be checked from the record alone) before anything starts, and an outcome record (a header, and the receipt) when the run ends.
 - Every field of the receipt is a pair, `{"state": ..., "value": ...}`: the state says how the value is known, so a field whose own text is the word "none" is not mistaken for the state "none".

@@ -1,6 +1,6 @@
 """The fault sweep: a fault at every call position of a run on the simulated world, and a
 comparison of two sweeps. A test tool run by hand; nothing in ./checks/all.sh runs it over two
-commits (README, "The fault sweep").
+commits (docs/checks.md, "The fault sweep").
 
     python3 tests/fault_sweep/sweep.py sweep TREE OUT.json [--scenarios NAME,...]
     python3 tests/fault_sweep/sweep.py compare BASE.json HEAD.json

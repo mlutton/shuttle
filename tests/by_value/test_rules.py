@@ -46,7 +46,7 @@ PACKAGE = os.path.join(ROOT, "shuttle")
 sys.path.insert(0, os.path.join(ROOT, "checks"))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 report = importlib.import_module("report")  # find_markers: the one definition of a marker
-# The reviewers' attack lists, as data (see the README, "Hostile-case tables").
+# The reviewers' attack lists, as data (see docs/checks.md, "Hostile-case tables").
 IMPORTS = importlib.import_module("hostile.imports_table").IMPORTS
 SUPPRESSIONS = importlib.import_module("hostile.suppressions_table").SUPPRESSIONS
 

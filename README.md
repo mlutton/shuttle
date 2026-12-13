@@ -21,9 +21,13 @@ Shuttle has command, Codex and pi drivers. The pi driver has been exercised with
 | If you want to understand… | Start here |
 | --- | --- |
 | What each driver runs and how a session works | [Requests and executor calls](docs/runs.md) |
-| What a run can access and how its limits work | [The execution boundary](docs/boundary.md) · [Pool limits and quota pacing](docs/pools.md) |
+| What a run can access and how its limits work | [The execution boundary](docs/boundary.md) |
 | What changed and what the receipt can establish | [Records and evidence](docs/records.md) |
 | Why these choices were made | [Design decisions](docs/decisions/README.md) · [Glossary](GLOSSARY.md) |
+
+## Pools
+
+If a run is refused because of a host limit, see [pool configuration, concurrent runs and quota pacing](docs/pools.md).
 
 ## Checking a change
 

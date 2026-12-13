@@ -461,7 +461,7 @@ class SecondPassTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("could not tell which Python version", self.last_line(result))
 
-    def test_the_header_and_the_readme_quote_the_lines_the_script_prints(self):
+    def test_the_header_and_the_checks_guide_quote_the_lines_the_script_prints(self):
         refusal = "check: could not run: Python 3.12 is not available for the second tests pass:"
         timed_out = "check: failed: tests on 3.12 (timed out after 45 seconds)"
         building = "python 3.12 environment: building it in"
@@ -474,12 +474,12 @@ class SecondPassTest(unittest.TestCase):
         with open(SCRIPT) as f:
             header = f.read().split("\nTESTS_SECONDS=", 1)[0]
         with open(os.path.join(REPO, "docs", "checks.md")) as f:
-            readme = f.read()
+            guide = f.read()
         for text, output in printed:
             with self.subTest(text=text):
                 self.assertIn(text, output)
                 self.assertIn(text, header)
-                self.assertIn(text, readme)
+                self.assertIn(text, guide)
 
 
 GIT_ENV = {

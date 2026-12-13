@@ -95,7 +95,7 @@ class TheDocumentsStateTheTable(unittest.TestCase):
         listed = re.findall(r"^  (\d)  (.+)$", docstring, re.MULTILINE)
         self.assertEqual(listed, [(str(code), text) for code, text in exit_codes.TABLE])
 
-    def test_the_readme_lists_the_table(self):
+    def test_the_records_guide_lists_the_table(self):
         listed = re.findall(r"^\| (\d) \| (.+) \|$", self.read("docs", "records.md"), re.MULTILINE)
         self.assertEqual(listed, [(str(code), text) for code, text in exit_codes.TABLE])
 
