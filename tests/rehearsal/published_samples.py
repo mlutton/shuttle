@@ -109,15 +109,12 @@ def _stop_not_confirmed():
 
 
 def _leaves_a_file(world):
-    """The tool leaves a file in the place, so the run changed something."""
     world.on_call(
         "processes.wait", lambda: world.put_file(f"{scene.PLACE}/made.txt", "made"), nth=1
     )
 
 
 def _delivered_to_a_branch():
-    """A run that changes the place and ends by itself, with a branch of the repository named as
-    the destination: the changes are delivered to it."""
     doc = scene.document(destination={"kind": "branch", "branch": "work"})
     world = scene.scene(doc)
     world.point_branch_at(scene.PLACE, "work", world.places[scene.PLACE]["head"])
@@ -126,8 +123,6 @@ def _delivered_to_a_branch():
 
 
 def _delivered_to_the_request_id_branch():
-    """A run that changes the place and hits its time limit, with a branch named as the
-    destination: the branch is left alone and the changes go to the branch of the request id."""
     doc = scene.document(destination={"kind": "branch", "branch": "work"})
     world = scene.scene(doc)
     world.point_branch_at(scene.PLACE, "work", world.places[scene.PLACE]["head"])
