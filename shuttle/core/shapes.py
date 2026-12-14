@@ -974,7 +974,7 @@ class GitOperations:
     ]  # (place, environment): the branches checked out in any working copy of the place's repository, the place itself included, without those git marks prunable (a working copy gone from disk). Looks only; OSError when git cannot answer
     update_ref: Callable[
         [str, Mapping[str, str], str, str, str], None
-    ]  # (place, environment, reference, new commit, old value): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a link is replaced, never written through. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
+    ]  # (place, environment, reference, new commit, old value): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a branch that is a link to another is refused, so it is neither written through nor replaced. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
 
 
 class LimitsFacts(TypedDict):

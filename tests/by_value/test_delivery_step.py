@@ -168,6 +168,23 @@ class AWriteThatCannotBeMade(unittest.TestCase):
         self.assertEqual(len(world.calls("git.update_ref")), 2)
         self.assertEqual(receipt["ending"]["ending"], "ended_by_itself")
 
+    def test_a_branch_that_became_a_link_after_the_start_is_not_written_and_the_work_goes_beside_it(
+        self,
+    ):
+        world = a_world(NAMED)
+        world.on_call(
+            "processes.wait",
+            lambda: world.places[PLACE].setdefault("symbolic", []).append("work"),
+            nth=1,
+        )
+        scenes.run_in(world)
+        saw = receipt_of(world)["execution"]
+        self.assertEqual(world.places[PLACE]["refs"]["work"], saw["fingerprint_before"])
+        self.assertEqual(
+            (saw["delivery_branch"], saw["delivery_branch_reason"]),
+            ("shuttle/inj-1", "asked_branch_write_failed"),
+        )
+
     def assert_the_run_fails_at_delivery(self, world):
         scenes.run_in(world)
         receipt = receipt_of(world)

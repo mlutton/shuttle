@@ -363,6 +363,11 @@ def update_ref(
         raise ValueError("not a branch reference and a commit id")
     if old and not _COMMIT_ID.fullmatch(old):
         raise ValueError("the old value is neither a commit id nor empty")
+    # `update-ref --no-deref` never writes through a link, but it replaces one with a plain
+    # branch when the old value matches what the link leads to; a link is refused instead.
+    link = _git(place, environment, "symbolic-ref", "-q", reference)
+    if link.returncode != 1:
+        raise OSError(f"{reference[:80]!r} is a link to another branch, or git could not say")
     done = _git(place, environment, "update-ref", "--no-deref", reference, new, old)
     if done.returncode != 0:
         raise OSError(f"git did not write {reference[:80]!r} (status {done.returncode})")

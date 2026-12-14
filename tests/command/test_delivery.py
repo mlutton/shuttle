@@ -14,6 +14,9 @@ import select
 import sys
 import unittest
 
+from shuttle.core import place as git_place
+from shuttle.world import git as world_git
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_place = importlib.import_module("rehearsal.real_place")
 fingerprints = importlib.import_module("command.test_fingerprints")
@@ -310,6 +313,105 @@ class AWriteThatFailsEverywhere(DeliveryCase):
         self.make_the_request_id_branch_impossible()
         self.finish(proc, 2)
         self.assert_failed_at_delivery()
+
+
+class ABranchThatBecameALinkAfterTheStart(DeliveryCase):
+    def test_is_not_written_through_and_the_branch_it_leads_to_is_not_moved(self):
+        self.git("branch", "side", where=self.main)
+        self.git("branch", "work", where=self.main)
+        up, go = self.pipe("up"), self.pipe("go")
+        doc = self.request(MAKES_A_FILE_AND_WAITS, {"kind": "branch", "branch": "work"}, [up, go])
+
+        def make_it_a_link():
+            self.git("update-ref", "-d", "refs/heads/work", where=self.main)
+            self.git("symbolic-ref", "refs/heads/work", "refs/heads/side", where=self.main)
+
+        self.run_with_the_repository_changed_meanwhile(doc, make_it_a_link)
+        self.assertEqual(self.branches()["side"], self.start_commit)
+        self.assertEqual(
+            self.git("symbolic-ref", "refs/heads/work", where=self.main), "refs/heads/side"
+        )
+        saw = self.fields()["execution"]
+        self.assertEqual(
+            (saw["delivery_branch"], saw["delivery_branch_reason"]),
+            ("shuttle/r-1", "asked_branch_write_failed"),
+        )
+
+
+class TheWriteOperation(unittest.TestCase):
+    """`shuttle.world.git.update_ref` on a real repository: the one write of delivery."""
+
+    def setUp(self):
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.folder = os.path.join(os.path.realpath(self._tmp.name), "repo")
+        self.first = real_place.make_checkout(self.folder)
+        real_place.write(self.folder, "more.txt", "more\n")
+        self.second = real_place.commit_everything(self.folder, "second")
+        self.environment = git_place.git_environment(os.environ.get("PATH"))
+
+    def tip(self, branch):
+        return real_place.git(
+            self.folder, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False
+        )
+
+    def write(self, reference, new, old):
+        world_git.update_ref(self.folder, self.environment, reference, new, old)
+
+    def test_the_empty_old_value_makes_a_branch_that_is_not_there(self):
+        self.write("refs/heads/fresh", self.first, "")
+        self.assertEqual(self.tip("fresh"), self.first)
+
+    def test_the_empty_old_value_refuses_a_branch_that_is_there(self):
+        real_place.git(self.folder, "branch", "there", self.second)
+        with self.assertRaises(OSError):
+            self.write("refs/heads/there", self.first, "")
+        self.assertEqual(self.tip("there"), self.second)
+
+    def test_the_old_value_must_be_what_the_branch_is(self):
+        real_place.git(self.folder, "branch", "there", self.first)
+        with self.assertRaises(OSError):
+            self.write("refs/heads/there", self.second, self.second)
+        self.assertEqual(self.tip("there"), self.first)
+        self.write("refs/heads/there", self.second, self.first)
+        self.assertEqual(self.tip("there"), self.second)
+
+    def test_a_branch_that_is_not_there_does_not_match_an_old_value(self):
+        with self.assertRaises(OSError):
+            self.write("refs/heads/fresh", self.second, self.first)
+        self.assertEqual(self.tip("fresh"), "")
+
+    def test_a_link_is_neither_written_through_nor_replaced(self):
+        real_place.git(self.folder, "branch", "side", self.first)
+        real_place.git(self.folder, "symbolic-ref", "refs/heads/alias", "refs/heads/side")
+        with self.assertRaises(OSError):
+            self.write("refs/heads/alias", self.second, self.first)
+        self.assertEqual(self.tip("side"), self.first)
+        self.assertEqual(
+            real_place.git(self.folder, "symbolic-ref", "refs/heads/alias"), "refs/heads/side"
+        )
+
+    def test_a_reference_that_is_not_a_branch_or_a_value_that_is_not_a_commit_id_is_refused(self):
+        for reference, new, old in (
+            ("refs/tags/x", self.first, ""),
+            ("refs/shuttle/x", self.first, ""),
+            ("HEAD", self.first, ""),
+            ("-x", self.first, ""),
+            ("refs/heads/x", "HEAD", ""),
+            ("refs/heads/x", "-d", ""),
+            ("refs/heads/x", self.first, "HEAD"),
+            ("refs/heads/x", self.first, "-d"),
+        ):
+            with self.subTest((reference, new, old)), self.assertRaises(ValueError):
+                self.write(reference, new, old)
+        self.assertEqual(self.tip("x"), "")
+
+    def test_a_name_git_refuses_is_an_error_and_writes_nothing(self):
+        for name in ("refs/heads/a..b", "refs/heads/x.lock", "refs/heads/" + "x" * 300):
+            with self.subTest(name[:40]), self.assertRaises(OSError):
+                self.write(name, self.first, "")
 
 
 if __name__ == "__main__":
