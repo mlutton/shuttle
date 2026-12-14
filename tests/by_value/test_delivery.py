@@ -227,6 +227,7 @@ class TheRefusalAtTheStart(unittest.TestCase):
                 if reason is None:
                     self.assertIsNone(found)
                     continue
+                self.assertIsNotNone(found, f"expected the refusal {reason}")
                 self.assertEqual((found["reason"], found["step"]), (reason, "input_check"))
                 self.assertIn(reason, fixed.REASONS_BY_ENDING["could_not_start"])
                 self.assertIn("input_check", fixed.STEPS_FOR_REASON[reason])
