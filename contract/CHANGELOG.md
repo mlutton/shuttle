@@ -12,14 +12,17 @@ named says. The request document is unchanged. What a caller must do:
 - **Accept record version 19.** Four receipt fields hold a value that was `not built` before:
   - `delivered`: the commit written to a branch (the run's closing commit, which is
     `fingerprint_after`), or `none` when nothing was delivered. A run delivers nothing when its
-    destination is `none`, when it changed nothing, and when it ended `execution_failed` or
-    `could_not_start`.
+    destination is `none`, when it changed nothing, and when it did not reach delivery
+    (`could_not_start`, and `execution_failed` from an unconfirmed stop or a failed closing
+    freeze). A run whose delivery failed (`delivery_failed`) reads `cannot tell`.
   - `delivery_branch`: the branch the commit was written to, without `refs/heads/`, or `none`.
   - `delivery_branch_reason`: why that branch, one of `asked_branch` (the named branch), 
     `repository_destination` (the destination was the repository alone, so the branch of the
     request id), `ending_not_ended_by_itself` (a named branch takes only the changes of a run that
-    ended by itself; a time limit, a memory limit or a stop from outside went to the branch of the
-    request id) and `asked_branch_write_failed` (the write to the named branch failed, for
+    ended by itself; a time limit, a memory limit or a stop from outside while the tool ran went to
+    the branch of the request id. A stop from outside that comes during the closing call comes
+    after delivery: the named branch may already hold the commit of a run whose ending is
+    `stopped_from_outside`) and `asked_branch_write_failed` (the write to the named branch failed, for
     instance because the branch moved after the run began, so the changes went to the branch of
     the request id); `none` when nothing was delivered.
   - `duration_delivery_seconds`: the seconds the step took.

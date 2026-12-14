@@ -106,8 +106,21 @@ class TheSamplesFitTheShapes(unittest.TestCase):
                 check.validate(document)
         self.assertEqual(
             sorted(found),
-            ["plain.json", "statement_in_closing_call.json", "statement_in_notice.json"],
+            [
+                "delivered-to-a-branch.json",
+                "delivered-to-the-request-id-branch.json",
+                "plain.json",
+                "statement_in_closing_call.json",
+                "statement_in_notice.json",
+            ],
         )
+
+    def test_a_request_sample_names_a_destination_and_its_outcome_sample_delivers_there(self):
+        document = samples("requests")["delivered-to-a-branch.json"]
+        self.assertEqual(document["destination"], {"kind": "branch", "branch": "work"})
+        saw = samples("outcomes")["delivered-to-a-branch.json"]["receipt"]["execution"]
+        self.assertEqual(saw["delivery_branch"], {"state": "value", "value": "work"})
+        self.assertEqual(saw["delivered"], saw["fingerprint_after"])
 
     def test_each_outcome_sample_passes_the_outcome_shape(self):
         check = validator("outcome.schema.json")
