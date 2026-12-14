@@ -273,6 +273,7 @@ class SimulatedWorld:
                     {
                         "branch_tips": self._branch_tips,
                         "checked_out_branches": self._checked_out_branches,
+                        "symbolic_branches": self._symbolic_branches,
                     }
                     if "branch_tips" in {f.name for f in dataclasses.fields(GitOperations)}
                     else {}
@@ -1265,6 +1266,15 @@ class SimulatedWorld:
         if held is None or held.get("refs_unreadable"):
             raise OSError("git cannot list the working copies")
         return list(held.get("checked_out", []))
+
+    def _symbolic_branches(self, place, environment):
+        """The branches that are links to another: the place's `symbolic`, as the scene set it
+        (none by default)."""
+        self._enter("git.symbolic_branches", place, dict(environment))
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable"):
+            raise OSError("git cannot list the branches")
+        return list(held.get("symbolic", []))
 
     def _commits_beyond(self, place, environment, tips):
         self._enter("git.commits_beyond", place, dict(environment), list(tips))
