@@ -334,6 +334,34 @@ class TheTargetOfADelivery(unittest.TestCase):
                 self.assertIn(expected[1], fixed.DELIVERY_BRANCH_REASONS)
 
 
+class TheEndingWhenDeliveryRuns(unittest.TestCase):
+    def test_it_is_what_the_wait_ended_on(self):
+        for wait, expected in (
+            ("exited", "ended_by_itself"),
+            ("time_limit", "time_limit"),
+            ("memory_limit", "memory_limit"),
+            ("stop_record", "stopped_from_outside"),
+            ("signal", "stopped_from_outside"),
+        ):
+            with self.subTest(wait):
+                self.assertEqual(core.ending_at_delivery({"wait": wait}, False, False), expected)
+
+    def test_a_signal_seen_before_a_closing_call_that_would_have_been_made_is_a_stop(self):
+        self.assertEqual(
+            core.ending_at_delivery({"wait": "exited"}, True, True), "stopped_from_outside"
+        )
+
+    def test_a_signal_seen_in_a_run_with_no_closing_call_does_not_change_the_ending(self):
+        self.assertEqual(
+            core.ending_at_delivery({"wait": "exited"}, True, False), "ended_by_itself"
+        )
+
+    def test_no_signal_seen_leaves_a_closing_call_run_ended_by_itself(self):
+        self.assertEqual(
+            core.ending_at_delivery({"wait": "exited"}, False, True), "ended_by_itself"
+        )
+
+
 class TheWritesToTry(unittest.TestCase):
     def test_a_named_branch_is_followed_by_the_request_id_branch(self):
         self.assertEqual(

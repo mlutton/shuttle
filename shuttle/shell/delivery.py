@@ -8,8 +8,9 @@ before any executor ran, with the environment that names it, never the place's o
 again after the executor ran.
 """
 
-from shuttle.core import decisions, delivery, place
+from shuttle.core import decisions, delivery, parts, place
 from shuttle.core.shapes import RunState, StepResult
+from shuttle.shell import launch_executor
 
 
 def deliver(state: RunState) -> StepResult:
@@ -23,7 +24,11 @@ def deliver(state: RunState) -> StepResult:
     closing = state["stand_ins"]["closing_freeze"]["fingerprint"]
     chosen = delivery.target(
         delivery.destination_of(raw),
-        decisions.ending_at_delivery(facts),
+        decisions.ending_at_delivery(
+            facts,
+            bool(state["signal"]),
+            launch_executor.statement_flow(state) == parts.CLOSING_CALL,
+        ),
         request_id,
         closing != opening,
     )
