@@ -1267,14 +1267,14 @@ class SimulatedWorld:
             raise OSError("git cannot list the working copies")
         return list(held.get("checked_out", []))
 
-    def _symbolic_branches(self, place, environment):
-        """The branches that are links to another: the place's `symbolic`, as the scene set it
-        (none by default)."""
-        self._enter("git.symbolic_branches", place, dict(environment))
+    def _symbolic_branches(self, place, environment, names):
+        """Which of the named branches are links to another, one that leads nowhere included: the
+        place's `symbolic`, as the scene set it (none by default)."""
+        self._enter("git.symbolic_branches", place, dict(environment), list(names))
         held = self.places.get(place)
         if held is None or held.get("refs_unreadable"):
             raise OSError("git cannot list the branches")
-        return list(held.get("symbolic", []))
+        return [name for name in names if name in held.get("symbolic", [])]
 
     def _commits_beyond(self, place, environment, tips):
         self._enter("git.commits_beyond", place, dict(environment), list(tips))
