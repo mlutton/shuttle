@@ -29,7 +29,8 @@ named says. The request document is unchanged. What a caller must do:
   Each is `value`, `none` or `cannot tell`; none is `not built` any more.
 - **Read `shuttle/<request id>`** for the changes of a run whose receipt says so. Nothing is ever
   pushed to a remote; the branch is in the repository the place belongs to.
-- **Expect one new ending.** A run whose changes could not be written to the branch it named, or to
+- **Expect `delivery_failed` to be written.** The ending `execution_failed` with the reason
+  `delivery_failed` and the failed step `delivery` was already on the published list; now a run writes it. A run whose changes could not be written to the branch it named, or to
   `shuttle/<request id>`, ends `execution_failed` with the reason `delivery_failed` and the failed
   step `delivery`; `fingerprint_after` is recorded and the reference `refs/shuttle/freeze/<request
   id>` still leads to the commit.
