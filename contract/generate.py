@@ -373,6 +373,7 @@ _WORDS = {
     ("ending", "reason"): fixed.REASONS,
     ("ending", "failed_step"): fixed.STEPS,
     ("execution", "statement_asked_by"): fixed.STATEMENT_ASKED_BY,
+    ("execution", "delivery_branch_reason"): fixed.DELIVERY_BRANCH_REASONS,
 }
 
 

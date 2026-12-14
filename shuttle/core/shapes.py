@@ -220,6 +220,11 @@ class StepResult(TypedDict, total=False):
     stop_reason: str
     stop_asker: str
     duration_seconds: float  # a real step that took time says how much
+    # the delivery step: the commit written to a branch, the branch and why it is that one; ""
+    # for each when nothing was delivered (a key left out reads "cannot tell")
+    delivered: str
+    branch: str
+    branch_reason: str
     # what the step that moves kept files found; a key left out reads "cannot tell", "" reads "none"
     statement_state: str
     statement_hash: str
@@ -967,6 +972,9 @@ class GitOperations:
     checked_out_branches: Callable[
         [str, Mapping[str, str]], list[str]
     ]  # (place, environment): the branches checked out in any working copy of the place's repository, the place itself included, without those git marks prunable (a working copy gone from disk). Looks only; OSError when git cannot answer
+    update_ref: Callable[
+        [str, Mapping[str, str], str, str, str], None
+    ]  # (place, environment, reference, new commit, old value): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a link is replaced, never written through. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
 
 
 class LimitsFacts(TypedDict):

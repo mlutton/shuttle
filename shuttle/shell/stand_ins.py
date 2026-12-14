@@ -16,7 +16,3 @@ def _stand_in(name: str) -> StepResult:
 
 def stop_and_confirm_empty(boundary: object) -> StepResult:
     return _stand_in("stop_confirmation")
-
-
-def deliver(destination: object, closing_freeze: object) -> StepResult:
-    return _stand_in("delivery")

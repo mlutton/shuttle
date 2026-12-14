@@ -196,6 +196,12 @@ def _decide_after_launch(f: Mapping[str, object]) -> Decision:
     return _decision(ending, reason)
 
 
+def ending_at_delivery(facts: Mapping[str, object]) -> str:
+    """The ending the run has when delivery runs: what the wait ended on. A stop during the
+    closing call comes after delivery, so it is not known yet."""
+    return _ENDING_OF_WAIT.get(str(facts.get("wait")), ("ended_by_itself", fixed.NONE))[0]
+
+
 def check_decision(decision: Mapping[str, object]) -> list[str]:
     """Problems with a decision, judged against the fixed list. Empty when fine.
 

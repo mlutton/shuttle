@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "statement_in_notice",
     "executor_name": "command",
-    "record_version": 18
+    "record_version": 19
   },
   "receipt": {
     "ending": {
@@ -98,8 +98,8 @@
         "value": 0.0
       },
       "duration_delivery_seconds": {
-        "state": "not built",
-        "value": null
+        "state": "value",
+        "value": 0.0
       },
       "input_hash": {
         "state": "value",
@@ -142,15 +142,15 @@
         "value": null
       },
       "delivered": {
-        "state": "not built",
+        "state": "none",
         "value": null
       },
       "delivery_branch": {
-        "state": "not built",
+        "state": "none",
         "value": null
       },
       "delivery_branch_reason": {
-        "state": "not built",
+        "state": "none",
         "value": null
       },
       "exit_code": {

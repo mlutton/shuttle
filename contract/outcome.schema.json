@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle outcome record: <request id>.outcome.json",
-  "x-contract-version": 18,
+  "x-contract-version": 19,
   "description": "The record Shuttle writes when a run ends or is refused. Every receipt field is a pair of a state and a value: `value` holds the value; `none` (looked, found nothing), `cannot tell` (could not look) and `not built` (its step is not built yet) hold null. A field lists the states it can be in.",
   "type": "object",
   "properties": {
@@ -44,7 +44,7 @@
           "type": "string"
         },
         "record_version": {
-          "const": 18
+          "const": 19
         }
       },
       "required": [
@@ -145,7 +145,7 @@
               "$ref": "#/$defs/number-any-state"
             },
             "duration_delivery_seconds": {
-              "$ref": "#/$defs/number-any-state"
+              "$ref": "#/$defs/number-observed"
             },
             "input_hash": {
               "$ref": "#/$defs/hash-observed"
@@ -178,13 +178,13 @@
               "$ref": "#/$defs/unspecified-any-state"
             },
             "delivered": {
-              "$ref": "#/$defs/unspecified-any-state"
+              "$ref": "#/$defs/text-observed"
             },
             "delivery_branch": {
-              "$ref": "#/$defs/unspecified-any-state"
+              "$ref": "#/$defs/text-observed"
             },
             "delivery_branch_reason": {
-              "$ref": "#/$defs/unspecified-any-state"
+              "$ref": "#/$defs/execution.delivery_branch_reason-observed"
             },
             "exit_code": {
               "$ref": "#/$defs/integer-observed"
@@ -1486,6 +1486,73 @@
             },
             "value": {
               "type": "integer"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        }
+      ]
+    },
+    "execution.delivery_branch_reason-observed": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "value",
+            "none",
+            "cannot tell"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "state",
+        "value"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "none"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "cannot tell"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "value"
+            },
+            "value": {
+              "enum": [
+                "asked_branch",
+                "repository_destination",
+                "ending_not_ended_by_itself",
+                "asked_branch_write_failed"
+              ]
             }
           },
           "required": [

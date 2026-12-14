@@ -171,7 +171,8 @@ class Versions(unittest.TestCase):
         self.assertEqual(self.read(record(version=16))["kind"], "accepted")
         self.assertEqual(self.read(record(version=17))["kind"], "accepted")
         self.assertEqual(self.read(record(version=18))["kind"], "accepted")
-        for version in (0, 11, 19, 999999):
+        self.assertEqual(self.read(record(version=19))["kind"], "accepted")
+        for version in (0, 11, 20, 999999):
             with self.subTest(version):
                 self.assertEqual(
                     self.read(record(version=version)),
@@ -198,11 +199,11 @@ class Versions(unittest.TestCase):
             accepted(record("b", version=13, tokens_in=V(2))),
             usage.read_result("c", "file", json.dumps(record("c", version=11)).encode()),
             usage.read_result("d", "file", json.dumps(record("d", version=11)).encode()),
-            usage.read_result("e", "file", json.dumps(record("e", version=19)).encode()),
+            usage.read_result("e", "file", json.dumps(record("e", version=20)).encode()),
         ]
         out = usage.report(results, {"from": None, "to": None})
         self.assertEqual(out["counts"]["unsupported_version"], 3)
-        self.assertEqual(out["unsupported_versions"], {"11": 2, "19": 1})
+        self.assertEqual(out["unsupported_versions"], {"11": 2, "20": 1})
         self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 3)
         self.assertEqual(out["counts"]["candidates"], 5)
 

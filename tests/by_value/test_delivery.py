@@ -283,5 +283,123 @@ class TheRefusalAtTheStart(unittest.TestCase):
         )
 
 
+# (destination, ending, changed): (branch, reason), or None for nothing delivered.
+NAMED = {"kind": "branch", "branch": "work"}
+REPOSITORY = {"kind": "repository"}
+NONE = {"kind": "none"}
+TARGETS = (
+    (NAMED, "ended_by_itself", True, ("work", "asked_branch")),
+    (NAMED, "time_limit", True, ("shuttle/r-1", "ending_not_ended_by_itself")),
+    (NAMED, "memory_limit", True, ("shuttle/r-1", "ending_not_ended_by_itself")),
+    (NAMED, "stopped_from_outside", True, ("shuttle/r-1", "ending_not_ended_by_itself")),
+    (REPOSITORY, "ended_by_itself", True, ("shuttle/r-1", "repository_destination")),
+    (REPOSITORY, "time_limit", True, ("shuttle/r-1", "repository_destination")),
+    (REPOSITORY, "memory_limit", True, ("shuttle/r-1", "repository_destination")),
+    (REPOSITORY, "stopped_from_outside", True, ("shuttle/r-1", "repository_destination")),
+    (NONE, "ended_by_itself", True, None),
+    (NONE, "time_limit", True, None),
+    ({}, "ended_by_itself", True, None),
+    (NAMED, "ended_by_itself", False, None),
+    (NAMED, "time_limit", False, None),
+    (REPOSITORY, "ended_by_itself", False, None),
+    (NAMED, "execution_failed", True, None),
+    (REPOSITORY, "execution_failed", True, None),
+    (NAMED, "could_not_start", True, None),
+    (REPOSITORY, "could_not_start", True, None),
+    (NAMED, "asked_for_a_human", True, None),
+)
+
+
+class TheTargetOfADelivery(unittest.TestCase):
+    def test_each_row_of_the_table_has_its_branch_and_reason_or_nothing(self):
+        for destination, ending, changed, expected in TARGETS:
+            with self.subTest(destination=destination, ending=ending, changed=changed):
+                self.assertEqual(delivery.target(destination, ending, "r-1", changed), expected)
+
+    def test_the_reasons_are_the_four_the_contract_lists(self):
+        self.assertEqual(
+            fixed.DELIVERY_BRANCH_REASONS,
+            (
+                "asked_branch",
+                "repository_destination",
+                "ending_not_ended_by_itself",
+                "asked_branch_write_failed",
+            ),
+        )
+
+    def test_every_target_names_a_branch_git_accepts_and_a_reason_of_the_list(self):
+        for destination, ending, changed, expected in TARGETS:
+            if expected is not None:
+                self.assertIsNone(delivery.branch_name_problem(expected[0]))
+                self.assertIn(expected[1], fixed.DELIVERY_BRANCH_REASONS)
+
+
+class TheWritesToTry(unittest.TestCase):
+    def test_a_named_branch_is_followed_by_the_request_id_branch(self):
+        self.assertEqual(
+            delivery.attempts(("work", "asked_branch"), "r-1"),
+            [("work", "asked_branch"), ("shuttle/r-1", "asked_branch_write_failed")],
+        )
+
+    def test_every_other_target_is_tried_once(self):
+        for reason in ("repository_destination", "ending_not_ended_by_itself"):
+            with self.subTest(reason):
+                self.assertEqual(
+                    delivery.attempts(("shuttle/r-1", reason), "r-1"), [("shuttle/r-1", reason)]
+                )
+
+    def test_a_named_branch_that_is_there_must_be_at_the_opening_commit_to_be_written(self):
+        tips = {"work": OPENING, "other": ELSEWHERE}
+        self.assertEqual(delivery.old_value("work", "asked_branch", tips, OPENING), OPENING)
+        self.assertEqual(delivery.old_value("other", "asked_branch", tips, OPENING), OPENING)
+
+    def test_a_branch_that_is_not_there_must_not_be_there_when_written(self):
+        self.assertEqual(delivery.old_value("fresh", "asked_branch", {}, OPENING), "")
+
+    def test_the_request_id_branch_must_not_be_there_whatever_the_listing_says(self):
+        tips = {"shuttle/r-1": OPENING}
+        for reason in (
+            "repository_destination",
+            "ending_not_ended_by_itself",
+            "asked_branch_write_failed",
+        ):
+            with self.subTest(reason):
+                self.assertEqual(delivery.old_value("shuttle/r-1", reason, tips, OPENING), "")
+
+
+class TheStepResults(unittest.TestCase):
+    def test_nothing_delivered_is_empty_values_and_ok(self):
+        self.assertEqual(
+            delivery.nothing_delivered(0.5),
+            {
+                "ok": True,
+                "delivered": "",
+                "branch": "",
+                "branch_reason": "",
+                "duration_seconds": 0.5,
+            },
+        )
+
+    def test_a_delivery_names_the_commit_the_branch_and_the_reason(self):
+        self.assertEqual(
+            delivery.delivered(OPENING, "work", "asked_branch", 1.5),
+            {
+                "ok": True,
+                "delivered": OPENING,
+                "branch": "work",
+                "branch_reason": "asked_branch",
+                "duration_seconds": 1.5,
+            },
+        )
+
+    def test_a_failed_delivery_is_not_ok_and_names_what_was_tried_and_the_freeze_reference(self):
+        failed = delivery.not_delivered(["work", "shuttle/r-1"], 2.0)
+        self.assertIs(failed["ok"], False)
+        self.assertEqual(failed["duration_seconds"], 2.0)
+        for text in ("'work'", "'shuttle/r-1'", "closing commit is kept"):
+            self.assertIn(text, failed["problem"])
+        self.assertNotIn("delivered", failed)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,8 +9,9 @@ the world.
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from shuttle.core import fixed
 from shuttle.core.refusals import Found
-from shuttle.core.shapes import Document
+from shuttle.core.shapes import Document, StepResult
 
 KINDS = ("none", "repository", "branch")
 NO_DESTINATION: Document = {"kind": "none"}
@@ -187,3 +188,83 @@ def start_refusal(
             "the branch",
         }
     return None
+
+
+# Why the branch the changes went to is the one it is, as the receipt says it.
+ASKED_BRANCH, REPOSITORY_DESTINATION, ENDING_NOT_ENDED_BY_ITSELF, ASKED_BRANCH_WRITE_FAILED = (
+    fixed.DELIVERY_BRANCH_REASONS
+)
+
+# The endings of a run that reached the closing freeze; any other ending delivers nothing.
+_ENDED_BY_ITSELF = "ended_by_itself"
+_NOT_ENDED_BY_ITSELF = ("time_limit", "memory_limit", "stopped_from_outside")
+
+
+def target(
+    destination: Mapping[str, Any], ending: str, request_id: str, changed: bool
+) -> tuple[str, str] | None:
+    """The branch a run's changes go to and why, or None when nothing is delivered: a destination
+    of none, a run that changed nothing, and an ending that is neither the tool's own nor one of
+    the three that stop it. A named branch takes only the changes of a run that ended by itself;
+    any other ending, and a destination of the repository alone, go to the branch of the request
+    id."""
+    kind = destination.get("kind", "none")
+    if kind == "none" or not changed:
+        return None
+    if ending != _ENDED_BY_ITSELF and ending not in _NOT_ENDED_BY_ITSELF:
+        return None
+    if kind == "repository":
+        return request_id_branch(request_id), REPOSITORY_DESTINATION
+    if ending == _ENDED_BY_ITSELF:
+        return str(destination["branch"]), ASKED_BRANCH
+    return request_id_branch(request_id), ENDING_NOT_ENDED_BY_ITSELF
+
+
+def attempts(chosen: tuple[str, str], request_id: str) -> list[tuple[str, str]]:
+    """The writes to try, in order, as (branch, reason) for a target `target` gave. A write to the
+    named branch that fails is followed by one to the branch of the request id; every other
+    target is tried once."""
+    branch, reason = chosen
+    if reason == ASKED_BRANCH:
+        return [chosen, (request_id_branch(request_id), ASKED_BRANCH_WRITE_FAILED)]
+    return [chosen]
+
+
+def old_value(branch: str, reason: str, branch_tips: Mapping[str, str], opening_commit: str) -> str:
+    """What the branch must be for the write to be made: the opening commit for a named branch
+    that exists, and the empty value, which git reads as "must not exist", for a branch that is
+    not there and for every branch of the request id (nothing may be there already)."""
+    if reason == ASKED_BRANCH and branch in branch_tips:
+        return opening_commit
+    return ""
+
+
+def nothing_delivered(seconds: float) -> StepResult:
+    return {
+        "ok": True,
+        "delivered": "",
+        "branch": "",
+        "branch_reason": "",
+        "duration_seconds": seconds,
+    }
+
+
+def delivered(commit: str, branch: str, reason: str, seconds: float) -> StepResult:
+    return {
+        "ok": True,
+        "delivered": commit,
+        "branch": branch,
+        "branch_reason": reason,
+        "duration_seconds": seconds,
+    }
+
+
+def not_delivered(wanted: Sequence[str], seconds: float) -> StepResult:
+    """The step that could not write the changes anywhere it tried; `wanted` are the branches."""
+    names = ", ".join(repr(name[:80]) for name in wanted)
+    return {
+        "ok": False,
+        "duration_seconds": seconds,
+        "problem": f"the delivery failed (git did not write {names}); the closing commit is kept "
+        "at its freeze reference, which still leads to the work",
+    }
