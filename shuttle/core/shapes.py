@@ -963,6 +963,9 @@ class GitOperations:
     look_at_package: Callable[
         [str, Mapping[str, str]], PackageFacts
     ]  # (package folder, environment): looks only, changes nothing, runs no filter; OSError when git cannot be run or cannot answer
+    freeze_reference_there: Callable[
+        [str, Mapping[str, str], str], bool
+    ]  # (place, environment, reference under `refs/shuttle/freeze/`): whether the repository holds that exact reference or one below its name. Looks only; OSError when git cannot answer, ValueError for a name not under that prefix
     branch_tips: Callable[
         [str, Mapping[str, str]], dict[str, str]
     ]  # (place, environment): each branch of the repository (its name without `refs/heads/`) and the commit it leads to. Looks only; OSError when git cannot answer or answers in a shape not asked for

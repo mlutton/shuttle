@@ -99,6 +99,21 @@ def _memory_cap_check(world: Operations, raw: Document) -> Found | None:
     return refusals.check_memory_cap(named, held)
 
 
+def _freeze_reference_check(
+    world: Operations, raw: Document, looked: LookedPlace | None
+) -> Found | None:
+    """The refusal when the repository holds the closing reference of this request id. Asked only
+    when the place check has nothing to say against the place, so a refused place gets no git
+    call beyond today's."""
+    if looked is None:
+        return None
+    environment = place.git_environment(world.environment.read_variable("PATH"))
+    there = world.git.freeze_reference_there(
+        looked["at"], environment, place.freeze_reference(raw["request_id"])
+    )
+    return place.check_freeze_reference(raw["request_id"], there)
+
+
 def _destination_check(
     world: Operations, raw: Document, looked: LookedPlace | None
 ) -> Found | None:
@@ -141,6 +156,7 @@ def run_input_checks(world: Operations, raw: Document) -> list[Found | None]:
             the_paths.resolved_place(world, raw),
         ),
         place_refusal := place.check_place(raw.get("place"), looked),
+        None if place_refusal else _freeze_reference_check(world, raw, looked),
         None if place_refusal else _destination_check(world, raw, looked),
         _memory_cap_check(world, raw),
     ]

@@ -245,6 +245,10 @@ class RealHarness:
         )
         return [tuple(line.split(" ")) for line in listing.splitlines()]
 
+    def drop_references(self, where):
+        for line in self.references(where):
+            real_place.git(where, "update-ref", "-d", line[0])
+
     def parent_of(self, where, commit):
         return real_place.git(where, "rev-parse", f"{commit}^")
 

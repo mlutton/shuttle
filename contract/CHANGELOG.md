@@ -4,6 +4,17 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 19, exit codes 1: a reused request id is refused
+
+No shape changed and no version rose. A request whose id already has its closing reference,
+`refs/shuttle/freeze/<request id>`, in the place's repository is refused before anything starts, in
+the run and the check form, with the reason `request_id_branch_exists` (already in the list of
+reasons, with the failed step `input_check`; delivery uses the same reason for the branch
+`shuttle/<request id>`). The closing freeze creates its reference only when none is there, so an
+earlier run's reference is never moved. A caller that sent two requests with one id and two records
+locations now gets the refusal for the second. A new sample, `samples/outcomes/refused-request-id-reused.json`,
+shows it.
+
 ## input 5, record 19, exit codes 1
 
 A run's changes are delivered to a branch of the repository now, as the destination the request

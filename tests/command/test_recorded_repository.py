@@ -71,6 +71,88 @@ class TheFreezeIsToldWhereTheRepositoryIs(unittest.TestCase):
         self.assertFalse(os.path.exists(marker))
 
 
+class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
+    """The freeze script on real git: create if absent, never move, never write through a link."""
+
+    REFERENCE = "refs/shuttle/freeze/r-1"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = os.path.realpath(tmp.name)
+        self.caller = os.path.join(root, "caller")
+        self.place = os.path.join(root, "place")
+        real_place.make_checkout(self.caller)
+        self.opening = real_place.make_linked_checkout(self.caller, self.place)
+        self.common = os.path.join(self.caller, ".git")
+
+    def freeze(self):
+        environment = {
+            **git_place.git_environment(os.environ["PATH"]),
+            "GIT_DIR": os.path.realpath(git(self.place, "rev-parse", "--absolute-git-dir")),
+            "GIT_COMMON_DIR": self.common,
+            "GIT_WORK_TREE": self.place,
+        }
+        return subprocess.run(
+            [
+                "sh",
+                "-c",
+                git_place.FREEZE_SCRIPT,
+                "sh",
+                self.place,
+                self.opening,
+                self.REFERENCE,
+                "m",
+            ],
+            env=environment,
+            capture_output=True,
+            timeout=60,
+        )
+
+    def lead_to(self):
+        return git(self.caller, "rev-parse", "--verify", "--quiet", self.REFERENCE, check=False)
+
+    def test_an_absent_reference_is_made(self):
+        real_place.write(self.place, "one.txt", "1\n")
+        done = self.freeze()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotEqual(self.lead_to(), "")
+
+    def test_a_reference_that_is_there_is_not_moved_and_the_freeze_fails(self):
+        real_place.write(self.place, "one.txt", "1\n")
+        self.assertEqual(self.freeze().returncode, 0)
+        first = self.lead_to()
+        real_place.write(self.place, "two.txt", "2\n")
+        done = self.freeze()
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.lead_to(), first)
+
+    def test_a_symbolic_reference_at_the_name_is_not_written_through(self):
+        git(self.caller, "symbolic-ref", self.REFERENCE, "refs/heads/not-made")
+        real_place.write(self.place, "one.txt", "1\n")
+        self.assertNotEqual(self.freeze().returncode, 0)
+        self.assertEqual(
+            git(
+                self.caller, "rev-parse", "--verify", "--quiet", "refs/heads/not-made", check=False
+            ),
+            "",
+        )
+
+    def test_a_reference_file_git_cannot_read_is_not_replaced_and_the_freeze_fails(self):
+        for text in ("garbage\n", ""):
+            with self.subTest(text=text):
+                real_place.write(self.common, self.REFERENCE, text)
+                real_place.write(self.place, "one.txt", "1\n")
+                self.assertNotEqual(self.freeze().returncode, 0)
+                with open(os.path.join(self.common, self.REFERENCE)) as f:
+                    self.assertEqual(f.read(), text)
+
+    def test_files_equal_to_the_opening_commit_make_no_reference_and_succeed(self):
+        done = self.freeze()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.lead_to(), "")
+
+
 class TheCallsOfAPlace(real_run.RealRun):
     def logging_git(self):
         """A folder holding a `git` that writes each call down and passes it on."""

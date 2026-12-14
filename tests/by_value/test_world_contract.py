@@ -166,6 +166,9 @@ class SimulatedHarness:
     def references(self, where):
         return sorted(self.world.refs.items())
 
+    def drop_references(self, where):
+        self.world.refs.clear()
+
     def parent_of(self, where, commit):
         return self.world.commits[commit]["parent"]
 
