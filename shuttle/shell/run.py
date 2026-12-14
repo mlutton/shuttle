@@ -48,6 +48,7 @@ from shuttle.shell import (
     box_not_empty,
     closing_call,
     closing_freeze,
+    delivery,
     gates,
     input_checks,
     inside_area,
@@ -62,7 +63,6 @@ from shuttle.shell import (
     session_record,
     set_up_run_area,
     setup_call,
-    stand_ins,
     stop_and_confirm_empty,
     tear_down,
     the_driver,
@@ -330,13 +330,6 @@ def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:
     state["instruction_reply_found"] = found
 
 
-def step_deliver(state: RunState) -> None:  # stand-in
-    state["stand_ins"]["delivery"] = stand_ins.deliver(
-        None, state["stand_ins"].get("closing_freeze")
-    )
-    state["facts"]["delivery"] = decisions.result_status(state["stand_ins"]["delivery"])
-
-
 def _full_receipt(state: RunState, decision: Decision) -> Receipt:
     facts, world = state["facts"], state["world"]
     if not state.get("instruction_sent") and "setup_comparison" in state:
@@ -458,7 +451,7 @@ STEPS = (
     ("stop_everything_and_confirm_empty", stop_and_confirm_empty.step),
     ("observe", step_observe),
     ("take_closing_freeze", closing_freeze.step),
-    ("deliver", step_deliver),
+    ("deliver", delivery.step),
     ("ask_the_closing_call", closing_call.step),
     ("move_kept_files", move_kept_files.step),
     ("tear_down", tear_down.step),
@@ -566,7 +559,7 @@ def run_steps(
 
     The table is plain data: the order of a run and the function each step is. It is an
     argument so a by-value test can put a step that fails where one of the placeholder steps
-    (gates, set-up, fingerprints, stop confirmation, closing, delivery, tidying, tear-down)
+    (gates, set-up, fingerprints, stop confirmation, closing, tidying, tear-down)
     stands: they touch nothing, so no operation can be made to fail inside them.
     """
     state: RunState = {

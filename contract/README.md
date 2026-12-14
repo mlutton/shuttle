@@ -46,9 +46,8 @@ is not built yet) hold null. `outcome.schema.json` gives each field the states i
 the type of its value. The ending is one of the endings listed there, with the reasons each may
 name under `x-reasons-by-ending` (which the validator does not enforce).
 
-Some fields have no value type yet: `observed_runtime`, `delivered`, `delivery_branch`,
-`delivery_branch_reason`, `peak_memory_bytes`, `processor_time_seconds`, `files_list_kept_file`,
-`load_lists_kept_file` and `refused_actions`. Nothing gives them a value today, and a caller must
+Some fields have no value type yet: `observed_runtime`, `peak_memory_bytes`,
+`processor_time_seconds`, `files_list_kept_file`, `load_lists_kept_file` and `refused_actions`. Nothing gives them a value today, and a caller must
 not rely on one. What they can hold is their states, which `outcome.schema.json` lists for each:
 `none`, `cannot tell` or `not built`, depending on the field.
 

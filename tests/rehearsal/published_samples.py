@@ -108,6 +108,29 @@ def _stop_not_confirmed():
     return doc, world
 
 
+def _leaves_a_file(world):
+    world.on_call(
+        "processes.wait", lambda: world.put_file(f"{scene.PLACE}/made.txt", "made"), nth=1
+    )
+
+
+def _delivered_to_a_branch():
+    doc = scene.document(destination={"kind": "branch", "branch": "work"})
+    world = scene.scene(doc)
+    world.point_branch_at(scene.PLACE, "work", world.places[scene.PLACE]["head"])
+    _leaves_a_file(world)
+    return doc, world
+
+
+def _delivered_to_the_request_id_branch():
+    doc = scene.document(destination={"kind": "branch", "branch": "work"})
+    world = scene.scene(doc)
+    world.point_branch_at(scene.PLACE, "work", world.places[scene.PLACE]["head"])
+    world.program("tool", times_out=True)
+    _leaves_a_file(world)
+    return doc, world
+
+
 def _refused():
     doc = scene.document(no_such_field=1)
     return doc, scene.scene(doc)
@@ -124,6 +147,8 @@ _RUNS = (
         "statement_in_closing_call-ended-by-itself",
         lambda: _with_statement("statement_in_closing_call"),
     ),
+    ("delivered-to-a-branch", _delivered_to_a_branch),
+    ("delivered-to-the-request-id-branch", _delivered_to_the_request_id_branch),
     ("time-limit", _time_limit),
     ("memory-limit", _memory_limit),
     ("stopped-from-outside", _stopped),

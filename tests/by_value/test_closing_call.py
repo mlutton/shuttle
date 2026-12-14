@@ -615,6 +615,46 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
             (got["ending"]["ending"], got["ending"]["reason"]), ("stopped_from_outside", "signal")
         )
 
+    def test_a_signal_before_delivery_sends_the_work_to_the_request_id_branch_not_the_named_one(
+        self,
+    ):
+        world = asked_thrice(doc=document(destination={"kind": "branch", "branch": "work"}))
+        head = world.make_place(scenes.PLACE, {"README": "x\n"})
+        world.point_branch_at(scenes.PLACE, "work", head)
+
+        def changed_and_stopped():
+            world.put_file(f"{scenes.PLACE}/made.txt", "made")
+            world.deliver("SIGTERM")
+
+        world.on_call("git.freeze", changed_and_stopped, nth=2)
+        receipt, got = self.run_it(world)
+        self.assertEqual(
+            (got["ending"]["ending"], got["ending"]["reason"]), ("stopped_from_outside", "signal")
+        )
+        self.assertEqual(
+            [call[0][2] for call in world.calls("git.update_ref")], ["refs/heads/shuttle/inj-1"]
+        )
+        self.assertEqual(world.places[scenes.PLACE]["refs"]["work"], head)
+        self.assertEqual(
+            (got["execution"]["delivery_branch"], got["execution"]["delivery_branch_reason"]),
+            ("shuttle/inj-1", "ending_not_ended_by_itself"),
+        )
+
+    def test_a_signal_during_the_delivery_write_leaves_the_named_branch_written_and_the_run_stopped(
+        self,
+    ):
+        world = asked_thrice(doc=document(destination={"kind": "branch", "branch": "work"}))
+        head = world.make_place(scenes.PLACE, {"README": "x\n"})
+        world.point_branch_at(scenes.PLACE, "work", head)
+        world.on_call("git.freeze", lambda: world.put_file(f"{scenes.PLACE}/made.txt", "m"), nth=2)
+        world.on_call("git.update_ref", lambda: world.deliver("SIGTERM"), nth=1)
+        receipt, got = self.run_it(world)
+        self.assertEqual(
+            (got["ending"]["ending"], got["ending"]["reason"]), ("stopped_from_outside", "signal")
+        )
+        self.assertEqual(got["execution"]["delivery_branch"], "work")
+        self.assertEqual(got["execution"]["delivery_branch_reason"], "asked_branch")
+
     def test_a_reply_in_the_wrong_shape_is_kept_and_recorded_as_such_and_the_work_stands(self):
         world = asked_thrice(
             closing={"output": closing_events("I am done and have nothing to add.")}

@@ -6,8 +6,9 @@ request id is claimed, an outcome record exists.
 
 Where an operation is the way into a step (a step that looks at the environment, starts a
 process, polls it, stops the boundary), the failure is made in the operation. Six of the steps
-of a run are placeholders that touch nothing (set-up, observing, delivery, tidying, tear-down,
-and the write step itself raising outside its own guard), and the
+of a run are reached through the table (set-up, observing, delivery, tidying, tear-down,
+and the write step itself raising outside its own guard; delivery is a real step, but it
+touches the repository only for a request that names a destination), and the
 gates step touches nothing when the document names no gate (a gate is reached through
 `processes.start` in test_refusal_flow.py); no operation can be made to fail inside them, so those
 points are reached by passing

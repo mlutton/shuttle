@@ -12,11 +12,13 @@ hosted runner sets it).
 The executor is given the instruction and the notice on its standard input, and the run area made
 for it (in a temporary folder of the test's own) is there while it runs and gone at the end.
 
-The statement (#48) is left by the script before it hangs, at the path in the run area the notice
+The statement is left by the script before it hangs, at the path in the run area the notice
 gives it, and reads "right shape"; it is kept beside the records and copied to the document's
 statement location, which the executor is never told.
 
-#47 (delivery) extends this test when its piece becomes real; it does not add one of its own.
+Delivery is in this test too and has no second one: the request names a branch of the caller's
+repository as its destination, the run ends at its time limit, and the changes are found on the
+branch of the request id, the named branch being left where it was.
 """
 
 import ast
@@ -91,6 +93,8 @@ class AScriptThatHangsEndsAsTimeLimit(real_run.RealRun):
         real_place.make_checkout(callers)
         doc["place"] = linked
         head = real_place.make_linked_checkout(callers, doc["place"])
+        real_place.git(callers, "branch", "work")  # at the opening commit, as a destination must be
+        doc["destination"] = {"kind": "branch", "branch": "work"}
         doc["references"] = [  # an input check that passes
             {
                 "name": "runbook",
@@ -139,6 +143,16 @@ class AScriptThatHangsEndsAsTimeLimit(real_run.RealRun):
         self.assertEqual(
             (saw["files_added"], saw["files_changed"], saw["files_deleted"]), (2, 0, 0)
         )
+        # a run that did not end by itself leaves the branch it named alone: its changes are on the
+        # branch of the request id, which holds the closing commit
+        self.assertEqual(
+            (saw["delivered"], saw["delivery_branch"], saw["delivery_branch_reason"]),
+            (saw["fingerprint_after"], "shuttle/r-1", "ending_not_ended_by_itself"),
+        )
+        self.assertEqual(
+            real_place.git(callers, "rev-parse", "shuttle/r-1"), saw["fingerprint_after"]
+        )
+        self.assertEqual(real_place.git(callers, "rev-parse", "work"), head)
         self.assertEqual(self.processes_with(marker), 0)  # the child the script started is gone
         self.assertNotEqual(self.scope_state(), "active")
         self.assertTrue(os.path.exists(asked))  # the gate was asked, said yes, and the run went on

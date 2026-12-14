@@ -17,10 +17,17 @@ STAND_INS = {
         "opening_fingerprint",
         "stop_confirmation",
         "closing_freeze",
-        "delivery",
         "kept_files",
         "teardown",
     )
+}
+# delivery is a built step: here, one that delivered nothing
+STAND_INS["delivery"] = {
+    "ok": True,
+    "delivered": "",
+    "branch": "",
+    "branch_reason": "",
+    "duration_seconds": 0.0,
 }
 
 
@@ -169,7 +176,6 @@ class BuildReceipt(unittest.TestCase):
             "fingerprint_before",
             "fingerprint_after",
             "changed_nothing",
-            "delivered",
             "duration_gates_seconds",
             "teardown_failure",
             "peak_memory_bytes",
@@ -182,7 +188,7 @@ class BuildReceipt(unittest.TestCase):
 
     def test_not_built_and_cannot_tell_differ_in_one_receipt(self):
         receipt = core.build_receipt(ENDED, ran_facts())
-        self.assertEqual(receipt["execution"]["delivered"]["state"], fixed.NOT_BUILT)
+        self.assertEqual(receipt["execution"]["changed_nothing"]["state"], fixed.NOT_BUILT)
         driver = receipt["executor_driver"]
         self.assertEqual(driver["tool_made_own_commits"]["state"], fixed.CANNOT_TELL)
 
@@ -431,7 +437,7 @@ LAUNCHED_RUN = {
         "duration_opening_freeze_seconds": "not built",
         "duration_executor_seconds": "value",
         "duration_closing_freeze_seconds": "not built",
-        "duration_delivery_seconds": "not built",
+        "duration_delivery_seconds": "value",
         "input_hash": "value",
         "reference_hashes": "none",
         "fingerprint_before": "not built",
@@ -442,9 +448,9 @@ LAUNCHED_RUN = {
         "files_changed": "not built",
         "files_deleted": "not built",
         "files_list_kept_file": "not built",
-        "delivered": "not built",
-        "delivery_branch": "not built",
-        "delivery_branch_reason": "not built",
+        "delivered": "none",
+        "delivery_branch": "none",
+        "delivery_branch_reason": "none",
         "exit_code": "value",
         "signal": "none",
         "peak_memory_bytes": "not built",

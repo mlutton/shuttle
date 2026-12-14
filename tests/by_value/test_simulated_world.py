@@ -95,6 +95,7 @@ CALLS = {
     "git.branch_tips": ("/place", {}),
     "git.checked_out_branches": ("/place", {}),
     "git.symbolic_branches": ("/place", {}, ["work"]),
+    "git.update_ref": ("/place", {}, "refs/heads/work", "a" * 40, ""),
     "git.freeze": (
         [
             "systemd-run",

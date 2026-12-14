@@ -17,7 +17,7 @@ OLDEST_INPUT_VERSION = 2
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 18
+RECORD_VERSION = 19
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -45,6 +45,13 @@ SETUP_NOT_ASKED = (
 
 # How the statement was asked for (`shuttle.core.parts`). A kind that expects none has no entry.
 STATEMENT_ASKED_BY = ("closing_call", "single_call")
+# Why the branch the changes went to is the one it is (`shuttle.core.delivery`).
+DELIVERY_BRANCH_REASONS = (
+    "asked_branch",
+    "repository_destination",
+    "ending_not_ended_by_itself",
+    "asked_branch_write_failed",
+)
 # Why the closing call was not made, from the first reason that applies (`parts.closing_decision`).
 CLOSING_NOT_ASKED = (
     "kind_without_closing_call",
@@ -330,7 +337,7 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "duration_opening_freeze_seconds": ("number", STATES),
         "duration_executor_seconds": ("number", _SEEN),
         "duration_closing_freeze_seconds": ("number", STATES),
-        "duration_delivery_seconds": ("number", STATES),
+        "duration_delivery_seconds": ("number", _SEEN),
         "input_hash": ("hash", _SEEN),
         "reference_hashes": ("hashes", _SEEN),
         "fingerprint_before": ("text", STATES),
@@ -341,9 +348,9 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "files_changed": ("integer", STATES),
         "files_deleted": ("integer", STATES),
         "files_list_kept_file": ("unspecified", STATES),
-        "delivered": ("unspecified", STATES),
-        "delivery_branch": ("unspecified", STATES),
-        "delivery_branch_reason": ("unspecified", STATES),
+        "delivered": ("text", _SEEN),
+        "delivery_branch": ("text", _SEEN),
+        "delivery_branch_reason": ("text", _SEEN),
         "exit_code": ("integer", _SEEN),
         "signal": ("text", _SEEN),
         "peak_memory_bytes": ("unspecified", STATES),

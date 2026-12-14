@@ -5,6 +5,7 @@ environment every git call is given, the freeze's command, and what the freeze's
 Nothing here runs git or a process.
 """
 
+import json
 import unittest
 
 from shuttle.core import boundary, fixed, place
@@ -301,7 +302,7 @@ class TheOpeningResult(unittest.TestCase):
 
 class TheFreezeCommand(unittest.TestCase):
     def argv(self, where="/p", opening=COMMIT):
-        return place.freeze_argv("scope-1", 2.5, where, opening, "req-1")
+        return place.freeze_argv("scope-1", 2.5, where, opening, "req-1", "t-1", 1)
 
     @staticmethod
     def inside(argv):
@@ -323,6 +324,24 @@ class TheFreezeCommand(unittest.TestCase):
         self.assertEqual(inside[6], "refs/shuttle/freeze/req-1")
         self.assertIn("req-1", inside[7])
         self.assertEqual(len(inside), 8)
+
+    def test_the_message_holds_the_request_id_the_thread_and_the_round_in_a_fixed_form(self):
+        self.assertEqual(
+            place.freeze_message("req-1", "thread-9", 3),
+            "shuttle: the files of the place at the end of a request\n"
+            'request: "req-1"\nthread: "thread-9"\nround: 3',
+        )
+        self.assertEqual(self.inside(self.argv())[7], place.freeze_message("req-1", "t-1", 1))
+
+    def test_a_value_cannot_add_a_line_or_a_field_to_the_message(self):
+        for thread in ("a\nround: 99", 'a"\nrequest: "x', "a\r\nb", "line\u2028break", "\x00", "é"):
+            with self.subTest(thread):
+                lines = place.freeze_message("req-1", thread, 1).split("\n")
+                self.assertEqual(len(lines), 4)
+                self.assertEqual(
+                    [line.partition(":")[0] for line in lines[1:]], ["request", "thread", "round"]
+                )
+                self.assertEqual(json.loads(lines[2].partition(": ")[2]), thread)
 
     def test_a_place_with_awkward_characters_arrives_whole(self):
         for where in (*AWKWARD, "/a b/$HOME", "/$$x", "/${X}%h%n\\", "/-rf", "/new\nline"):
@@ -419,7 +438,7 @@ class TheScopeToolIsToldNotToExpand(unittest.TestCase):
     def test_the_freeze_s_place_reaches_the_scope_as_given(self):
         for where in ("/p$HOME", "/p", "/$$", "/${X}%h\\"):
             with self.subTest(where):
-                argv = place.freeze_argv("n", 1, where, COMMIT, "req-1")
+                argv = place.freeze_argv("n", 1, where, COMMIT, "req-1", "t-1", 1)
                 inside = self.assert_told_not_to_expand(argv)
                 self.assertEqual(inside[:4], ["sh", "-c", place.FREEZE_SCRIPT, "sh"])
                 self.assertEqual(inside[4], where)

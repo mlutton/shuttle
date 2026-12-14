@@ -1429,6 +1429,8 @@ class ContractCases:
             where,
             opening,
             request_id,
+            "thread-1",
+            1,
         )
         return self.means.freeze_folder(command, harness.freeze_environment())
 

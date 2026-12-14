@@ -196,6 +196,20 @@ def _decide_after_launch(f: Mapping[str, object]) -> Decision:
     return _decision(ending, reason)
 
 
+def ending_at_delivery(
+    facts: Mapping[str, object], stop_signal_seen: bool, statement_by_closing_call: bool
+) -> str:
+    """The ending the run has when delivery runs. It is what the wait ended on, and a run whose
+    statement is asked for by a closing call that was stopped by a signal seen before that call
+    would be made is `stopped_from_outside`, as `_decide_after_launch` says once the closing call
+    step has looked. A stop that arrives during delivery or the closing call comes later and is
+    not known here."""
+    wait = str(facts.get("wait"))
+    if wait == "exited" and stop_signal_seen and statement_by_closing_call:
+        return "stopped_from_outside"
+    return _ENDING_OF_WAIT.get(wait, ("ended_by_itself", fixed.NONE))[0]
+
+
 def check_decision(decision: Mapping[str, object]) -> list[str]:
     """Problems with a decision, judged against the fixed list. Empty when fine.
 

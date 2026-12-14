@@ -113,7 +113,7 @@ class WhatFinishReports(AScopeInTheWorld):
 
     def test_a_blocking_operation_has_no_process_and_so_no_status_or_report(self):
         scope = self.scope("freeze")
-        scope.begin(FreezeRun(30, "/place", "a" * 40, "req-1", {}))
+        scope.begin(FreezeRun(30, "/place", "a" * 40, "req-1", {}, "t-1", 1))
         ended = scope.finish()
         self.assertEqual((ended.returncode, ended.report, ended.stop_sent), (None, "", True))
 

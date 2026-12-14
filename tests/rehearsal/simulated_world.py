@@ -274,6 +274,11 @@ class SimulatedWorld:
                         "branch_tips": self._branch_tips,
                         "checked_out_branches": self._checked_out_branches,
                         "symbolic_branches": self._symbolic_branches,
+                        **(
+                            {"update_ref": self._update_ref}
+                            if "update_ref" in {f.name for f in dataclasses.fields(GitOperations)}
+                            else {}
+                        ),
                     }
                     if "branch_tips" in {f.name for f in dataclasses.fields(GitOperations)}
                     else {}
@@ -1275,6 +1280,35 @@ class SimulatedWorld:
         if held is None or held.get("refs_unreadable"):
             raise OSError("git cannot list the branches")
         return [name for name in names if name in held.get("symbolic", [])]
+
+    def _update_ref(self, place, environment, reference, new, old):
+        """The one write of delivery: the place's `refs`, with the old value checked as git checks
+        it (the empty value means the branch must not be there). A branch that cannot be made
+        beside one that is there (`shuttle` and `shuttle/r-1`) is refused, as git refuses it; the
+        place may be marked `write_fails`, as a repository git cannot write to."""
+        self._enter("git.update_ref", place, dict(environment), reference, new, old)
+        if not reference.startswith("refs/heads/") or not re.fullmatch(
+            r"[0-9a-f]{40}|[0-9a-f]{64}", new
+        ):
+            raise ValueError("not a branch reference and a commit id")
+        if old and not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", old):
+            raise ValueError("the old value is neither a commit id nor empty")
+        held = self.places.get(place)
+        if held is None or held.get("write_fails"):
+            raise OSError("git cannot write the reference")
+        branch = reference[len("refs/heads/") :]
+        if branch in held.get("symbolic", []):
+            raise OSError("the reference is a link to another")
+        refs = held.setdefault("refs", {})
+        if (old or None) != refs.get(branch):
+            raise OSError("the reference is not what it was expected to be")
+        if any(
+            branch.startswith(f"{other}/") or other.startswith(f"{branch}/")
+            for other in refs
+            if other != branch
+        ):
+            raise OSError("git cannot make this reference beside one that is there")
+        refs[branch] = new
 
     def _commits_beyond(self, place, environment, tips):
         self._enter("git.commits_beyond", place, dict(environment), list(tips))

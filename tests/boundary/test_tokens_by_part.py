@@ -28,7 +28,6 @@ ORDINARY_NOT_A_VALUE = {
     "delivered",
     "delivery_branch",
     "delivery_branch_reason",
-    "duration_delivery_seconds",
     "files_list_kept_file",
     "instruction_statement_file_kept",
     "observed_runtime",

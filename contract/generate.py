@@ -373,6 +373,7 @@ _WORDS = {
     ("ending", "reason"): fixed.REASONS,
     ("ending", "failed_step"): fixed.STEPS,
     ("execution", "statement_asked_by"): fixed.STATEMENT_ASKED_BY,
+    ("execution", "delivery_branch_reason"): fixed.DELIVERY_BRANCH_REASONS,
 }
 
 
@@ -497,6 +498,9 @@ def _samples():
         if scenario.name == f"{kind}-ended-by-itself":
             files[f"samples/requests/{kind}.json"] = _text(scenario.document)
             files[f"samples/request-records/{kind}.json"] = scenario.request_record
+        if "destination" in scenario.document:  # a request that names where its changes go
+            files[f"samples/requests/{scenario.name}.json"] = _text(scenario.document)
+            files[f"samples/request-records/{scenario.name}.json"] = scenario.request_record
     for name, shape in published_samples.SHAPE_SAMPLES:
         files[f"samples/shapes/{name}.json"] = _text(
             {

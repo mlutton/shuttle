@@ -14,6 +14,7 @@ own repository configuration are overridden the same way (git reads configuratio
 `GIT_CONFIG_COUNT` last).
 """
 
+import json
 import re
 from collections.abc import Sequence
 
@@ -366,12 +367,28 @@ def freeze_reference(request_id: str) -> str:
     return f"refs/shuttle/freeze/{request_id}"
 
 
-def freeze_message(request_id: str) -> str:
-    return f"shuttle: the files of the place at the end of request {request_id}"
+def freeze_message(request_id: str, thread: str, round_number: int) -> str:
+    """The closing commit's message: one fixed line, then the request id, the thread and the round,
+    each on a line of its own. Every value is written with `json.dumps`, so a value cannot add a
+    line or a field of its own."""
+    return "\n".join(
+        (
+            "shuttle: the files of the place at the end of a request",
+            f"request: {json.dumps(request_id)}",
+            f"thread: {json.dumps(thread)}",
+            f"round: {json.dumps(round_number)}",
+        )
+    )
 
 
 def freeze_argv(
-    scope: str, limit_seconds: float, place: str, opening: str, request_id: str
+    scope: str,
+    limit_seconds: float,
+    place: str,
+    opening: str,
+    request_id: str,
+    thread: str,
+    round_number: int,
 ) -> list[str]:
     """The command that runs the freeze in a scope of its own with the limit on the scope.
 
@@ -390,7 +407,7 @@ def freeze_argv(
             place,
             opening,
             freeze_reference(request_id),
-            freeze_message(request_id),
+            freeze_message(request_id, thread, round_number),
         ],
     )
 

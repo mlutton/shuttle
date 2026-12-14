@@ -4,6 +4,45 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 19, exit codes 1
+
+A run's changes are delivered to a branch of the repository now, as the destination the request
+named says. The request document is unchanged. What a caller must do:
+
+- **Accept record version 19.** Four receipt fields hold a value that was `not built` before:
+  - `delivered`: the commit written to a branch (the run's closing commit, which is
+    `fingerprint_after`), or `none` when nothing was delivered. A run delivers nothing when its
+    destination is `none`, when it changed nothing, and when it did not reach delivery
+    (`could_not_start`, and `execution_failed` from an unconfirmed stop or a failed closing
+    freeze). A run whose delivery failed (`delivery_failed`) reads `cannot tell`.
+  - `delivery_branch`: the branch the commit was written to, without `refs/heads/`, or `none`.
+  - `delivery_branch_reason`: why that branch, one of:
+    - `asked_branch`: the named branch.
+    - `repository_destination`: the destination was the repository alone, so the branch of the
+      request id.
+    - `ending_not_ended_by_itself`: a named branch takes only the changes of a run that ended by
+      itself, so a run that hit a time limit or a memory limit, or was stopped from outside while
+      the tool ran, goes to the branch of the request id. In a run whose statement is asked for by
+      a closing call, a stop seen before delivery goes to the branch of the request id too. A stop
+      that arrives while delivery's git calls run, or during the closing call, is not known when
+      the branch is chosen: the named branch may already hold the commit of a run whose ending is
+      `stopped_from_outside`.
+    - `asked_branch_write_failed`: the write to the named branch failed, for instance because the
+      branch moved after the run began, so the changes went to the branch of the request id.
+    It is `none` when nothing was delivered.
+  - `duration_delivery_seconds`: the seconds the step took.
+  Each is `value`, `none` or `cannot tell`; none of them is `not built` any more.
+- **Read `shuttle/<request id>`** for the changes of a run whose receipt says so. Nothing is ever
+  pushed to a remote; the branch is in the repository the place belongs to.
+- **Expect `delivery_failed` to be written.** The ending `execution_failed` with the reason
+  `delivery_failed` and the failed step `delivery` was already on the published list; now a run
+  writes it when its changes could not be written to the branch it named or to
+  `shuttle/<request id>`. `fingerprint_after` is recorded and the reference
+  `refs/shuttle/freeze/<request id>` still leads to the commit.
+- **Commit ids a run makes change.** The closing commit's message now names the request id, the
+  thread and the round, each written as JSON text on a line of its own, so a commit made by this
+  version differs from the one an earlier version made for the same files.
+
 ## input 5, record 18, exit codes 1
 
 A request can name a destination for the changeset: a branch, the repository alone, or none. This
