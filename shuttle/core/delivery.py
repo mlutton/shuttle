@@ -23,7 +23,6 @@ _REFUSED_CHARACTERS = frozenset(" ~^:?*[\\\x7f")
 
 
 def destination_of(raw: Mapping[str, Any]) -> Document:
-    """The destination a document asks for: the one it names, or none."""
     named = raw.get("destination")
     return named if isinstance(named, dict) else NO_DESTINATION
 
@@ -35,7 +34,6 @@ def request_id_branch(request_id: str) -> str:
 
 
 def shape_problem(destination: object) -> tuple[str, str] | None:
-    """(reason, problem) when the destination is not one of the three forms, else None."""
     if not isinstance(destination, dict):
         return "missing_setting", "destination must be an object"
     unknown = sorted(set(destination) - {"kind", "branch"})
@@ -99,7 +97,6 @@ def _git_rules_problem(name: str) -> str | None:
 
 
 def not_valid(name: str) -> Found | None:
-    """The refusal `destination_not_valid` for a branch name that may not be used, else None."""
     problem = branch_name_problem(name)
     if problem is None:
         return None

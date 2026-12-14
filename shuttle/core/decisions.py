@@ -629,7 +629,6 @@ def _standard_settings_refusal(raw: Document) -> tuple[str, str] | None:
 
 
 def _destination_refusal(raw: Document) -> tuple[str, str] | None:
-    """The shape of the destination, and a branch name no run could write."""
     if "destination" not in raw:
         return None
     destination = raw["destination"]

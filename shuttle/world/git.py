@@ -311,7 +311,6 @@ def _branch_lines(place: str, environment: Mapping[str, str]) -> list[tuple[str,
 
 
 def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
-    """Each branch and the commit it leads to."""
     return {name: commit for name, commit, _ in _branch_lines(place, environment)}
 
 
