@@ -23,8 +23,8 @@ from names import escape_name, fenced
 # it is a guard folder and a file put there needs no listing by hand; so is tests/boundary/,
 # whose assertions are what refuse a reach outside the box (loosening one passes a check it
 # should fail); so is contract/, the published contract with callers (a change to it changes
-# what callers rely on); so are tests/rehearsal/ (the simulated world and the shared contract
-# cases every run is tested against) and tests/fault_sweep/ (the sweep that fails each operation).
+# what callers rely on); so are tests/rehearsal/ and tests/fault_sweep/ (the simulated world and
+# the sweep the receipt guarantee is tested on: weakening either passes a check it should fail).
 # A file in a guard folder is not also named below. The files named below are
 # the tests that are themselves rules, or that loop a table: a test file that imports from
 # `hostile` must be named here (tests/by_value/test_check_helpers.py pins that).
