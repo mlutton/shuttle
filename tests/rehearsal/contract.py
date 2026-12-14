@@ -1475,6 +1475,7 @@ class ContractCases:
         where, head = self.harness.checkout({"a": "1\n"})
         self.harness.edit(where, "b", "2\n")
         first = self.frozen(where, head)
+        self.harness.drop_references(where)  # the freeze makes a reference only where none is
         self.harness.commit_everything(where)  # the places own history moves
         again = self.frozen(where, head)
         self.assertEqual(first, again)
