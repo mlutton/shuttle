@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 17
+    "record_version": 18
   },
   "receipt": {
     "ending": {
@@ -103,7 +103,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "37295951b7b5c24d7c1a5cc63928b58d030f05461e302eae3404aef6ed63aff9"
+        "value": "6d314ad58ab0c81c7ef2aa1de765be07e2e738da18a77a11aa9b7838dd14bd6a"
       },
       "reference_hashes": {
         "state": "none",

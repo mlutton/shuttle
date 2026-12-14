@@ -958,6 +958,15 @@ class GitOperations:
     look_at_package: Callable[
         [str, Mapping[str, str]], PackageFacts
     ]  # (package folder, environment): looks only, changes nothing, runs no filter; OSError when git cannot be run or cannot answer
+    branch_tips: Callable[
+        [str, Mapping[str, str]], dict[str, str]
+    ]  # (place, environment): each branch of the repository (its name without `refs/heads/`) and the commit it leads to. Looks only; OSError when git cannot answer or answers in a shape not asked for
+    symbolic_branches: Callable[
+        [str, Mapping[str, str], Sequence[str]], list[str]
+    ]  # (place, environment, branch names): which of them are links to another branch (`git symbolic-ref`), a link that leads nowhere included, which a listing leaves out. Looks only; ValueError for a name that is not a branch name to ask about, OSError when git cannot answer
+    checked_out_branches: Callable[
+        [str, Mapping[str, str]], list[str]
+    ]  # (place, environment): the branches checked out in any working copy of the place's repository, the place itself included, without those git marks prunable (a working copy gone from disk). Looks only; OSError when git cannot answer
 
 
 class LimitsFacts(TypedDict):

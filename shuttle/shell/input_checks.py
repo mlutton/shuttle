@@ -9,9 +9,9 @@ first) and for the check form (which lists them all).
 import hashlib
 from typing import Any
 
-from shuttle.core import boundary, place, refusals
+from shuttle.core import boundary, delivery, place, refusals
 from shuttle.core.refusals import Found
-from shuttle.core.shapes import Document, Operations, VisibleLook
+from shuttle.core.shapes import Document, LookedPlace, Operations, VisibleLook
 from shuttle.shell import kinds, the_paths, the_place, the_reach
 
 
@@ -99,9 +99,33 @@ def _memory_cap_check(world: Operations, raw: Document) -> Found | None:
     return refusals.check_memory_cap(named, held)
 
 
+def _destination_check(
+    world: Operations, raw: Document, looked: LookedPlace | None
+) -> Found | None:
+    """The start refusals for the destination (`delivery.start_refusal`). The repository is asked
+    only when the look found the commit the run opens on, which is when the place check has
+    nothing to say against the place; before the opening fingerprint there is no recorded
+    repository, so the place folder is asked, as `the_place.look` does."""
+    destination = delivery.destination_of(raw)
+    if destination["kind"] == "none" or looked is None or not looked["head"]:
+        return None
+    environment = place.git_environment(world.environment.read_variable("PATH"))
+    return delivery.start_refusal(
+        destination,
+        raw["request_id"],
+        looked["head"],
+        world.git.branch_tips(looked["at"], environment),
+        world.git.checked_out_branches(looked["at"], environment),
+        world.git.symbolic_branches(
+            looked["at"], environment, delivery.names_to_ask(destination, raw["request_id"])
+        ),
+    )
+
+
 def run_input_checks(world: Operations, raw: Document) -> list[Found | None]:
     references = raw.get("references", [])
     runtime, home = the_reach.account_folders(world)
+    looked = the_place.look(world, raw)
     return [
         *_kind_checks(world, raw),
         refusals.check_instruction(
@@ -116,6 +140,7 @@ def run_input_checks(world: Operations, raw: Document) -> list[Found | None]:
             home,
             the_paths.resolved_place(world, raw),
         ),
-        place.check_place(raw.get("place"), the_place.look(world, raw)),
+        place_refusal := place.check_place(raw.get("place"), looked),
+        None if place_refusal else _destination_check(world, raw, looked),
         _memory_cap_check(world, raw),
     ]

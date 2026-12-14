@@ -275,6 +275,87 @@ def commits_beyond(place: str, environment: Mapping[str, str], tips: Sequence[st
     return int(text)
 
 
+def _branch_lines(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str]]:
+    """Each branch with the commit it leads to and the branch it is a link to (empty for an
+    ordinary one). A tab ends a name, which cannot hold a control character. Git skips a broken
+    reference with a warning and still exits 0, so any word on standard error is an error: a
+    list that may be missing a branch is not one to decide on. Any other shape of answer is an
+    error, never a guess."""
+    listed = subprocess.run(
+        [
+            "git",
+            "-C",
+            place,
+            "for-each-ref",
+            "--format=%(refname)%09%(objecttype)%09%(objectname)%09%(symref)",
+            "refs/heads/",
+        ],
+        env=dict(environment),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+    )
+    if listed.returncode != 0:
+        raise OSError(f"git for-each-ref failed with status {listed.returncode}")
+    if listed.stderr:
+        raise OSError("git for-each-ref reported a problem with a reference")
+    found: list[tuple[str, str, str]] = []
+    for line in os.fsdecode(listed.stdout).splitlines():
+        fields = line.split("\t")
+        if len(fields) != 4 or not fields[0].startswith("refs/heads/"):
+            raise OSError("git for-each-ref gave a line of an unexpected shape")
+        _, kind, named, symref = fields
+        if kind != "commit" or not _COMMIT_ID.fullmatch(named):
+            raise OSError("git for-each-ref gave a branch that does not lead to a commit")
+        found.append((fields[0][len("refs/heads/") :], named, symref))
+    return found
+
+
+def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
+    return {name: commit for name, commit, _ in _branch_lines(place, environment)}
+
+
+def symbolic_branches(
+    place: str, environment: Mapping[str, str], names: Sequence[str]
+) -> list[str]:
+    """Which of the named branches are links to another branch, one that leads nowhere included:
+    a listing leaves a dangling link out without a word, so each name is asked about. Each name
+    is put after `refs/heads/`, so it cannot be read as an option; one with a control character
+    or a leading dash is refused before git is asked."""
+    found: list[str] = []
+    for name in names:
+        if not name or name.startswith("-") or any(c < " " or c == "\x7f" for c in name):
+            raise ValueError("not a branch name to ask about")
+        asked = _git(place, environment, "symbolic-ref", "-q", f"refs/heads/{name}")
+        if asked.returncode == 0:
+            found.append(name)
+        elif asked.returncode != 1:  # 1 is "not a link": any other answer is no answer
+            raise OSError(f"git symbolic-ref failed with status {asked.returncode}")
+    return found
+
+
+def checked_out_branches(place: str, environment: Mapping[str, str]) -> list[str]:
+    """The branches checked out in any working copy of the repository. The list is read with
+    `-z`, so a path with a line end in it cannot add a line; an entry git marks prunable is a
+    working copy that is gone from disk and holds nothing."""
+    listed = _git(place, environment, "worktree", "list", "--porcelain", "-z")
+    if listed.returncode != 0:
+        raise OSError(f"git worktree list failed with status {listed.returncode}")
+    found: list[str] = []
+    entry: list[bytes] = []
+    for field in [*listed.stdout.split(b"\0"), b""]:
+        if field:
+            entry.append(field)
+            continue
+        if entry and not any(line.split(b" ")[0] == b"prunable" for line in entry):
+            found.extend(
+                os.fsdecode(line[len(b"branch refs/heads/") :])
+                for line in entry
+                if line.startswith(b"branch refs/heads/")
+            )
+        entry = []
+    return list(dict.fromkeys(found))
+
+
 def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnswer:
     done = subprocess.run(
         list(command),
@@ -293,4 +374,7 @@ GIT = GitOperations(
     commits_beyond=commits_beyond,
     commit_paths=commit_paths,
     look_at_package=look_at_package,
+    branch_tips=branch_tips,
+    checked_out_branches=checked_out_branches,
+    symbolic_branches=symbolic_branches,
 )

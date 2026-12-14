@@ -8,6 +8,7 @@ from typing import Any, cast
 
 from shuttle.core import (
     boundary,
+    delivery,
     exit_codes,
     fixed,
     pairs,
@@ -627,6 +628,18 @@ def _standard_settings_refusal(raw: Document) -> tuple[str, str] | None:
     return None
 
 
+def _destination_refusal(raw: Document) -> tuple[str, str] | None:
+    if "destination" not in raw:
+        return None
+    destination = raw["destination"]
+    refusal = delivery.shape_problem(destination)
+    if refusal is None and destination["kind"] == "branch":
+        found = delivery.not_valid(destination["branch"])
+        if found:
+            return found["reason"], found["problem"]
+    return refusal
+
+
 def _optional_limits_refusal(raw: Document) -> tuple[str, str] | None:
     """The optional limits, judged when the document gives them: the freeze's own time limit and
     the memory cap."""
@@ -651,7 +664,7 @@ def _parts_refusal(raw: Document) -> tuple[str, str] | None:
     for field in ("instruction", "instruction_hash", "statement_location", "place"):
         if field in raw and not isinstance(raw[field], str):
             return "missing_setting", f"{field} is not text"
-    refusal = _standard_settings_refusal(raw)
+    refusal = _standard_settings_refusal(raw) or _destination_refusal(raw)
     if refusal:
         return refusal
     refusal = _optional_limits_refusal(raw) or (

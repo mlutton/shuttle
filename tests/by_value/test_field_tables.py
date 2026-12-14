@@ -41,6 +41,7 @@ GOOD = {
     "references": [],
     "gates": [],
     "reach": {"visible": []},
+    "destination": {"kind": "none"},
     "shape": statements.example_shape(),
 }
 # A value of the wrong type for each type.
@@ -60,6 +61,7 @@ BAD = {
     "references": 5,
     "gates": 5,
     "reach": 5,
+    "destination": {"kind": "elsewhere"},
     "shape": 5,
 }
 

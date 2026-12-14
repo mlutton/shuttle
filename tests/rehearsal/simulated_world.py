@@ -269,6 +269,15 @@ class SimulatedWorld:
                     if "look_at_package" in {f.name for f in dataclasses.fields(GitOperations)}
                     else {}
                 ),
+                **(
+                    {
+                        "branch_tips": self._branch_tips,
+                        "checked_out_branches": self._checked_out_branches,
+                        "symbolic_branches": self._symbolic_branches,
+                    }
+                    if "branch_tips" in {f.name for f in dataclasses.fields(GitOperations)}
+                    else {}
+                ),
             ),
         )
         # held apart from the operations, as the real world holds them; the run is handed them
@@ -1239,6 +1248,33 @@ class SimulatedWorld:
         if held is None or held.get("refs_unreadable"):
             raise OSError("git cannot list the references")
         return list(dict.fromkeys([*held.get("refs", {}).values(), held["head"]]))
+
+    def _branch_tips(self, place, environment):
+        """Each branch of the place and its commit: the place's `refs`, as the scene set them. A
+        place marked `refs_unreadable` is one git cannot answer for."""
+        self._enter("git.branch_tips", place, dict(environment))
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable"):
+            raise OSError("git cannot list the branches")
+        return dict(held.get("refs", {}))
+
+    def _checked_out_branches(self, place, environment):
+        """The branches checked out in working copies of the place's repository: the place's
+        `checked_out`, as the scene set it (none by default)."""
+        self._enter("git.checked_out_branches", place, dict(environment))
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable"):
+            raise OSError("git cannot list the working copies")
+        return list(held.get("checked_out", []))
+
+    def _symbolic_branches(self, place, environment, names):
+        """Which of the named branches are links to another, one that leads nowhere included: the
+        place's `symbolic`, as the scene set it (none by default)."""
+        self._enter("git.symbolic_branches", place, dict(environment), list(names))
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable"):
+            raise OSError("git cannot list the branches")
+        return [name for name in names if name in held.get("symbolic", [])]
 
     def _commits_beyond(self, place, environment, tips):
         self._enter("git.commits_beyond", place, dict(environment), list(tips))
