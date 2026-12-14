@@ -29,9 +29,10 @@ def deliver(state: RunState) -> StepResult:
     )
     if chosen is None:
         return delivery.nothing_delivered(world.clock.now() - started)
-    repository = state["repository"]
-    environment = place.git_environment(world.environment.read_variable("PATH"), repository)
-    where = repository["work_tree"]
+    environment = place.git_environment(
+        world.environment.read_variable("PATH"), state["repository"]
+    )
+    where = state["repository"]["work_tree"]
     try:
         tips: dict[str, str] | None = world.git.branch_tips(where, environment)
     except OSError:
