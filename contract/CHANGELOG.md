@@ -4,6 +4,28 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 18, exit codes 1
+
+A request can name a destination for the changeset: a branch, the repository alone, or none. This
+version only reads and checks it; nothing is delivered yet. The records' shape is unchanged except
+for one new reason. What a caller must do:
+
+- **Nothing, to keep sending version 2, 3 or 4.** A document of a version before 5 that carries
+  `destination` is refused `unknown_field`, and the problem line names version 5.
+- **Send input version 5 to name a destination.** `destination` is optional; left out, it means
+  `{"kind": "none"}`. The forms are `{"kind": "none"}`, `{"kind": "repository"}` and
+  `{"kind": "branch", "branch": "<name>"}`. Another `kind` is `unknown_setting`, a `branch` form
+  without `branch` (or with one that is not text) is `missing_setting`, and a key not listed is
+  `unknown_field`.
+- **Accept record version 18.** One reason is new: `could_not_start` with `destination_not_valid`,
+  for a branch name that git refuses or that Shuttle will not write (more than 200 characters, or
+  beginning `refs/`). The failed step is `input_check`.
+- **Treat three reasons that were in the list and never produced as refusals to start now:**
+  `destination_branch_checked_out` (the named branch is checked out in a working copy of the
+  repository), `destination_branch_not_at_opening_commit` (it exists and leads somewhere else than
+  the commit the run opens on) and `request_id_branch_exists` (`shuttle/<request id>`, or a branch
+  that stops git making it, exists). The failed step is `input_check`; nothing was started.
+
 ## input 4, record 17, exit codes 1
 
 A pool can be paced against the vendor's weekly quota. The pacing is set on the host, by an optional

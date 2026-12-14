@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle request: the input document",
-  "x-contract-version": 4,
+  "x-contract-version": 5,
   "description": "The document a caller gives `run` and `check`. This is the shape of the current `format_version`. What a schema cannot say is checked when Shuttle runs: that the instruction's hash is the hash of the instruction, that the place is a clean working copy, that each reference and the statement location are as described, and that a shape stays within its limits (no two fields of an object with one name; at most 6 levels, 64 fields and items, 32768 bytes written out).",
   "type": "object",
   "properties": {
     "format_version": {
-      "const": 4
+      "const": 5
     },
     "request_id": {
       "type": "string",
@@ -276,6 +276,50 @@
       "enum": [
         "allowed",
         "not"
+      ]
+    },
+    "destination": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "repository"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "branch"
+            },
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "branch"
+          ],
+          "additionalProperties": false
+        }
       ]
     }
   },

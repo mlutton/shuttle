@@ -275,6 +275,53 @@ def commits_beyond(place: str, environment: Mapping[str, str], tips: Sequence[st
     return int(text)
 
 
+def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
+    """Each branch and the commit it leads to. A branch name cannot hold a control character, so a
+    tab ends the name; any other shape of answer is an error, never a guess."""
+    listed = _git(
+        place,
+        environment,
+        "for-each-ref",
+        "--format=%(refname)%09%(objecttype)%09%(objectname)",
+        "refs/heads/",
+    )
+    if listed.returncode != 0:
+        raise OSError(f"git for-each-ref failed with status {listed.returncode}")
+    found: dict[str, str] = {}
+    for line in os.fsdecode(listed.stdout).splitlines():
+        fields = line.split("\t")
+        if len(fields) != 3 or not fields[0].startswith("refs/heads/"):
+            raise OSError("git for-each-ref gave a line of an unexpected shape")
+        _, kind, named = fields
+        if kind != "commit" or not _COMMIT_ID.fullmatch(named):
+            raise OSError("git for-each-ref gave a branch that does not lead to a commit")
+        found[fields[0][len("refs/heads/") :]] = named
+    return found
+
+
+def checked_out_branches(place: str, environment: Mapping[str, str]) -> list[str]:
+    """The branches checked out in any working copy of the repository. The list is read with
+    `-z`, so a path with a line end in it cannot add a line; an entry git marks prunable is a
+    working copy that is gone from disk and holds nothing."""
+    listed = _git(place, environment, "worktree", "list", "--porcelain", "-z")
+    if listed.returncode != 0:
+        raise OSError(f"git worktree list failed with status {listed.returncode}")
+    found: list[str] = []
+    entry: list[bytes] = []
+    for field in [*listed.stdout.split(b"\0"), b""]:
+        if field:
+            entry.append(field)
+            continue
+        if entry and not any(line.split(b" ")[0] == b"prunable" for line in entry):
+            found.extend(
+                os.fsdecode(line[len(b"branch refs/heads/") :])
+                for line in entry
+                if line.startswith(b"branch refs/heads/")
+            )
+        entry = []
+    return list(dict.fromkeys(found))
+
+
 def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnswer:
     done = subprocess.run(
         list(command),
@@ -293,4 +340,6 @@ GIT = GitOperations(
     commits_beyond=commits_beyond,
     commit_paths=commit_paths,
     look_at_package=look_at_package,
+    branch_tips=branch_tips,
+    checked_out_branches=checked_out_branches,
 )

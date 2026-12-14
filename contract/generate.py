@@ -95,6 +95,7 @@ def _request_type(kind_of_value):
             "type": "array",
             "items": {"type": "string", "pattern": f"^{_character_class()}+$"},
         },
+        "destination": _destination,
         "kind": {"enum": _names(FILES_WITH_STATEMENT) + _names(FILES_WITHOUT_STATEMENT)},
         "reach": {
             "type": "object",
@@ -120,6 +121,28 @@ def _object(fields, required):
 
 def _list_of_objects(fields):
     return {"type": "array", "items": _object(fields, fields)}
+
+
+def _destination():
+    return {
+        "oneOf": [
+            {
+                "type": "object",
+                "properties": {"kind": {"const": kind}},
+                "required": ["kind"],
+                "additionalProperties": False,
+            }
+            for kind in ("none", "repository")
+        ]
+        + [
+            {
+                "type": "object",
+                "properties": {"kind": {"const": "branch"}, "branch": {"type": "string"}},
+                "required": ["kind", "branch"],
+                "additionalProperties": False,
+            }
+        ],
+    }
 
 
 def _executor():

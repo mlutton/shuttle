@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle outcome record: <request id>.outcome.json",
-  "x-contract-version": 17,
+  "x-contract-version": 18,
   "description": "The record Shuttle writes when a run ends or is refused. Every receipt field is a pair of a state and a value: `value` holds the value; `none` (looked, found nothing), `cannot tell` (could not look) and `not built` (its step is not built yet) hold null. A field lists the states it can be in.",
   "type": "object",
   "properties": {
@@ -44,7 +44,7 @@
           "type": "string"
         },
         "record_version": {
-          "const": 17
+          "const": 18
         }
       },
       "required": [
@@ -660,6 +660,7 @@
                 "destination_branch_not_at_opening_commit",
                 "destination_branch_checked_out",
                 "request_id_branch_exists",
+                "destination_not_valid",
                 "reach_not_valid",
                 "visible_not_absolute",
                 "visible_missing",
@@ -2281,6 +2282,7 @@
       "destination_branch_not_at_opening_commit",
       "destination_branch_checked_out",
       "request_id_branch_exists",
+      "destination_not_valid",
       "reach_not_valid",
       "visible_not_absolute",
       "visible_missing",
@@ -2565,6 +2567,9 @@
       "input_check"
     ],
     "request_id_branch_exists": [
+      "input_check"
+    ],
+    "destination_not_valid": [
       "input_check"
     ],
     "reach_not_valid": [

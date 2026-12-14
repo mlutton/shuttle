@@ -7,7 +7,7 @@ from typing import Final
 
 # Two version numbers, each checked on its own. The input document carries one (its key is
 # `format_version`); the records carry the other (the header's `record_version`).
-INPUT_VERSION = 4
+INPUT_VERSION = 5
 # The oldest input version a document may name. A document of a version from this one to
 # INPUT_VERSION is judged by the current checks and refused if it uses something added after the
 # version it names. A change that is not an addition raises this number.
@@ -15,9 +15,9 @@ OLDEST_INPUT_VERSION = 2
 # What was added after the oldest version, each name with the input version that added it: a field
 # at the top of the request, and an executor driver. A name in neither is as old as the oldest. A
 # change that adds a field or a driver writes its row here as part of its contract change.
-FIELD_ADDED_IN: dict[str, int] = {"ticket": 3}
+FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 17
+RECORD_VERSION = 18
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -163,6 +163,7 @@ REASONS_BY_ENDING = {
         "destination_branch_not_at_opening_commit",
         "destination_branch_checked_out",
         "request_id_branch_exists",
+        "destination_not_valid",
         "reach_not_valid",
         "visible_not_absolute",
         "visible_missing",
@@ -432,6 +433,7 @@ RECEIPT_GROUPS = {group: tuple(fields) for group, fields in RECEIPT_FIELDS.items
 #   shape         the shape of the statement (`shuttle.core.statement_shape` says what it holds)
 #   texts         a list of strings
 #   names         a list of environment variable names
+#   destination   an object: {"kind": "none"}, {"kind": "repository"} or {"kind": "branch", "branch": a name}
 #   executor, references, gates, reach    an object, or a list of objects, described below
 # "always" is a field the document must carry; "optional" one it may leave out;
 # "with_statement" one a kind that expects a statement must carry (and another may); and
@@ -462,6 +464,7 @@ REQUEST_FIELDS: dict[str, tuple[str | tuple[str, ...], str]] = {
     "memory_limit_bytes": ("memory", "optional"),
     "network": (("on", "off"), "optional"),
     "changes_to_place": (("allowed", "not"), "optional"),
+    "destination": ("destination", "optional"),  # absent means {"kind": "none"}
 }
 REFERENCE_FIELDS = {
     "name": "nonblank",

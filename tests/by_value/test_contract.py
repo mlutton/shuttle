@@ -265,6 +265,28 @@ class TheShapesRefuseWhatBreaksThem(unittest.TestCase):
             with self.subTest(document=sorted(document)):
                 self.assertFalse(check.is_valid(document))
 
+    def test_the_request_schema_takes_the_three_destination_forms_and_no_other(self):
+        check = validator("request.schema.json")
+        plain = samples("requests")["plain.json"]
+        for destination in (
+            {"kind": "none"},
+            {"kind": "repository"},
+            {"kind": "branch", "branch": "work"},
+        ):
+            with self.subTest(destination):
+                self.assertTrue(check.is_valid(plain | {"destination": destination}))
+        for destination in (
+            {"kind": "elsewhere"},
+            {"kind": "branch"},
+            {"kind": "none", "also": 1},
+            {"kind": "repository", "branch": "work"},
+            {"branch": "work"},
+            "work",
+        ):
+            with self.subTest(destination):
+                self.assertFalse(check.is_valid(plain | {"destination": destination}))
+        self.assertTrue(check.is_valid(plain), "a document without a destination is valid")
+
     def test_the_request_schema_takes_each_shape_the_code_lets_through_and_not_the_shapes_it_names(
         self,
     ):
