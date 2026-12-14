@@ -1297,6 +1297,8 @@ class SimulatedWorld:
         if held is None or held.get("write_fails"):
             raise OSError("git cannot write the reference")
         branch = reference[len("refs/heads/") :]
+        if branch in held.get("symbolic", []):
+            raise OSError("the reference is a link to another")
         refs = held.setdefault("refs", {})
         if (old or None) != refs.get(branch):
             raise OSError("the reference is not what it was expected to be")
