@@ -42,6 +42,8 @@ BRANCH_NAMES = (
     ("refs/x", False),
     ("a" * 200, True),
     ("a" * 201, False),
+    ("é" * 100, True),
+    ("é" * 101, False),
     ("feature/x", True),
     ("shuttle/x", True),
     ("@", True),
@@ -56,6 +58,10 @@ class TheBranchNameCheck(unittest.TestCase):
         for name, accepted in BRANCH_NAMES:
             with self.subTest(name=name[:30]):
                 self.assertEqual(delivery.branch_name_problem(name) is None, accepted)
+
+    def test_the_length_is_counted_in_bytes_the_way_git_makes_the_file_name(self):
+        self.assertEqual(len(("é" * 100).encode()), 200)
+        self.assertIn("bytes", delivery.branch_name_problem("é" * 101))
 
     def test_a_refused_name_is_a_refusal_at_the_input_check_with_one_line(self):
         found = delivery.not_valid("a..b")
@@ -225,6 +231,24 @@ class TheRefusalAtTheStart(unittest.TestCase):
                 self.assertIn(reason, fixed.REASONS_BY_ENDING["could_not_start"])
                 self.assertIn("input_check", fixed.STEPS_FOR_REASON[reason])
                 self.assertNotIn("\n", found["problem"])
+
+    def test_a_named_branch_that_is_a_link_is_refused_whatever_its_target(self):
+        for tips, out in (
+            ({"alias": OPENING}, []),
+            ({"alias": OPENING, "main": OPENING}, ["main"]),
+        ):
+            with self.subTest(out):
+                found = delivery.start_refusal(
+                    branch("alias"), "r-1", OPENING, tips, out, ["alias"]
+                )
+                self.assertEqual(found["reason"], "destination_not_valid")
+                self.assertNotIn("\n", found["problem"])
+        self.assertIsNone(
+            delivery.start_refusal(branch("work"), "r-1", OPENING, {"work": OPENING}, [], ["alias"])
+        )
+        self.assertIsNone(
+            delivery.start_refusal({"kind": "repository"}, "r-1", OPENING, {}, [], ["x"])
+        )
 
     def test_the_request_id_branch_is_named_from_the_id(self):
         self.assertEqual(delivery.request_id_branch("r-1"), "shuttle/r-1")

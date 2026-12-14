@@ -98,6 +98,29 @@ class TheDestinationAtTheStart(refusals.RealCommand):
             checked, lines = self.command("check", doc)
             self.assertEqual(lines[-2], "check: no refusal found", checked.stdout)
 
+    def test_a_branch_that_is_a_link_to_the_checked_out_branch_is_refused(self):
+        real_place.git(self.place, "symbolic-ref", "refs/heads/alias", "refs/heads/main")
+        self.assert_refused_in_both_forms(
+            {"kind": "branch", "branch": "alias"}, "destination_not_valid"
+        )
+
+    def test_a_name_of_two_hundred_two_byte_characters_is_refused_as_not_valid(self):
+        checked, lines = self.command(
+            "check", self.document(destination={"kind": "branch", "branch": "é" * 200})
+        )
+        self.assertEqual(lines[-2], "check: refused: destination_not_valid")
+
+    def test_a_broken_reference_is_an_error_not_a_pass(self):
+        broken = os.path.join(
+            real_place.git(self.place, "rev-parse", "--git-common-dir"), "refs", "heads"
+        )
+        broken = os.path.join(self.place, broken) if not os.path.isabs(broken) else broken
+        with open(os.path.join(broken, "shuttle"), "w") as f:
+            f.write("not a commit id\n")
+        checked, lines = self.command("check", self.document(destination={"kind": "repository"}))
+        self.assertNotIn("check: no refusal found", lines)
+        self.assertIn("the check could not be completed", checked.stdout + checked.stderr)
+
     def test_a_hostile_branch_name_is_refused_before_anything_is_read(self):
         before = self.all_refs()
         checked, lines = self.command(

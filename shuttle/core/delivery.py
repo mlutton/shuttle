@@ -16,7 +16,8 @@ KINDS = ("none", "repository", "branch")
 NO_DESTINATION: Document = {"kind": "none"}
 
 # `git update-ref` fails on a longer name than this although `git check-ref-format` accepts it
-# (found with git 2.56.1: a 300-character name), so Shuttle refuses what it could not write.
+# (found with git 2.56.1: a 300-character name, and 200 two-byte characters), so Shuttle refuses
+# what it could not write. The limit is in bytes, the way the file name git makes is.
 LONGEST_BRANCH_NAME = 200
 _REFUSED_CHARACTERS = frozenset(" ~^:?*[\\\x7f")
 
@@ -66,12 +67,12 @@ def _component_problem(component: str) -> str | None:
 def branch_name_problem(name: str) -> str | None:
     """Why a branch name may not be used, or None. Git's own rules for a branch name
     (`git check-ref-format --branch`), then two of Shuttle's: no more than
-    LONGEST_BRANCH_NAME characters, and not beginning `refs/`."""
+    LONGEST_BRANCH_NAME bytes, and not beginning `refs/`."""
     problem = _git_rules_problem(name)
     if problem:
         return problem
-    if len(name) > LONGEST_BRANCH_NAME:
-        return f"is longer than {LONGEST_BRANCH_NAME} characters"
+    if len(name.encode("utf-8")) > LONGEST_BRANCH_NAME:
+        return f"is longer than {LONGEST_BRANCH_NAME} bytes"
     if name.startswith("refs/"):
         return "begins with refs/"
     return None
@@ -124,6 +125,7 @@ def start_refusal(
     opening_commit: str,
     branch_tips: Mapping[str, str],
     checked_out: Sequence[str],
+    symbolic: Sequence[str] = (),
 ) -> Found | None:
     """The refusal for a destination the repository cannot take, or None. In this order, the first
     that applies: a branch named and checked out in any working copy; a branch named and
@@ -135,6 +137,14 @@ def start_refusal(
         return None
     named = destination.get("branch")
     if kind == "branch" and isinstance(named, str):
+        if named in symbolic:
+            return {
+                "reason": "destination_not_valid",
+                "step": "input_check",
+                "problem": f"the destination branch {named[:80]!r} is a link to another branch, "
+                "which a write would follow to a branch that may be checked out; name the "
+                "branch the link leads to",
+            }
         if named in checked_out:
             return {
                 "reason": "destination_branch_checked_out",

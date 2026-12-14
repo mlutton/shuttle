@@ -27,7 +27,7 @@ def _cannot_be_an_argument(name):
 
 
 def _shuttles_own(name):
-    return len(name) > delivery.LONGEST_BRANCH_NAME or name.startswith("refs/")
+    return len(name.encode()) > delivery.LONGEST_BRANCH_NAME or name.startswith("refs/")
 
 
 class TheCheckAgreesWithGit(unittest.TestCase):

@@ -18,7 +18,7 @@ for one new reason. What a caller must do:
   without `branch` (or with one that is not text) is `missing_setting`, and a key not listed is
   `unknown_field`.
 - **Accept record version 18.** One reason is new: `could_not_start` with `destination_not_valid`,
-  for a branch name that git refuses or that Shuttle will not write (more than 200 characters, or
+  for a branch name that git refuses or that Shuttle will not write (more than 200 bytes, a branch that is a link to another, or
   beginning `refs/`). The failed step is `input_check`.
 - **Treat three reasons that were in the list and never produced as refusals to start now:**
   `destination_branch_checked_out` (the named branch is checked out in a working copy of the

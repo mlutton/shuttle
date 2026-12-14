@@ -275,28 +275,49 @@ def commits_beyond(place: str, environment: Mapping[str, str], tips: Sequence[st
     return int(text)
 
 
-def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
-    """Each branch and the commit it leads to. A branch name cannot hold a control character, so a
-    tab ends the name; any other shape of answer is an error, never a guess."""
-    listed = _git(
-        place,
-        environment,
-        "for-each-ref",
-        "--format=%(refname)%09%(objecttype)%09%(objectname)",
-        "refs/heads/",
+def _branch_lines(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str]]:
+    """Each branch with the commit it leads to and the branch it is a link to (empty for an
+    ordinary one). A tab ends a name, which cannot hold a control character. Git skips a broken
+    reference with a warning and still exits 0, so any word on standard error is an error: a
+    list that may be missing a branch is not one to decide on. Any other shape of answer is an
+    error, never a guess."""
+    listed = subprocess.run(
+        [
+            "git",
+            "-C",
+            place,
+            "for-each-ref",
+            "--format=%(refname)%09%(objecttype)%09%(objectname)%09%(symref)",
+            "refs/heads/",
+        ],
+        env=dict(environment),
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
     )
     if listed.returncode != 0:
         raise OSError(f"git for-each-ref failed with status {listed.returncode}")
-    found: dict[str, str] = {}
+    if listed.stderr:
+        raise OSError("git for-each-ref reported a problem with a reference")
+    found: list[tuple[str, str, str]] = []
     for line in os.fsdecode(listed.stdout).splitlines():
         fields = line.split("\t")
-        if len(fields) != 3 or not fields[0].startswith("refs/heads/"):
+        if len(fields) != 4 or not fields[0].startswith("refs/heads/"):
             raise OSError("git for-each-ref gave a line of an unexpected shape")
-        _, kind, named = fields
+        _, kind, named, symref = fields
         if kind != "commit" or not _COMMIT_ID.fullmatch(named):
             raise OSError("git for-each-ref gave a branch that does not lead to a commit")
-        found[fields[0][len("refs/heads/") :]] = named
+        found.append((fields[0][len("refs/heads/") :], named, symref))
     return found
+
+
+def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
+    """Each branch and the commit it leads to."""
+    return {name: commit for name, commit, _ in _branch_lines(place, environment)}
+
+
+def symbolic_branches(place: str, environment: Mapping[str, str]) -> list[str]:
+    """The branches that are links to another branch."""
+    return [name for name, _, symref in _branch_lines(place, environment) if symref]
 
 
 def checked_out_branches(place: str, environment: Mapping[str, str]) -> list[str]:
@@ -342,4 +363,5 @@ GIT = GitOperations(
     look_at_package=look_at_package,
     branch_tips=branch_tips,
     checked_out_branches=checked_out_branches,
+    symbolic_branches=symbolic_branches,
 )

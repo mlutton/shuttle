@@ -116,6 +116,7 @@ def _destination_check(
         looked["head"],
         world.git.branch_tips(looked["at"], environment),
         world.git.checked_out_branches(looked["at"], environment),
+        world.git.symbolic_branches(looked["at"], environment),
     )
 
 
