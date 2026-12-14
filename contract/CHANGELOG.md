@@ -20,8 +20,8 @@ named says. The request document is unchanged. What a caller must do:
     `repository_destination` (the destination was the repository alone, so the branch of the
     request id), `ending_not_ended_by_itself` (a named branch takes only the changes of a run that
     ended by itself; a time limit, a memory limit or a stop from outside while the tool ran went to
-    the branch of the request id. A stop seen before delivery goes to the branch of the request id too; one that comes during
-    the closing call comes after delivery: the named branch may already hold the commit of a run whose ending is
+    the branch of the request id. A stop seen before delivery goes to the branch of the request id too; one that arrives while delivery's
+    git calls run, or during the closing call, is not known when the branch is chosen: the named branch may already hold the commit of a run whose ending is
     `stopped_from_outside`) and `asked_branch_write_failed` (the write to the named branch failed, for
     instance because the branch moved after the run began, so the changes went to the branch of
     the request id); `none` when nothing was delivered.
