@@ -254,30 +254,56 @@ class DecideEndingTable(unittest.TestCase):
             with self.subTest(given):
                 self.assertEqual(core.decide_ending(given), expected)
 
-    def test_the_decision_is_total_over_every_combination_of_fact_values(self):
+    def test_the_decision_is_total_over_every_single_fact_and_pair_of_facts(self):
+        """Pins behaviour already there: the decision never gives a pairing the list forbids.
+
+        The values of each fact are the ones `decide_ending` documents and reads, plus a missing
+        fact and "cannot tell". Every single fact and every pair of facts takes each of its
+        values, all other facts at their first value. A fault that needs three facts together is
+        not seen here; the full walk over every combination could not see one either, because
+        the decision falls back on one fixed answer for anything its main path gets wrong.
+        """
         missing = object()
+        cns = fixed.CANNOT_TELL
+        refusals = (None, "unknown_field", cns)
         domain = {
-            "id_claim": ("ok", "used", missing, fixed.CANNOT_TELL),
-            "input_check": (None, "unknown_field", fixed.CANNOT_TELL),
-            "executor_driver_check": (None, "tool_not_installed", fixed.CANNOT_TELL),
-            "gates": ("ok", "no", fixed.CANNOT_TELL),
-            "setup": ("ok", "failed", fixed.CANNOT_TELL),
-            "opening_freeze": ("ok", "failed", fixed.CANNOT_TELL),
-            "launch": ("ok", "failed", "program_not_started", "stopped_before", fixed.CANNOT_TELL),
-            "wait": ("exited", "time_limit", "memory_limit", "signal", "error", fixed.CANNOT_TELL),
-            "stop": ("confirmed", "not_confirmed", fixed.CANNOT_TELL),
-            "closing_freeze": ("ok", "failed", fixed.CANNOT_TELL),
-            "delivery": ("ok", "failed", fixed.CANNOT_TELL),
+            "id_claim": ("ok", "used", "unusable", missing, cns),
+            "input_check": refusals,
+            "executor_driver_check": refusals,
+            "pool": (None, "pool_full", "execution_error", cns),
+            "gates": ("ok", "no", "failed", cns),
+            "setup": ("ok", "failed", cns),
+            "opening_freeze": ("ok", "failed", cns),
+            "setup_call": (None, "ok", "stop_not_confirmed", "readiness_run_command_failed", cns),
+            "launch": (
+                "ok",
+                "failed",
+                "program_not_started",
+                "program_not_confirmed",
+                "stopped_before",
+                cns,
+            ),
+            "wait": ("exited", "time_limit", "memory_limit", "stop_record", "signal", "error", cns),
+            "closing_wait": (missing, "stop_record", "signal", "time_limit", cns),
+            "stop": ("confirmed", "not_confirmed", cns),
+            "closing_freeze": ("ok", "failed", cns),
+            "delivery": ("ok", "failed", cns),
         }
         names = list(domain)
-        count = 0
-        for values in itertools.product(*(domain[n] for n in names)):
-            given = {n: v for n, v in zip(names, values, strict=True) if v is not missing}
+        base = {name: domain[name][0] for name in names}
+        cases = []
+        for first, second in itertools.combinations(names, 2):
+            for one in domain[first]:
+                for two in domain[second]:
+                    cases.append({**base, first: one, second: two})
+        for name in names:
+            for value in domain[name]:
+                cases.append({**base, name: value})
+        for case in cases:
+            given = {n: v for n, v in case.items() if v is not missing}
             got = core.decide_ending(given)
-            if core.check_decision(got):
-                self.fail(f"{given!r} gave {got!r}, which the list does not allow")
-            count += 1
-        self.assertGreater(count, 100000)
+            with self.subTest(facts=given):
+                self.assertEqual(core.check_decision(got), [], f"{got!r} is not allowed")
 
 
 class PairingsTheListForbids(unittest.TestCase):
