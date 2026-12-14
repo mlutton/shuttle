@@ -111,6 +111,21 @@ def not_valid(name: str) -> Found | None:
     }
 
 
+def names_to_ask(destination: Mapping[str, Any], request_id: str) -> list[str]:
+    """The branch names whose being a link the start check must ask git about, because a listing
+    leaves a link that leads nowhere out: the named branch, the request id branch and what stops
+    git making it (its first part, `shuttle`). Nothing is asked for a destination of none."""
+    kind = destination.get("kind", "none")
+    if kind == "none":
+        return []
+    wanted = request_id_branch(request_id)
+    names = [wanted, *(wanted.rsplit("/", 1)[0],)]
+    named = destination.get("branch")
+    if kind == "branch" and isinstance(named, str):
+        names.insert(0, named)
+    return list(dict.fromkeys(names))
+
+
 def _blocks(existing: str, wanted: str) -> bool:
     """Whether the branch `existing` is the branch `wanted` or stops git creating it: `a` stops
     `a/b`, and `a/b/c` stops `a/b`."""
@@ -128,10 +143,13 @@ def start_refusal(
     symbolic: Sequence[str] = (),
 ) -> Found | None:
     """The refusal for a destination the repository cannot take, or None. In this order, the first
-    that applies: a branch named and checked out in any working copy; a branch named and
-    somewhere else than the opening commit; a branch for the request id that exists or that git
-    could not create (for a named branch and for the repository alone). A named branch that
-    does not exist passes: delivery makes it. A destination of none is never refused."""
+    that applies: a branch named that is a link to another branch (a write would follow it to a
+    branch that may be checked out); a branch named and checked out in any working copy; a
+    branch named and somewhere else than the opening commit; a branch for the request id that
+    exists or that git could not create (for a named branch and for the repository alone).
+    `symbolic` is which of `names_to_ask` are links; a link that leads nowhere is in no listing
+    of branches and counts as a branch that exists. A named branch that does not exist passes:
+    delivery makes it. A destination of none is never refused."""
     kind = destination.get("kind", "none")
     if kind == "none":
         return None
@@ -163,7 +181,7 @@ def start_refusal(
                 "branch at the opening commit, or one that does not exist",
             }
     wanted = request_id_branch(request_id)
-    if any(_blocks(existing, wanted) for existing in branch_tips):
+    if any(_blocks(existing, wanted) for existing in [*branch_tips, *symbolic]):
         return {
             "reason": "request_id_branch_exists",
             "step": "input_check",

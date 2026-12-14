@@ -104,6 +104,24 @@ class TheDestinationAtTheStart(refusals.RealCommand):
             {"kind": "branch", "branch": "alias"}, "destination_not_valid"
         )
 
+    def test_a_link_that_leads_nowhere_is_refused_as_a_destination(self):
+        real_place.git(self.place, "symbolic-ref", "refs/heads/alias", "refs/heads/nowhere")
+        self.assert_refused_in_both_forms(
+            {"kind": "branch", "branch": "alias"}, "destination_not_valid"
+        )
+
+    def test_a_link_that_leads_nowhere_where_the_request_id_branch_would_go_is_refused(self):
+        for link in ("shuttle", "shuttle/req-1"):
+            with self.subTest(link):
+                real_place.git(
+                    self.place, "symbolic-ref", f"refs/heads/{link}", "refs/heads/nowhere"
+                )
+                checked, lines = self.command(
+                    "check", self.document(destination={"kind": "repository"})
+                )
+                self.assertEqual(lines[-2], "check: refused: request_id_branch_exists")
+                real_place.git(self.place, "update-ref", "--no-deref", "-d", f"refs/heads/{link}")
+
     def test_a_name_of_two_hundred_two_byte_characters_is_refused_as_not_valid(self):
         checked, lines = self.command(
             "check", self.document(destination={"kind": "branch", "branch": "é" * 200})

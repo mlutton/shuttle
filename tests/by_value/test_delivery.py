@@ -251,6 +251,31 @@ class TheRefusalAtTheStart(unittest.TestCase):
             delivery.start_refusal({"kind": "repository"}, "r-1", OPENING, {}, [], ["x"])
         )
 
+    def test_a_link_that_leads_nowhere_is_in_no_listing_and_is_still_refused(self):
+        """A dangling link is left out of the tips; it is known only because it was asked about."""
+        found = delivery.start_refusal(branch("alias"), "r-1", OPENING, {}, [], ["alias"])
+        self.assertEqual(found["reason"], "destination_not_valid")
+        for link in ("shuttle/r-1", "shuttle"):
+            with self.subTest(link):
+                found = delivery.start_refusal(
+                    {"kind": "repository"}, "r-1", OPENING, {}, [], [link]
+                )
+                self.assertEqual(found["reason"], "request_id_branch_exists")
+                found = delivery.start_refusal(branch("fresh"), "r-1", OPENING, {}, [], [link])
+                self.assertEqual(found["reason"], "request_id_branch_exists")
+
+    def test_the_names_asked_about_are_the_named_branch_the_request_id_branch_and_its_first_part(
+        self,
+    ):
+        self.assertEqual(delivery.names_to_ask({"kind": "none"}, "r-1"), [])
+        self.assertEqual(delivery.names_to_ask({}, "r-1"), [])
+        self.assertEqual(
+            delivery.names_to_ask({"kind": "repository"}, "r-1"), ["shuttle/r-1", "shuttle"]
+        )
+        self.assertEqual(
+            delivery.names_to_ask(branch("work"), "r-1"), ["work", "shuttle/r-1", "shuttle"]
+        )
+
     def test_the_request_id_branch_is_named_from_the_id(self):
         self.assertEqual(delivery.request_id_branch("r-1"), "shuttle/r-1")
         self.assertIsNone(

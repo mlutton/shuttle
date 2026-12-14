@@ -315,9 +315,23 @@ def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
     return {name: commit for name, commit, _ in _branch_lines(place, environment)}
 
 
-def symbolic_branches(place: str, environment: Mapping[str, str]) -> list[str]:
-    """The branches that are links to another branch."""
-    return [name for name, _, symref in _branch_lines(place, environment) if symref]
+def symbolic_branches(
+    place: str, environment: Mapping[str, str], names: Sequence[str]
+) -> list[str]:
+    """Which of the named branches are links to another branch, one that leads nowhere included:
+    a listing leaves a dangling link out without a word, so each name is asked about. Each name
+    is put after `refs/heads/`, so it cannot be read as an option; one with a control character
+    or a leading dash is refused before git is asked."""
+    found: list[str] = []
+    for name in names:
+        if not name or name.startswith("-") or any(c < " " or c == "\x7f" for c in name):
+            raise ValueError("not a branch name to ask about")
+        asked = _git(place, environment, "symbolic-ref", "-q", f"refs/heads/{name}")
+        if asked.returncode == 0:
+            found.append(name)
+        elif asked.returncode != 1:  # 1 is "not a link": any other answer is no answer
+            raise OSError(f"git symbolic-ref failed with status {asked.returncode}")
+    return found
 
 
 def checked_out_branches(place: str, environment: Mapping[str, str]) -> list[str]:
