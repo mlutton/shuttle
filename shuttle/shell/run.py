@@ -559,7 +559,7 @@ def run_steps(
 
     The table is plain data: the order of a run and the function each step is. It is an
     argument so a by-value test can put a step that fails where one of the placeholder steps
-    (gates, set-up, fingerprints, stop confirmation, closing, delivery, tidying, tear-down)
+    (gates, set-up, fingerprints, stop confirmation, closing, tidying, tear-down)
     stands: they touch nothing, so no operation can be made to fail inside them.
     """
     state: RunState = {

@@ -8,7 +8,7 @@ When a coding agent says it finished, a caller still needs to know how the proce
 
 ## What works today
 
-Shuttle has command, Codex and pi drivers. The pi driver has been exercised with a stand-in. A systemd user scope controls the run's lifetime and optional memory cap. Inside it, bubblewrap controls which files the executor can see and change. The boundary is designed for cooperative tools. Running requires Python 3.12 or later, Linux, systemd 254 or later with a user manager, Git and bubblewrap. Delivery of the resulting change is still the caller's responsibility.
+Shuttle has command, Codex and pi drivers. The pi driver has been exercised with a stand-in. A systemd user scope controls the run's lifetime and optional memory cap. Inside it, bubblewrap controls which files the executor can see and change. The boundary is designed for cooperative tools. Running requires Python 3.12 or later, Linux, systemd 254 or later with a user manager, Git and bubblewrap. A request may name a branch of the repository as its destination; the run then writes its closing commit there (or to `shuttle/<request id>`), as [the boundary document](docs/boundary.md) says. Without a destination the change stays in the place and its freeze reference.
 
 - **Inspect a request** with `python3 -m shuttle check <request.json>`. This runs the configured gates and reports refusals without starting the executor or claiming the request ID.
 - **Summarize token use** with `python3 -m shuttle usage <records-folder>`, which reads existing receipts.
