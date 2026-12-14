@@ -44,7 +44,7 @@ def a_gate(**changes):
 
 def a_freeze(**changes):
     return dataclasses.replace(
-        FreezeRun(30, "/place", OPENING, "req-1", {"PATH": "/bin"}), **changes
+        FreezeRun(30, "/place", OPENING, "req-1", {"PATH": "/bin"}, "t-1", 1), **changes
     )
 
 
@@ -62,7 +62,7 @@ class ScopeCommandByValue(unittest.TestCase):
     def test_a_freeze_run_gives_the_freeze_command_in_the_place_it_names(self):
         self.assertEqual(
             scope_command("n", a_freeze(place="/resolved")),
-            place.freeze_argv("n", 30.0, "/resolved", OPENING, "req-1"),
+            place.freeze_argv("n", 30.0, "/resolved", OPENING, "req-1", "t-1", 1),
         )
 
     def test_a_freeze_run_with_a_bad_opening_commit_is_a_valueerror(self):
@@ -176,7 +176,9 @@ class AFreezeIsStartedByTheModule(AScopeInTheWorld):
         answer = self.scopes.start(self.freeze_scope(), a_freeze())
         ((args, _),) = self.world.calls("git.freeze")
         name = scope_names.scope_name("freeze", REQUEST, PART)
-        self.assertEqual(args[0], place.freeze_argv(name, 30.0, "/place", OPENING, "req-1"))
+        self.assertEqual(
+            args[0], place.freeze_argv(name, 30.0, "/place", OPENING, "req-1", "t-1", 1)
+        )
         self.assertEqual(args[1], {"PATH": "/bin"})
         self.assertEqual(answer.status, 128)  # the simulated place is not there
 

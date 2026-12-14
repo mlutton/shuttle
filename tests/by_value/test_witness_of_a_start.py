@@ -27,7 +27,7 @@ PART = "0123456789abcdef0123456789abcdef"
 
 
 def a_freeze(**changes):
-    return dataclasses.replace(FreezeRun(30, "/place", "a" * 40, "req-1", {}), **changes)
+    return dataclasses.replace(FreezeRun(30, "/place", "a" * 40, "req-1", {}, "t-1", 1), **changes)
 
 
 class AScope(unittest.TestCase):

@@ -60,6 +60,8 @@ class FreezeRun:
     opening: str
     request_id: str
     environment: Mapping[str, str]
+    thread: str
+    round_number: int
 
 
 def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
@@ -83,6 +85,12 @@ def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
         )
     if isinstance(run, FreezeRun):
         return place.freeze_argv(
-            name, float(run.limit_seconds), run.place, run.opening, run.request_id
+            name,
+            float(run.limit_seconds),
+            run.place,
+            run.opening,
+            run.request_id,
+            run.thread,
+            run.round_number,
         )
     raise TypeError(f"no command is known for {type(run).__name__}")

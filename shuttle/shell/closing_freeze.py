@@ -44,6 +44,8 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
         opening["fingerprint"],
         source["request_id"],
         environment,
+        raw["thread"],
+        raw["round"],
     )
     try:
         answer = scopes.start(scope, run)
