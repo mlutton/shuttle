@@ -206,11 +206,14 @@ class CommandSeam(unittest.TestCase):
         self.run_command(self.document())
         receipt = self.read("req-1.outcome.json")["receipt"]
         for group, field in [
-            ("execution", "delivered"),
             ("execution", "peak_memory_bytes"),
+            ("execution", "observed_runtime"),
         ]:
             self.assertEqual(receipt[group][field], {"state": "not built", "value": None}, field)
         self.assertEqual(receipt["ending"]["everything_stopped"], {"state": "value", "value": True})
+        # A run with no destination delivers nothing: looked, nothing to deliver.
+        for field in ("delivered", "delivery_branch", "delivery_branch_reason"):
+            self.assertEqual(receipt["execution"][field], {"state": "none", "value": None}, field)
         # The run area was removed: looked, nothing went wrong.
         self.assertEqual(receipt["execution"]["teardown_failure"], {"state": "none", "value": None})
         # Both states in one receipt. The place was looked at, and no commit was made in it.
