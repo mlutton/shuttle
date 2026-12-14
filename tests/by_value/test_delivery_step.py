@@ -168,37 +168,35 @@ class AWriteThatCannotBeMade(unittest.TestCase):
         self.assertEqual(len(world.calls("git.update_ref")), 2)
         self.assertEqual(receipt["ending"]["ending"], "ended_by_itself")
 
-    def test_when_the_request_id_branch_cannot_be_made_either_the_run_fails_at_delivery(self):
-        for how in ("a branch named shuttle", "the place cannot be written"):
-            with self.subTest(how):
-                world = a_world(NAMED)
-                moved_away(world)
-                if how == "a branch named shuttle":
-                    head = world.places[PLACE]["head"]
-                    world.on_call(
-                        "processes.wait",
-                        lambda: world.point_branch_at(PLACE, "shuttle", head),
-                        nth=1,
-                    )
-                else:
-                    world.on_call(
-                        "processes.wait",
-                        lambda: world.places[PLACE].update(write_fails=True),
-                        nth=1,
-                    )
-                scenes.run_in(world)
-                receipt = receipt_of(world)
-                ending = receipt["ending"]
-                self.assertEqual(
-                    (ending["ending"], ending["reason"], ending["failed_step"]),
-                    ("execution_failed", "delivery_failed", "delivery"),
-                )
-                saw = receipt["execution"]
-                self.assertNotEqual(saw["fingerprint_after"], "cannot tell")
-                self.assertEqual(
-                    world.refs[f"refs/shuttle/freeze/{scenes.REQUEST_ID}"], saw["fingerprint_after"]
-                )
-                self.assertEqual(saw["delivered"], "cannot tell")
+    def assert_the_run_fails_at_delivery(self, world):
+        scenes.run_in(world)
+        receipt = receipt_of(world)
+        ending = receipt["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"], ending["failed_step"]),
+            ("execution_failed", "delivery_failed", "delivery"),
+        )
+        saw = receipt["execution"]
+        self.assertNotEqual(saw["fingerprint_after"], "cannot tell")
+        self.assertEqual(
+            world.refs[f"refs/shuttle/freeze/{scenes.REQUEST_ID}"], saw["fingerprint_after"]
+        )
+        self.assertEqual(saw["delivered"], "cannot tell")
+
+    def test_a_moved_branch_and_a_branch_named_shuttle_fail_the_run_at_delivery(self):
+        world = a_world(NAMED)
+        moved_away(world)
+        head = world.places[PLACE]["head"]
+        world.on_call(
+            "processes.wait", lambda: world.point_branch_at(PLACE, "shuttle", head), nth=1
+        )
+        self.assert_the_run_fails_at_delivery(world)
+
+    def test_a_moved_branch_and_a_repository_that_cannot_be_written_fail_the_run_at_delivery(self):
+        world = a_world(NAMED)
+        moved_away(world)
+        world.on_call("processes.wait", lambda: world.places[PLACE].update(write_fails=True), nth=1)
+        self.assert_the_run_fails_at_delivery(world)
 
     def test_a_time_limit_run_with_no_named_branch_whose_request_id_branch_cannot_be_made_fails(
         self,

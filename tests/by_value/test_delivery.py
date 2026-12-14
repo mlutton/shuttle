@@ -328,7 +328,7 @@ class TheTargetOfADelivery(unittest.TestCase):
         )
 
     def test_every_target_names_a_branch_git_accepts_and_a_reason_of_the_list(self):
-        for destination, ending, changed, expected in TARGETS:
+        for *_, expected in TARGETS:
             if expected is not None:
                 self.assertIsNone(delivery.branch_name_problem(expected[0]))
                 self.assertIn(expected[1], fixed.DELIVERY_BRANCH_REASONS)
