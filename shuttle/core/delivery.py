@@ -190,7 +190,6 @@ def start_refusal(
     return None
 
 
-# Why the branch the changes went to is the one it is, as the receipt says it.
 ASKED_BRANCH, REPOSITORY_DESTINATION, ENDING_NOT_ENDED_BY_ITSELF, ASKED_BRANCH_WRITE_FAILED = (
     fixed.DELIVERY_BRANCH_REASONS
 )
@@ -221,9 +220,8 @@ def target(
 
 
 def attempts(chosen: tuple[str, str], request_id: str) -> list[tuple[str, str]]:
-    """The writes to try, in order, as (branch, reason) for a target `target` gave. A write to the
-    named branch that fails is followed by one to the branch of the request id; every other
-    target is tried once."""
+    """A write to the named branch that fails is followed by one to the branch of the request id;
+    every other target is tried once."""
     branch, reason = chosen
     if reason == ASKED_BRANCH:
         return [chosen, (request_id_branch(request_id), ASKED_BRANCH_WRITE_FAILED)]
@@ -260,7 +258,6 @@ def delivered(commit: str, branch: str, reason: str, seconds: float) -> StepResu
 
 
 def not_delivered(wanted: Sequence[str], seconds: float) -> StepResult:
-    """The step that could not write the changes anywhere it tried; `wanted` are the branches."""
     names = ", ".join(repr(name[:80]) for name in wanted)
     return {
         "ok": False,

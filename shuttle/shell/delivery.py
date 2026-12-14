@@ -1,9 +1,7 @@
-"""Step 12, deliver: the closing commit goes to a branch of the repository, when it should.
-
-Which branch, and why, is `shuttle.core.delivery.target`. The write is one `git update-ref` with
+"""Delivery: the closing commit goes to a branch of the repository, when it should
+(`shuttle.core.delivery.target` chooses which). The write is one `git update-ref` with
 the value the branch must have, so the check and the write are one step in git; a branch that was
-moved after the run began is never overwritten. A named branch that cannot be written is followed
-by one write to the branch of the request id. The write goes through the repository recorded
+moved after the run began is never overwritten. The write goes through the repository recorded
 before any executor ran, with the environment that names it, never the place's own `.git` found
 again after the executor ran.
 """

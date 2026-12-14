@@ -71,7 +71,6 @@ class DeliveryCase(fingerprints.FingerprintCase):
         return doc
 
     def branches(self):
-        """Every branch of the repository and where it leads."""
         lines = self.git(
             "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads", where=self.main
         )
