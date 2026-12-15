@@ -111,7 +111,39 @@ class TheStopCommandOverARecordsFolder(unittest.TestCase):
                 done = self.stop(*arguments)
                 self.assertEqual((done.returncode, done.stdout), (1, ""), done.stderr)
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
+                # the stop form's own refusal, not the base's "not built yet" line
+                self.assertRegex(done.stderr, r"^shuttle: (stop|usage): ")
                 self.assertEqual(self.listing(), before)
+
+    def test_a_stop_record_of_another_id_is_not_this_requests_and_the_usage_form_is_unchanged(self):
+        """Pins the usage form's behaviour, which does not change: stop and liveness names
+        beside an outcome record add nothing to its totals."""
+        shutil.copy(
+            SAMPLE.replace("request-records", "outcomes").replace(
+                "plain.json", "plain-ended-by-itself.json"
+            ),
+            os.path.join(self.records, "inj-1.outcome.json"),
+        )
+
+        def totals():
+            done = subprocess.run(
+                [sys.executable, "-B", "-m", "shuttle", "usage", self.records],
+                cwd=REPO,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=caller_environment(os.environ, self.caller_home, self.root),
+            )
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            return json.loads(done.stdout)
+
+        plain = totals()
+        for name in ("inj-1.stop.json", "inj-1.liveness.json", ".stop.json", "other.stop.json"):
+            with open(os.path.join(self.records, name), "w") as f:
+                f.write("{}")
+        self.assertEqual(totals(), plain)
+        done = self.stop(self.records, "other", "r", "--wait", "0")
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
 
 
 class TheStopCommandAgainstARealRun(unittest.TestCase):
