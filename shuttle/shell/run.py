@@ -738,7 +738,7 @@ def _let_go_of_the_liveness_file(state: RunState) -> None:
     except Exception as error:  # nothing here may change the ending or the exit code
         state["err"].write(
             f"shuttle: the liveness file could not be removed ({type(error).__name__}); a later "
-            "status or sweep will clear it\n"
+            "sweep will clear it\n"
         )
 
 

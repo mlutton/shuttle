@@ -262,7 +262,13 @@ class TheSweepsOfARealRun(unittest.TestCase):
         os.symlink("/", self.path("odd.liveness.json"))
         kept = {
             name: self.bytes_of(name)
-            for name in ("done.request.json", "done.outcome.json", "done.stop.json", "notes.txt")
+            for name in (
+                "dead.request.json",
+                "done.request.json",
+                "done.outcome.json",
+                "done.stop.json",
+                "notes.txt",
+            )
         }
         temporary = sorted(os.listdir(self.temporary))
         done, _ = self.run_command(self.document())
