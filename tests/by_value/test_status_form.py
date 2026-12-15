@@ -10,7 +10,7 @@ import os
 import sys
 import unittest
 
-from shuttle.shell import cli, usage
+from shuttle.shell import cli, run, usage
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
@@ -86,6 +86,42 @@ class TheLivenessFileOfARun(unittest.TestCase):
         ((there, held),) = seen
         self.assertTrue(there)
         self.assertIn(LIVENESS, held)
+
+    def test_a_conclusion_the_clean_up_writes_is_linked_before_the_file_is_removed(self):
+        """The last step did not run, so the clean-up writes the outcome record: removing the file
+        first would let a status close the run as lost, and the run's own write would lose."""
+        world = scenes.scene()
+        steps = [step for step in run.STEPS if step[0] != "write_outcome_record"]
+        scenes.run_in(world, steps)
+        names = [(op, _the_path(op, args)) for op, args, _ in world.log]
+        written = names.index(("files.link", OUTCOME))
+        released = [
+            at
+            for at, (op, args) in enumerate((op, args) for op, args, _ in world.log)
+            if op == "files.release_lock" and args == (LIVENESS, True)
+        ]
+        self.assertEqual(len(released), 1)
+        self.assertLess(written, released[0])
+        self.assertIn(OUTCOME, world.files)
+        self.assertNotIn(LIVENESS, world.files)
+
+    def test_a_records_location_through_the_place_is_refused_before_any_liveness_file_or_sweep(
+        self,
+    ):
+        world = scenes.scene(scenes.document(records_location="/place/rl"))
+        world.put_link("/place/rl", "/records")
+        code, _, err = scenes.run_in(world)
+        self.assertEqual(code, 1)
+        self.assertIn("goes through the place", err)
+        for operation in (
+            "files.create_lock",
+            "files.release_lock",
+            "files.link",
+            "files.write_new",
+            "files.list_names",
+        ):
+            self.assertEqual(world.calls(operation), [], operation)
+        self.assertEqual(world.names_in("/records"), [])
 
     def test_a_write_that_failed_leaves_it_with_a_free_lock_and_the_request_unclosed(self):
         world = scenes.scene()

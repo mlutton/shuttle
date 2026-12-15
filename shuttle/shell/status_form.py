@@ -98,7 +98,7 @@ def status_form(folder: str, request_id: str, out: TextIO, err: TextIO, world: O
         return _refuse(
             err,
             f"shuttle: status: a look at the folder failed ({type(error).__name__}); "
-            "look at the folder",
+            "an outcome record may have been written: look at the folder",
         )
     finally:
         world.files.release_held(folder)
