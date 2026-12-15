@@ -322,9 +322,6 @@ class RealOperationsHoldTheContract(contract.ContractCases, unittest.TestCase):
             restore()
         self.assertEqual(changed, set(contract.HANDLED_SIGNALS))
 
-    def test_the_process_number_is_this_processs(self):
-        self.assertEqual(self.world.identity.process_number(), os.getpid())
-
     def test_the_steady_clock_counts_from_an_arbitrary_start_not_from_1970(self):
         # A wall clock reads about 1.8e9 seconds in 2026; a monotonic clock reads the time since
         # boot or some such start, which is never that large.

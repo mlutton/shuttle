@@ -30,8 +30,10 @@ class AnIdHoldsNoDot(unittest.TestCase):
     def test_a_request_id_holds_no_dot(self):
         self.assertNotIn(".", fixed.ID_CHARACTERS)
 
-    def test_a_temporary_name_is_the_record_name_then_tmp_then_the_process_number(self):
-        self.assertEqual(core.temporary_name("a.request.json", 7), "a.request.json.tmp-7")
+    def test_a_temporary_name_is_the_record_name_then_tmp_then_the_random_part(self):
+        self.assertEqual(
+            core.temporary_name("a.request.json", "0a1b2c3"), "a.request.json.tmp-0a1b2c3"
+        )
 
 
 class AnIdWithADotIsRefused(unittest.TestCase):

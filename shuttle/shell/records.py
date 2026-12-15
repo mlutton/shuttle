@@ -47,7 +47,7 @@ def _put_whole(
         text = json.dumps(record, indent=2) + "\n"
     except Exception as error:
         raise RecordNotBuilt(type(error).__name__) from error
-    temporary = decisions.temporary_name(final, world.identity.process_number())
+    temporary = decisions.temporary_name(final, world.identity.random_part())
     try:
         world.files.write_new(temporary, text)
         world.files.link(temporary, final)

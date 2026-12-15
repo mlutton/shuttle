@@ -16,8 +16,8 @@ def new_id() -> str:
     return uuid.uuid4().hex
 
 
-def process_number() -> int:
-    return os.getpid()
+def random_part() -> str:
+    return uuid.uuid4().hex[:7]
 
 
 def home_folder() -> str | None:
@@ -41,7 +41,7 @@ def package_folder() -> str:
 IDENTITY = IdentityOperations(
     host_name=host_name,
     new_id=new_id,
-    process_number=process_number,
+    random_part=random_part,
     home_folder=home_folder,
     runtime_folder=runtime_folder,
     package_folder=package_folder,

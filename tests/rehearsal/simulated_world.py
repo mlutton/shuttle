@@ -112,7 +112,6 @@ class SimulatedWorld:
     def __init__(self, host="sim-host", environment=None):
         self.t = 0.0  # seconds on the simulated clock, which does not move
         self.host = host
-        self.pid = 4242  # what the simulated process is numbered
         self.account_home = "/home/sim-user"  # the account's home folder; None for no home
         self.runtime = "/run/user/1000"  # the user's runtime folder, whatever the variables say
         self.variables = dict(environment or {})
@@ -136,6 +135,7 @@ class SimulatedWorld:
         self._reports = 0
         self._handlers = []
         self._ids = 0
+        self._random_parts = 0
         self.held = set()  # folders this process holds a handle on
         self.locks_held = set()  # lock files this process holds
         self.locked_elsewhere = set()  # lock files another process holds
@@ -244,7 +244,7 @@ class SimulatedWorld:
             identity=IdentityOperations(
                 host_name=self._host_name,
                 new_id=self._new_id,
-                process_number=self._process_number,
+                random_part=self._random_part,
                 home_folder=self._home_folder,
                 runtime_folder=self._runtime_folder,
                 # conditional, as `look_at_package` below: this file also loads without the field
@@ -1497,9 +1497,10 @@ class SimulatedWorld:
         self._enter("identity.host_name")
         return self.host
 
-    def _process_number(self):
-        self._enter("identity.process_number")
-        return self.pid
+    def _random_part(self):
+        self._enter("identity.random_part")
+        self._random_parts += 1
+        return f"{self._random_parts:07x}"
 
     def _home_folder(self):
         self._enter("identity.home_folder")
