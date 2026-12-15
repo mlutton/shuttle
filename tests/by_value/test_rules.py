@@ -576,7 +576,9 @@ PROCESS_NAMES = frozenset(
     }
 )
 # A star import from these exposes names on the list above.
-STAR_REFUSED = frozenset({"os", "asyncio", "concurrent.futures"})
+STAR_REFUSED = frozenset(
+    {"os", "asyncio", "asyncio.subprocess", "concurrent.futures", "concurrent.futures.process"}
+)
 # Called on any receiver: no type inference says what an object is.
 RESERVED_CALLS = frozenset({"subprocess_exec", "subprocess_shell"})
 # The rehearsal modules the by-value tests use today: the simulated world and the data built for
@@ -595,7 +597,7 @@ REVIEWED_REHEARSAL = frozenset(
         "statements",
     }
 )
-DYNAMIC_IMPORTS = ("builtins.__import__", "importlib.import_module")
+DYNAMIC_IMPORTS = ("builtins.__import__", "importlib.import_module", "importlib.__import__")
 
 
 def _rehearsal_parts(dotted):
@@ -638,6 +640,10 @@ def _names_bound_by(node):
     if isinstance(node, ast.MatchMapping) and node.rest:
         return {node.rest}
     return set()
+
+
+def _literal(node):
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
 
 
 def _argument_names(args):
@@ -696,14 +702,23 @@ class _Scan:
         return None
 
     def literal_name(self, call):
-        """The module name a call of __import__ or import_module spells out, or None."""
+        """The module name a call of __import__ or import_module spells out, or None. A name
+        with leading dots is resolved against a literal package argument, as import_module does."""
         if self.resolve(call.func) not in DYNAMIC_IMPORTS:
             return None
         named = call.args[:1] or [k.value for k in call.keywords if k.arg == "name"]
-        if not named or not isinstance(named[0], ast.Constant):
+        name = _literal(named[0]) if named else None
+        if not name or not name.startswith("."):
+            return name
+        given = call.args[1:2] or [k.value for k in call.keywords if k.arg == "package"]
+        package = _literal(given[0]) if given else None
+        if not package:
             return None
-        name = named[0].value
-        return name if isinstance(name, str) and name and not name.startswith(".") else None
+        dots = len(name) - len(name.lstrip("."))
+        base = package.split(".")
+        if dots - 1 > len(base) - 1:
+            return None
+        return ".".join([*base[: len(base) - (dots - 1)], name.lstrip(".")]).strip(".") or None
 
     def imported_by(self, call):
         """The module such a call hands back: __import__ returns the top package unless it is
@@ -749,8 +764,10 @@ class _Scan:
     def check_path(self, path, line):
         if path in PROCESS_NAMES:
             self.report(line, f"uses {path}, which starts a process")
-        elif path is not None and "." in path:
-            self.check_rehearsal(path, line)
+        elif _rehearsal_parts(path or ""):
+            self.check_rehearsal(
+                path, line
+            )  # a module read through a name; the package alone is not
 
     # ---- statements
 
@@ -916,7 +933,8 @@ class _Scan:
             n for s in ast.walk(node) if isinstance(s, ast.Global | ast.Nonlocal) for n in s.names
         }
         own = (_local_names(node.body) | _argument_names(node.args)) - declared
-        self.scopes.append(_Scope("function", dict.fromkeys(own), declared))
+        held = self.default_paths(node.args)
+        self.scopes.append(_Scope("function", {**dict.fromkeys(own), **held}, declared))
         self.body(node.body, True)
         self.scopes.pop()
 
@@ -929,6 +947,17 @@ class _Scan:
         self.scopes.append(_Scope("class"))
         self.body(node.body, True)
         self.scopes.pop()
+
+    def default_paths(self, args):
+        """A parameter whose default is a tracked import holds it inside the function."""
+        positional = [*args.posonlyargs, *args.args]
+        pairs = list(
+            zip(positional[len(positional) - len(args.defaults) :], args.defaults, strict=True)
+        )
+        pairs += [
+            (a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is not None
+        ]
+        return {a.arg: self.held_by(d) for a, d in pairs if self.held_by(d) is not None}
 
     def arguments(self, args):
         for default in [*args.defaults, *(d for d in args.kw_defaults if d is not None)]:
@@ -971,7 +1000,10 @@ class _Scan:
 
     def see_Lambda(self, node):
         self.arguments(node.args)
-        self.scopes.append(_Scope("function", dict.fromkeys(_argument_names(node.args))))
+        held = self.default_paths(node.args)
+        self.scopes.append(
+            _Scope("function", {**dict.fromkeys(_argument_names(node.args)), **held})
+        )
         self.expr(node.body)
         self.scopes.pop()
 
@@ -1910,6 +1942,36 @@ def _refused_rows():
         'import importlib\nm = importlib.import_module("os")\nm.fork()\n',
         (3, "uses os.fork"),
     )
+    add(
+        "star import from asyncio.subprocess",
+        "from asyncio.subprocess import *\n",
+        (1, "imports * from asyncio.subprocess"),
+    )
+    add(
+        "star import from the process pool module",
+        "from concurrent.futures.process import *\n",
+        (1, "imports * from concurrent.futures.process"),
+    )
+    add(
+        "importlib.__import__",
+        'import importlib\nimportlib.__import__("subprocess")\n',
+        (2, "imports subprocess"),
+    )
+    add(
+        "a relative literal import_module with a literal package",
+        "import importlib\nimportlib.import_module('.real_run', 'rehearsal')\n",
+        (2, "imports rehearsal.real_run"),
+    )
+    add(
+        "a relative literal with the package as a keyword",
+        "import importlib\nimportlib.import_module('.real_run', package='tests.rehearsal')\n",
+        (2, "imports rehearsal.real_run"),
+    )
+    add(
+        "a two-dot relative literal",
+        "import importlib\nimportlib.import_module('..real_run', 'tests.rehearsal.sub')\n",
+        (2, "imports rehearsal.real_run"),
+    )
     return rows
 
 
@@ -2037,9 +2099,21 @@ def _passed_rows():
                 f'import importlib\nimportlib.import_module("rehearsal.{module}")\n',
             ),
         ]
-    rows.append(
-        ("an alias for a reviewed module", "from rehearsal import scene as scenes\nscenes.x\n")
-    )
+    rows += [
+        (
+            "a reviewed module read through its full tests name",
+            "import tests.rehearsal.scene\ntests.rehearsal.scene.x\n",
+        ),
+        (
+            "a reviewed module by a relative literal",
+            "import importlib\nimportlib.import_module('.scene', 'rehearsal')\n",
+        ),
+        (
+            "a relative literal with no literal package",
+            "import importlib\nimportlib.import_module('.real_run', pkg)\n",
+        ),
+        ("an alias for a reviewed module", "from rehearsal import scene as scenes\nscenes.x\n"),
+    ]
     return rows
 
 
@@ -2164,6 +2238,22 @@ _BINDING_ROWS = [
         "import os\nxs = [os.system(c) for c in cs]\n",
         [(2, "uses os.system")],
     ),
+    (
+        "a default that is the import is the import inside the function",
+        'import os\ndef f(o=os):\n    o.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a keyword-only default is too",
+        'import os\ndef f(*, o=os):\n    o.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a lambda default is too",
+        'import os\nf = lambda o=os: o.system("x")\n',
+        [(2, "uses os.system")],
+    ),
+    ("an ordinary default is not", 'import os\ndef f(o=1):\n    o.system("x")\n', []),
     ("a def of the same name shadows it", 'import os\ndef os():\n    pass\nos.system("x")\n', []),
 ]
 
@@ -2264,6 +2354,11 @@ class TestNoByValueProcessScan(unittest.TestCase):
         os.makedirs(root)
         return folder.name, root
 
+    def only(self, problems):
+        """The one problem expected; a different count fails by assertion, with the list."""
+        self.assertEqual(len(problems), 1, problems)
+        return problems[0]
+
     def put(self, root, name, text, mode="w"):
         path = os.path.join(root, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -2281,7 +2376,7 @@ class TestNoByValueProcessScan(unittest.TestCase):
         (problem,) = process_problems(HISTORICAL, EXAMPLE)
         self.assertTrue(problem.startswith(f"{EXAMPLE} line 5: imports subprocess"), problem)
         self.put(root, "nested/deeper/test_old.py", HISTORICAL)
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(
             problem.startswith(
                 "tests/by_value/nested/deeper/test_old.py line 5: imports subprocess"
@@ -2309,12 +2404,12 @@ class TestNoByValueProcessScan(unittest.TestCase):
 
     def test_a_missing_root_and_a_root_that_is_a_file_fail_naming_the_path(self):
         base, root = self.scratch()
-        (problem,) = process_scan(os.path.join(root, "absent"), base)
+        problem = self.only(process_scan(os.path.join(root, "absent"), base))
         self.assertTrue(
             problem.startswith("tests/by_value/absent: the by-value folder is missing"), problem
         )
         path = self.put(root, "afile.py", "x = 1\n")
-        (problem,) = process_scan(path, base)
+        problem = self.only(process_scan(path, base))
         self.assertTrue(
             problem.startswith("tests/by_value/afile.py: the by-value folder is missing"), problem
         )
@@ -2328,7 +2423,7 @@ class TestNoByValueProcessScan(unittest.TestCase):
             onerror(PermissionError(13, "Permission denied", sub))
             return iter(())
 
-        (problem,) = process_scan(root, base, walk=walker)
+        problem = self.only(process_scan(root, base, walk=walker))
         self.assertTrue(
             problem.startswith("tests/by_value/sub: cannot be listed (Permission denied)"), problem
         )
@@ -2341,14 +2436,14 @@ class TestNoByValueProcessScan(unittest.TestCase):
         self.addCleanup(os.chmod, sub, 0o700)
         if os.access(sub, os.R_OK | os.X_OK):
             self.skipTest("this user can read a mode 000 folder; the injected walker covers it")
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(problem.startswith("tests/by_value/sub: cannot be listed"), problem)
 
     def test_a_file_that_cannot_be_read_fails_naming_it(self):
         base, root = self.scratch()
         os.symlink(os.path.join(root, "nowhere"), os.path.join(root, "gone.py"))
         self.put(root, "test_ok.py", "x = 1\n")
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(problem.startswith("tests/by_value/gone.py: cannot be checked ("), problem)
         self.assertTrue(problem.endswith("the scan is incomplete"), problem)
 
@@ -2362,7 +2457,7 @@ class TestNoByValueProcessScan(unittest.TestCase):
     def test_a_file_that_is_not_text_python_can_read_fails_naming_it(self):
         base, root = self.scratch()
         self.put(root, "test_bytes.py", b"x = '\xff'\n", mode="wb")
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(
             problem.startswith("tests/by_value/test_bytes.py: cannot be checked ("), problem
         )
@@ -2370,7 +2465,7 @@ class TestNoByValueProcessScan(unittest.TestCase):
     def test_a_failure_of_the_rule_itself_is_a_failed_scan_naming_the_file(self):
         base, root = self.scratch()
         self.put(root, "test_a.py", "x = 1\n")
-        (problem,) = process_scan(root, base, read=lambda path: 5)
+        problem = self.only(process_scan(root, base, read=lambda path: 5))
         self.assertTrue(
             problem.startswith("tests/by_value/test_a.py: cannot be checked (TypeError)")
         )
@@ -2378,7 +2473,7 @@ class TestNoByValueProcessScan(unittest.TestCase):
     def test_a_file_with_a_syntax_error_fails_naming_it_and_the_line(self):
         base, root = self.scratch()
         self.put(root, "test_bad.py", "x = 1\ny = (\n")
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(
             problem.startswith("tests/by_value/test_bad.py line 2: cannot be parsed"), problem
         )
@@ -2389,13 +2484,13 @@ class TestNoByValueProcessScan(unittest.TestCase):
         os.makedirs(elsewhere)
         self.put(elsewhere, "test_x.py", "import pty\n")
         os.symlink(elsewhere, os.path.join(root, "linked"))
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(problem.startswith("tests/by_value/linked: a link to a folder"), problem)
 
     def test_a_path_with_a_newline_in_it_is_shown_escaped(self):
         base, root = self.scratch()
         self.put(root, "a\nb.py", "import pty\n")
-        (problem,) = process_scan(root, base)
+        problem = self.only(process_scan(root, base))
         self.assertTrue(problem.startswith("tests/by_value/a\\nb.py line 1: "), problem)
 
     def test_the_by_value_folder_takes_no_capability_the_rule_lists(self):
