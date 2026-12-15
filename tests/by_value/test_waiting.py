@@ -1,7 +1,7 @@
 """By value, with no clock: why the wait ended and why the boundary ended, and what each gives.
 
 The boundary owns the time limit, so nothing here keeps time. Covered: which of an exit or a
-signal ends the wait (a stop record joins them when the stop form is built), the map from why the
+signal or a stop record ends the wait, the map from why the
 boundary ended to a cause and then to an ending (including "cannot tell"), the limit the boundary's
 timer can take, and the facts the wait and stop steps leave on the simulated world. The one real
 wait is tests/boundary/test_end_to_end.py.
@@ -39,14 +39,16 @@ STILL_THERE = {"LoadState": "loaded", "ActiveState": "active", "Result": "succes
 
 class WhichCauseEndsTheWait(unittest.TestCase):
     def test_rows(self):
-        for exited, signal_name, expected in (
+        for exited, stop_cause, expected in (
             (True, None, "exited"),
-            (False, "SIGINT", "signal"),
-            (True, "SIGINT", "exited"),
+            (False, "signal", "signal"),
+            (False, "stop_record", "stop_record"),
+            (True, "signal", "exited"),
+            (True, "stop_record", "exited"),
             (False, None, None),
         ):
-            with self.subTest(exited=exited, signal=signal_name):
-                self.assertEqual(boundary.wait_cause(exited, signal_name), expected)
+            with self.subTest(exited=exited, stop_cause=stop_cause):
+                self.assertEqual(boundary.wait_cause(exited, stop_cause), expected)
 
 
 class WhyTheBoundaryEnded(unittest.TestCase):

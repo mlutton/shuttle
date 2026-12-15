@@ -65,6 +65,7 @@ from shuttle.shell import (
     set_up_run_area,
     setup_call,
     stop_and_confirm_empty,
+    stop_record,
     tear_down,
     the_driver,
     the_paths,
@@ -588,7 +589,9 @@ def _the_run(steps: Sequence[tuple[str, Callable[[RunState], None]]], state: Run
     try:
         _install_handlers(state)
         for name, step in steps:
-            state["facts"].update(decisions.facts_after_signal(state["facts"], state["signal"]))
+            state["facts"].update(
+                decisions.facts_after_signal(state["facts"], stop_record.cause(state))
+            )
             if decisions.step_runs(name, state["facts"]):
                 guarded(name, step, state)
     except BaseException as error:  # outside every step: nothing here may prevent the conclusion

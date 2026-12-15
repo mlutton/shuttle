@@ -12,7 +12,7 @@ The scope starts commands with `--expand-environment=no` so their arguments arri
 
 ## Shape
 
-- Outside: a command-line tool with three forms, `run`, `check` and `usage`. What a caller can rely on, as files and samples with a lock on their versions, is in `contract/` (its `README.md`).
+- Outside: a command-line tool with four forms, `run`, `check`, `usage` and `stop`. What a caller can rely on, as files and samples with a lock on their versions, is in `contract/` (its `README.md`).
 - Inside: functions over plain data, in three folders. Each decision is a pure function in `shuttle/core/`. The code that gathers facts, hands them to the core and acts on the answer is `shuttle/shell/`; it touches nothing itself. Everything Shuttle does to the world (files, processes, the boundary's scope, the clock, signals, the environment, who and what it is, and the place's git repository) is one small set of operations, a record of functions typed in `shuttle/core/shapes.py` (`Operations`, a frozen dataclass, as is each record in it) and passed in; the real set is `shuttle/world/`, thin and holding no decisions. Two operations are not in it: the one that starts a scoped process and the one that freezes a folder are held apart (`ScopeMeans`) and handed once to the scope module, so the rest of the shell has no way to call them. The command line wires the real set in (`shuttle/shell/cli.py`) and the process's arguments and standard streams, the operations and those two come from the world's entry (`shuttle/world/real.py`).
 - Python, standard library only.
 

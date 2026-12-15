@@ -584,8 +584,10 @@ class TheSweepInARun(unittest.TestCase):
         world.make_folder(TMP)
         stale(world, 8)
         stale(world, 9)
-        # the input check's look at the place's .git comes first, then two looks per area
-        world.will_raise("files.look_at", RuntimeError("injected"), nth=4)
+        # the stop record is looked for before each step once the id is claimed (four looks before
+        # the sweep) and the input check looks at the place's .git: six looks come first, then
+        # two per area, so the eighth is the second area's first
+        world.will_raise("files.look_at", RuntimeError("injected"), nth=8)
         code, _, err = scenes.run_in(world)
         self.assertEqual(code, 0)
         self.assertEqual(

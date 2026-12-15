@@ -12,7 +12,7 @@ from collections.abc import Callable
 from typing import Any
 
 from shuttle.core import decisions
-from shuttle.core.shapes import Operations, OutcomeRecord, RequestRecord
+from shuttle.core.shapes import Operations, OutcomeRecord, RequestRecord, StopRecord
 
 
 def request_path(records_location: str, request_id: str) -> str:
@@ -34,7 +34,7 @@ class RecordNotBuilt(Exception):
 def _put_whole(
     world: Operations,
     final: str,
-    record: RequestRecord | OutcomeRecord,
+    record: RequestRecord | OutcomeRecord | StopRecord,
     note: Callable[[str], None] = _no_note,
 ) -> str:
     """Put a record under its real name whole, or not at all.
@@ -101,6 +101,24 @@ def write_outcome_record(
     Returns the path. `note` is given one line about anything left behind that does not change the result.
     """
     return _put_whole(world, outcome_path(records_location, request_id), record, note)
+
+
+def stop_path(records_location: str, request_id: str) -> str:
+    return decisions.join_path(records_location, decisions.record_name(request_id, "stop"))
+
+
+def write_stop_record(
+    world: Operations,
+    records_location: str,
+    request_id: str,
+    record: StopRecord,
+    note: Callable[[str], None] = _no_note,
+) -> str:
+    """Write the stop record once. Raises FileExistsError when one exists: the first stands.
+
+    Returns the path. `note` is given one line about anything left behind that does not change the result.
+    """
+    return _put_whole(world, stop_path(records_location, request_id), record, note)
 
 
 def read_record(world: Operations, path: str) -> dict[str, Any]:

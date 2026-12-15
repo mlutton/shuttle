@@ -8,7 +8,7 @@ again after the executor ran.
 
 from shuttle.core import decisions, delivery, parts, place
 from shuttle.core.shapes import RunState, StepResult
-from shuttle.shell import launch_executor
+from shuttle.shell import launch_executor, stop_record
 
 
 def deliver(state: RunState) -> StepResult:
@@ -24,7 +24,7 @@ def deliver(state: RunState) -> StepResult:
         delivery.destination_of(raw),
         decisions.ending_at_delivery(
             facts,
-            bool(state["signal"]),
+            stop_record.cause(state) is not None,
             launch_executor.statement_flow(state) == parts.CLOSING_CALL,
         ),
         request_id,

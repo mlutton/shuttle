@@ -610,7 +610,7 @@ class CommandSeam(unittest.TestCase):
         self.assertEqual(os.listdir(self.records), [])
 
     def test_the_forms_not_built_print_a_one_line_refusal(self):
-        for form in ("stop", "status"):
+        for form in ("status",):
             with self.subTest(form):
                 done, lines = self.run_command(None, argv=[form, "x"])
                 self.assertNotEqual(done.returncode, 0)
