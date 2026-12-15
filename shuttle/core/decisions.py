@@ -878,9 +878,12 @@ def record_name(request_id: str, kind: str) -> str:
     return f"{request_id}.{kind}.json"
 
 
-def temporary_name(name: str, process_number: int) -> str:
-    """The name a record has while it is being written: its own, then `.tmp-`, then the process number."""
-    return f"{name}.tmp-{process_number}"
+def temporary_name(name: str, random_part: str) -> str:
+    """The name a record has while it is being written: its own, then `.tmp-`, then a random part.
+
+    The part is random so that a temporary left behind by a process that was killed, whatever its
+    number was, is never the name a later write picks."""
+    return f"{name}.tmp-{random_part}"
 
 
 def join_path(folder: str, name: str) -> str:

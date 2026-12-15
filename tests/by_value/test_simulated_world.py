@@ -82,7 +82,7 @@ CALLS = {
     "environment.use_path": ("/usr/bin",),
     "identity.host_name": (),
     "identity.new_id": (),
-    "identity.process_number": (),
+    "identity.random_part": (),
     "identity.home_folder": (),
     "identity.runtime_folder": (),
     "identity.package_folder": (),

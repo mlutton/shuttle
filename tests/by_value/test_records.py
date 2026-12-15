@@ -159,7 +159,6 @@ class WholeOrAbsent(unittest.TestCase):
         world = a_world()
 
         def the_second_claim():
-            world.pid += 1  # another process: its temporary name is its own
             claim(world, {"header": {}, "input": {"who": "second"}})
 
         world.on_call("files.link", the_second_claim)  # just before the first one's put in place
@@ -172,39 +171,49 @@ class WholeOrAbsent(unittest.TestCase):
         )
 
 
-class TheTemporaryNameKeepsItsOldForm(unittest.TestCase):
-    """The temporary's name is the record's name, `.tmp-`, and the process number: as short as it
+class TheTemporaryNameKeepsItsLength(unittest.TestCase):
+    """The temporary's name is the record's name, `.tmp-`, and the random part: no longer than it
     was when the process number was read directly (a longer one refuses a run whose records
     location is near the limit on the length of a path, which the base ran)."""
 
-    def temporary_name(self, writer, pid=31337):
+    def temporary_name(self, writer):
         world = a_world()
-        world.pid = pid
         names = []
         world.on_call("files.write_new", lambda: names.append(world.log[-1][1][0]))
         writer(world)
         (name,) = names
         return name
 
-    def test_it_is_the_final_name_then_tmp_then_the_process_number(self):
+    def test_it_is_the_final_name_then_tmp_then_the_random_part(self):
         for filename, write in WRITERS.values():
             with self.subTest(filename):
-                self.assertEqual(self.temporary_name(write), f"{FOLDER}/{filename}.tmp-31337")
+                self.assertEqual(self.temporary_name(write), f"{FOLDER}/{filename}.tmp-0000001")
 
-    def test_it_is_no_longer_than_the_old_one_for_any_process_number_there_can_be(self):
-        # the largest process number on a 64-bit system is under 2**22 (seven digits)
-        for pid in (1, 99999, 4194304):
-            with self.subTest(pid=pid):
-                name = self.temporary_name(claim, pid)
-                self.assertLessEqual(
-                    len(name), len(f"{FOLDER}/w-1.request.json") + len(".tmp-") + 7
-                )
+    def test_it_is_no_longer_than_the_old_one_for_the_largest_process_id_there_can_be(self):
+        # seven characters: as long as the largest process number on a 64-bit system, 2**22
+        name = self.temporary_name(claim)
+        self.assertLessEqual(len(name), len(f"{FOLDER}/w-1.request.json") + len(".tmp-") + 7)
 
-    def test_the_process_number_is_asked_of_the_operations_not_of_an_id(self):
+    def test_the_random_part_is_asked_of_the_operations_not_of_an_id(self):
         world = a_world()
         claim(world)
-        self.assertEqual(world.counts["identity.process_number"], 1)
+        self.assertEqual(world.counts["identity.random_part"], 1)
         self.assertNotIn("identity.new_id", world.counts)
+
+    def test_a_stale_temporary_from_another_run_does_not_refuse_a_claim(self):
+        world = a_world()
+        stale = (f"{FOLDER}/w-1.request.json.tmp-4242", f"{FOLDER}/w-1.request.json.tmp-left-over")
+        for path in stale:
+            world.put_file(path, "stale")
+        record = {"header": {"k": "request"}, "input": {"a": [1, 2]}}
+        try:
+            path = claim(world, record)
+        except FileExistsError:
+            self.fail("a stale temporary refused the claim")
+        self.assertEqual(path, f"{FOLDER}/w-1.request.json")
+        self.assertEqual(records.read_record(world.operations, path), record)
+        for path in stale:
+            self.assertEqual(world.text_of(path), "stale")
 
 
 class JoinPath(unittest.TestCase):

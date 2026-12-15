@@ -860,7 +860,9 @@ class EnvironmentOperations:
 class IdentityOperations:
     host_name: Callable[[], str]
     new_id: Callable[[], str]  # a fresh id: 32 lower-case hex digits, never the same twice
-    process_number: Callable[[], int]  # this process's number, as the system gives it
+    random_part: Callable[
+        [], str
+    ]  # a fresh part of a name: 7 lower-case hex digits, seldom the same twice
     home_folder: Callable[
         [], str | None
     ]  # the home folder the system's account records give this process's user, whatever the environment says; None when the account has none
