@@ -5,6 +5,7 @@ passes or fails the stage it is told to, so these tests do not run the real suit
 """
 
 import concurrent.futures
+import itertools
 import os
 import re
 import resource
@@ -246,7 +247,9 @@ class CheckScriptTest(unittest.TestCase):
         result = self.check(FAIL_STAGE="tests", FAIL_CODE="124", MARKER_TEXT=text + r"\n")
         self.assertEqual(self.active_tests(result), [f"active test: {text}"])
 
-    def test_a_stage_that_ends_any_other_way_adds_no_line_even_with_a_record_in_the_marker(self):
+    def test_unchanged_behaviour_a_stage_that_ends_any_other_way_adds_no_line_even_with_a_record_in_the_marker(
+        self,
+    ):
         cases = (
             ("tests", "1"),  # a failed test or a discovery that could not import
             ("tests", "2"),
@@ -262,7 +265,7 @@ class CheckScriptTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(self.active_tests(result), [])
 
-    def test_a_stage_without_a_budget_that_exits_124_adds_no_line(self):
+    def test_unchanged_behaviour_a_stage_without_a_budget_that_exits_124_adds_no_line(self):
         for stage in ("commits", "lint", "format", "types"):
             with self.subTest(stage=stage):
                 result = self.check(FAIL_STAGE=stage, FAIL_CODE="124")
@@ -270,7 +273,7 @@ class CheckScriptTest(unittest.TestCase):
                 self.assertNotIn("timed out", result.stdout)
                 self.assertEqual(self.active_tests(result), [])
 
-    def test_a_passing_check_adds_no_line(self):
+    def test_unchanged_behaviour_a_passing_check_adds_no_line(self):
         self.assertEqual(self.active_tests(self.check(MARKER_TEXT="x.y\\n")), [])
 
     def test_a_command_stage_that_fails_stops_the_boundary_stage_and_names_no_test(self):
@@ -295,7 +298,9 @@ class CheckScriptTest(unittest.TestCase):
         self.assertEqual(rows[1][3], rows[2][3], "one marker for both discoveries of a stage")
         self.assertNotEqual(rows[0][3], rows[1][3], "a marker for each stage")
 
-    def test_no_marker_is_left_behind_whether_a_stage_passes_or_ends_by_its_budget(self):
+    def test_unchanged_behaviour_no_marker_is_left_behind_whether_a_stage_passes_or_ends_by_its_budget(
+        self,
+    ):
         for env in ({}, {"FAIL_STAGE": "tests", "FAIL_CODE": "124"}, {"FAIL_STAGE": "real"}):
             with self.subTest(env=env), tempfile.TemporaryDirectory() as scratch:
                 self.check(TMPDIR=scratch, **env)
@@ -762,6 +767,7 @@ SUITES = {
     "a test errors": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        1 / 0\n",
     "a test is skipped": "import unittest\nclass T(unittest.TestCase):\n    @unittest.skip('x')\n    def test_a(self):\n        pass\n",
     "a module does not import": "import not_a_module_anywhere\n",
+    "a test warns": "import unittest, warnings\nclass T(unittest.TestCase):\n    def test_a(self):\n        warnings.warn('x', DeprecationWarning)\n",
     "no test is found": "x = 1\n",
 }
 
@@ -791,8 +797,8 @@ class StageTestsTest(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "OBSERVED": self.observed}
         return {**env, "MARKER_FD": str(self.marker), **more}
 
-    def start(self, descriptor, *, pass_fds=(), **env):
-        arguments = ["discover", "-s", self.suite, "-t", self.suite]
+    def start(self, descriptor, *options, pass_fds=(), **env):
+        arguments = ["discover", "-s", self.suite, "-t", self.suite, *options]
         return subprocess.Popen(
             [sys.executable, "-B", STAGE_TESTS, str(descriptor), "unittest", *arguments],
             cwd=self.root,
@@ -803,8 +809,8 @@ class StageTestsTest(unittest.TestCase):
             text=True,
         )
 
-    def run_through(self, **env):
-        process = self.start(self.marker, **env)
+    def run_through(self, *options, **env):
+        process = self.start(self.marker, *options, **env)
         out, err = process.communicate(timeout=60)
         return process.returncode, out, err
 
@@ -866,13 +872,13 @@ class StageTestsTest(unittest.TestCase):
         return held
 
     def test_it_ends_as_python_dash_m_unittest_does(self):
-        for what, text in SUITES.items():
-            with self.subTest(what=what):
+        for (what, text), option in itertools.product(SUITES.items(), ([], ["-v"])):
+            with self.subTest(what=what, option=option):
                 self.add("test_one.py", text)
-                ours = self.run_through()
+                ours = self.run_through(*option)
                 plain = subprocess.run(
                     [sys.executable, "-B", "-m", "unittest", "discover", "-s", self.suite]
-                    + ["-t", self.suite],
+                    + ["-t", self.suite, *option],
                     cwd=self.root,
                     env={"PATH": os.environ["PATH"]},
                     capture_output=True,

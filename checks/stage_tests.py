@@ -69,9 +69,17 @@ class MarkerResult(unittest.TextTestResult):
         super().stopTest(test)
 
 
-def runner_for(marker: TextIO) -> unittest.TextTestRunner:
-    """The runner `python -m unittest` makes, whose result keeps `marker`."""
-    return unittest.TextTestRunner(resultclass=functools.partial(MarkerResult, marker=marker))
+def runner_class(marker: TextIO) -> type[unittest.TextTestRunner]:
+    """The runner `python -m unittest` makes, whose result keeps `marker`. It is a class, not an
+    instance, because unittest.main gives its warnings, verbosity and other settings only to a
+    class it makes the runner from."""
+
+    class MarkerRunner(unittest.TextTestRunner):
+        def __init__(self, **settings: Any) -> None:
+            settings["resultclass"] = functools.partial(MarkerResult, marker=marker)
+            super().__init__(**settings)
+
+    return MarkerRunner
 
 
 def parse(argv: list[str]) -> tuple[int, list[str]] | None:
@@ -116,7 +124,7 @@ def main(argv: list[str]) -> int:
         unittest.main(
             module=None,
             argv=["python -m unittest", *arguments],
-            testRunner=runner_for(marker),
+            testRunner=runner_class(marker),
         )
     except SystemExit as ended:
         return ended.code if isinstance(ended.code, int) else 1

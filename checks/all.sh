@@ -189,7 +189,7 @@ current_test() {
     [ -f "$1" ] || return 0
     total=$(LC_ALL=C wc -c <"$1")
     shown=$(LC_ALL=C tr -d '[:cntrl:]' <"$1" | LC_ALL=C wc -c)
-    [ "$shown" -gt 0 ] && [ "$((total - shown))" -eq 1 ] && [ "$(tail -c 1 "$1" | wc -l)" -eq 1 ] ||
+    [ "$((total - shown))" -eq 1 ] && [ "$(tail -c 1 "$1" | wc -l)" -eq 1 ] ||
         return 0
     head -n 1 "$1"
 }
