@@ -348,7 +348,7 @@ tree=$(git write-tree)
 commit=$2
 if [ "$tree" != "$(git rev-parse "$2^{tree}")" ]; then
     commit=$(git commit-tree "$tree" -p "$2" -m "$4")
-    (unset GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_INDEX_FILE; GIT_DIR=$common git update-ref "$3" "$commit")
+    (unset GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_INDEX_FILE; GIT_DIR=$common git update-ref --no-deref "$3" "$commit" "")
 fi
 git diff-tree -r -z --no-renames --name-only --diff-filter=A "$2" "$tree" > "$scratch/added"
 git diff-tree -r -z --no-renames --name-only --diff-filter=MT "$2" "$tree" > "$scratch/changed"
@@ -365,6 +365,21 @@ echo done
 def freeze_reference(request_id: str) -> str:
     """The reference the closing commit is made to: Shuttle's own, one per run."""
     return f"refs/shuttle/freeze/{request_id}"
+
+
+def check_freeze_reference(request_id: str, exists: bool) -> Found | None:
+    """The refusal when the repository already holds the closing reference of this request id, or
+    None. The freeze would otherwise move a reference an earlier run made, which its caller uses
+    as the next place. The reason's name says "branch"; it is in the published list of reasons,
+    and the delivery branch has the same reason (`delivery.start_refusal`)."""
+    if not exists:
+        return None
+    return _refused(
+        "request_id_branch_exists",
+        f"the reference {freeze_reference(request_id)} is already in the repository of the "
+        "place, left by an earlier run with this request id, and the closing freeze never moves "
+        "a reference; send the request again with a new request id",
+    )
 
 
 def freeze_message(request_id: str, thread: str, round_number: int) -> str:

@@ -420,7 +420,11 @@ class TheToolsOwnCommits(unittest.TestCase):
 
     def test_references_that_cannot_be_read_before_say_cannot_tell(self):
         world = a_world()
-        world.places[PLACE]["refs_unreadable"] = True
+        # unreadable only from the first reading of the tips: the look at the closing reference,
+        # which comes first, would otherwise end the run before it opened
+        world.on_call(
+            "git.ref_tips", lambda: world.places[PLACE].update(refs_unreadable=True), nth=1
+        )
         scenes.run_in(world)
         self.assertEqual(self.answer(world), "cannot tell")
 

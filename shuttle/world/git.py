@@ -373,6 +373,26 @@ def update_ref(
         raise OSError(f"git did not write {reference[:80]!r} (status {done.returncode})")
 
 
+def freeze_reference_there(place: str, environment: Mapping[str, str], reference: str) -> bool:
+    """Whether the exact reference, or one below its name, is in the repository (a place linked
+    from it asks the repository's common folder). `rev-parse --verify --quiet` exits 0 for a
+    reference that is there, loose or packed, even one naming an object that is not (`show-ref`
+    errors on that one), and 1 for one that is not; `for-each-ref` adds what is below the name
+    and never matches a longer name (`r-10` for `r-1`). Any other exit is no answer. A reference
+    git cannot read (garbage, a symbolic one) reads absent here and is stopped by the freeze."""
+    if not reference.startswith("refs/shuttle/freeze/") or any(c < " " for c in reference):
+        raise ValueError("not a closing reference to ask about")
+    found = _git(place, environment, "rev-parse", "--verify", "--quiet", reference)
+    if found.returncode == 0:
+        return True
+    if found.returncode != 1:
+        raise OSError(f"git rev-parse failed with status {found.returncode}")
+    listed = _git(place, environment, "for-each-ref", "--format=%(refname)", reference)
+    if listed.returncode != 0:
+        raise OSError(f"git for-each-ref failed with status {listed.returncode}")
+    return bool(listed.stdout.strip())
+
+
 def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnswer:
     done = subprocess.run(
         list(command),
@@ -391,6 +411,7 @@ GIT = GitOperations(
     commits_beyond=commits_beyond,
     commit_paths=commit_paths,
     look_at_package=look_at_package,
+    freeze_reference_there=freeze_reference_there,
     branch_tips=branch_tips,
     checked_out_branches=checked_out_branches,
     symbolic_branches=symbolic_branches,

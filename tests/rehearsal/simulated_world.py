@@ -265,6 +265,12 @@ class SimulatedWorld:
                     else {}
                 ),
                 **(
+                    {"freeze_reference_there": self._freeze_reference_there}
+                    if "freeze_reference_there"
+                    in {f.name for f in dataclasses.fields(GitOperations)}
+                    else {}
+                ),
+                **(
                     {"look_at_package": self._look_at_package}
                     if "look_at_package" in {f.name for f in dataclasses.fields(GitOperations)}
                     else {}
@@ -1254,6 +1260,16 @@ class SimulatedWorld:
             raise OSError("git cannot list the references")
         return list(dict.fromkeys([*held.get("refs", {}).values(), held["head"]]))
 
+    def _freeze_reference_there(self, place, environment, reference):
+        """Whether the reference, or one below its name, is in the repository: the world's `refs`,
+        which the freeze writes (a reference is not held per place, as the real one is held per
+        repository). A place marked `refs_unreadable` is one git cannot answer for."""
+        self._enter("git.freeze_reference_there", place, dict(environment), reference)
+        held = self.places.get(place)
+        if held is None or held.get("refs_unreadable"):
+            raise OSError("git cannot say whether the reference is there")
+        return any(name == reference or name.startswith(f"{reference}/") for name in self.refs)
+
     def _branch_tips(self, place, environment):
         """Each branch of the place and its commit: the place's `refs`, as the scene set them. A
         place marked `refs_unreadable` is one git cannot answer for."""
@@ -1347,6 +1363,9 @@ class SimulatedWorld:
             commit = opening
         else:
             commit = self._commit(now, opening)
+            # create-only, as the script's `update-ref --no-deref <reference> <commit> ""` is
+            if any(n == inside[6] or n.startswith(f"{inside[6]}/") for n in self.refs):
+                return FreezeAnswer(128, b"")
             self.refs[inside[6]] = commit
         counts = (
             len([n for n in now if n not in committed]),

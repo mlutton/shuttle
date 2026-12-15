@@ -11,7 +11,7 @@ against the published shape; it does not import Shuttle's code.
 | `request-record.schema.json` | `<request id>.request.json`: the header, and the input document as the caller gave it, kept as text. |
 | `outcome.schema.json` | `<request id>.outcome.json`: the header and the receipt. |
 | `exit-codes.json` | The exit codes of the run form. |
-| `samples/` | A request of each kind (`requests/`), the request record of each (`request-records/`), an outcome record for each ending Shuttle writes, a refusal among them (`outcomes/`), and statement shapes with their hash (`shapes/`). |
+| `samples/` | A request of each kind (`requests/`), the request record of each (`request-records/`), an outcome record for each ending Shuttle writes, two refusals among them (`outcomes/`), and statement shapes with their hash (`shapes/`). |
 | `lock.json` | The hash of each shape at each version it has had. |
 | `CHANGELOG.md` | What each version changed. |
 | `generate.py` | Writes every file above except this one, the changelog and the lock. |
@@ -34,7 +34,7 @@ The published request schema is the current version's. A document of an older ve
 `format_version`, although Shuttle accepts an older version as "Versions" says.
 
 A caller can also test against the samples: `samples/requests/` holds a document of each kind, and
-`samples/outcomes/` the records those runs and the refusal of an unknown field leave. They are the
+`samples/outcomes/` the records those runs, the refusal of an unknown field and the refusal of a reused request id leave. They are the
 records of runs of Shuttle's own test stand-in on a simulated world, so their paths, host name and
 ids are made up and the same every time.
 
@@ -96,6 +96,13 @@ A caller makes the next place from the closing commit's id in the record: the fi
 that commit before it uses it. A run that changed nothing writes no reference: its closing commit is
 the opening commit, and `closing_reference` is `none`. It is `none` too when no freeze was taken,
 and `cannot tell` when the freeze failed.
+
+A request whose id already has its closing reference in the place's repository is refused before
+anything starts, in the run and the check form alike: the ending is `could_not_start`, the reason
+`request_id_branch_exists` and the failed step `input_check`. The reason has a second meaning, the
+delivery branch `shuttle/<request id>`; the problem text says which one was found. The closing
+freeze never moves a reference that is there: it creates one or fails, so a reference a caller
+uses as the next place stays what it was. Send the request again with a new request id.
 
 ### What ran
 
