@@ -92,6 +92,7 @@ CALLS = {
     "git.ref_tips": ("/place", {}),
     "git.commits_beyond": ("/place", {}, ["a" * 40]),
     "git.commit_paths": ("/place", {}, "a" * 40),
+    "git.freeze_reference_there": ("/place", {}, "refs/shuttle/freeze/r-1"),
     "git.branch_tips": ("/place", {}),
     "git.checked_out_branches": ("/place", {}),
     "git.symbolic_branches": ("/place", {}, ["work"]),

@@ -261,6 +261,114 @@ class AnAbsentRequestIdIsGenerated(unittest.TestCase):
         )
 
 
+REFERENCE = f"refs/shuttle/freeze/{scenes.REQUEST_ID}"
+REUSED = "request_id_branch_exists"
+
+
+class TheClosingReferenceOfTheRequestId(unittest.TestCase):
+    """The repository holds `refs/shuttle/freeze/<id>`: the id is refused before anything starts."""
+
+    def second_run_elsewhere(self, world):
+        """The same request id, another records location and a clean place of its own, as a second
+        caller has (the reference is the repository's, so the places share it)."""
+        world.make_folder("/records2")
+        world.make_place("/place2", {"README": "the place\n"})
+        world.put_file(
+            scenes.DOCUMENT,
+            json.dumps(scenes.document(records_location="/records2", place="/place2")),
+        )
+        return scenes.run_in(world)
+
+    def test_a_request_id_whose_closing_reference_is_in_the_place_is_refused_before_anything_starts(
+        self,
+    ):
+        world = scenes.scene()
+        world.on_call("processes.wait", lambda: world.put_file(f"{scenes.PLACE}/made.txt", "x"))
+        scenes.run_in(world)
+        first = world.refs[REFERENCE]
+        starts = world.counts.get("processes.start", 0)
+        code, lines, err = self.second_run_elsewhere(world)
+        self.assertEqual(code, 2, err)
+        self.assertEqual(lines[-1], CNS)
+        outcome = json.loads(world.text_of(f"/records2/{scenes.REQUEST_ID}.outcome.json"))
+        ending = flat(outcome["receipt"])["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"], ending["failed_step"]),
+            (CNS, REUSED, "input_check"),
+        )
+        self.assertEqual(world.counts.get("processes.start", 0), starts)
+        self.assertEqual(world.refs[REFERENCE], first)
+
+    def test_the_check_form_reports_a_request_id_whose_closing_reference_is_in_the_place(self):
+        world = scenes.scene()
+        world.refs[REFERENCE] = "c" * 40
+        before = {n: bytes(b) for n, b in world.files.items()}
+        out, err = io.StringIO(), io.StringIO()
+        code = check_form.check(scenes.DOCUMENT, out, err, world.operations, world.scopes_for)
+        lines = out.getvalue().splitlines()
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        self.assertEqual(lines[2], f"check: refused: {REUSED}")
+        record = json.loads(lines[1])
+        ending = flat(record["receipt"])["ending"]
+        self.assertEqual((ending["reason"], ending["failed_step"]), (REUSED, "input_check"))
+        self.assertEqual(before, {n: bytes(b) for n, b in world.files.items()})
+        self.assertEqual(world.refs, {REFERENCE: "c" * 40})
+
+    def test_the_reference_is_found_whatever_else_is_there_and_only_by_its_exact_name(self):
+        for name, held, refused in (
+            ("absent", {}, False),
+            ("there", {REFERENCE: "c" * 40}, True),
+            ("a longer id only", {REFERENCE + "0": "c" * 40}, False),
+            ("one below the name", {REFERENCE + "/x": "c" * 40}, True),
+        ):
+            with self.subTest(name):
+                world = scenes.scene()
+                world.refs.update(held)
+                code, lines, _ = scenes.run_in(world)
+                self.assertEqual(lines[-1] == CNS, refused)
+                if refused:
+                    self.assertEqual(ending_of(world), (CNS, REUSED, "input_check"))
+
+    def test_a_missing_place_gets_no_look_at_the_reference(self):
+        world = scenes.scene(scenes.document(place="/nowhere"))
+        world.refs[REFERENCE] = "c" * 40
+        scenes.run_in(world)
+        self.assertEqual(ending_of(world), (CNS, "place_missing", "input_check"))
+        self.assertEqual(world.counts.get("git.freeze_reference_there", 0), 0)
+
+    def test_a_place_with_a_filter_attribute_is_refused_for_that_and_the_reference_is_not_asked(
+        self,
+    ):
+        world = scenes.scene()
+        world.places[scenes.PLACE]["filtered"] = ["a.txt"]
+        world.refs[REFERENCE] = "c" * 40
+        scenes.run_in(world)
+        self.assertEqual(ending_of(world), (CNS, "place_has_filter_attribute", "input_check"))
+        self.assertEqual(world.counts.get("git.freeze_reference_there", 0), 0)
+
+    def test_git_that_cannot_say_ends_the_run_as_an_execution_error_not_as_absent(self):
+        world = scenes.scene()
+        world.will_raise("git.freeze_reference_there", OSError("injected"))
+        code, lines, err = scenes.run_in(world)
+        self.assertEqual(code, 2, err)
+        self.assertEqual(ending_of(world), (CNS, "execution_error", "executor_driver_check"))
+        self.assertNotIn("tool", ran(world))
+
+    def test_a_reference_that_appears_after_the_look_stops_the_closing_freeze_and_is_not_moved(
+        self,
+    ):
+        world = scenes.scene()
+        world.on_call("processes.wait", lambda: world.put_file(f"{scenes.PLACE}/made.txt", "x"))
+        world.on_call("processes.start", lambda: world.refs.update({REFERENCE: "c" * 40}))
+        scenes.run_in(world)
+        ending = flat(scenes.outcome(world)["receipt"])["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"], ending["failed_step"]),
+            ("execution_failed", "closing_freeze_failed", "closing_freeze"),
+        )
+        self.assertEqual(world.refs[REFERENCE], "c" * 40)
+
+
 class TheCheckForm(unittest.TestCase):
     def check(self, world):
         out, err = io.StringIO(), io.StringIO()

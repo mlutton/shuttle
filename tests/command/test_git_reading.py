@@ -164,5 +164,76 @@ class ReadingTheReferences(unittest.TestCase):
             real_git.ref_tips(os.path.realpath(tmp.name), environment())
 
 
+REFERENCE = "refs/shuttle/freeze/r-1"
+
+
+class TheReferenceLook(unittest.TestCase):
+    """`freeze_reference_there` on real git: the exact name, or one below it, and no other."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.realpath(tmp.name)
+        self.main = os.path.join(self.root, "main")
+        real_place.make_checkout(self.main)
+        self.tree = git(self.main, "commit-tree", "HEAD^{tree}", "-m", "freeze")
+
+    def there(self, folder=None, reference=REFERENCE):
+        return real_git.freeze_reference_there(folder or self.main, environment(), reference)
+
+    def test_a_reference_that_is_not_there_is_absent(self):
+        self.assertFalse(self.there())
+
+    def test_a_loose_reference_is_there(self):
+        git(self.main, "update-ref", REFERENCE, self.tree)
+        self.assertTrue(self.there())
+
+    def test_a_packed_reference_is_there(self):
+        git(self.main, "update-ref", REFERENCE, self.tree)
+        git(self.main, "pack-refs", "--all")
+        self.assertFalse(os.path.exists(os.path.join(self.main, ".git", REFERENCE)))
+        self.assertTrue(self.there())
+
+    def test_a_reference_naming_an_object_that_is_not_there_is_there(self):
+        real_place.write(os.path.join(self.main, ".git"), REFERENCE, "1" * 40 + "\n")
+        self.assertTrue(self.there())
+
+    def test_a_longer_request_id_is_not_the_same_reference(self):
+        git(self.main, "update-ref", "refs/shuttle/freeze/r-10", self.tree)
+        self.assertFalse(self.there())
+
+    def test_a_reference_below_the_name_is_there(self):
+        git(self.main, "update-ref", REFERENCE + "/x", self.tree)
+        self.assertTrue(self.there())
+
+    def test_a_reference_made_in_the_repository_a_place_was_linked_from_is_there_for_the_place(
+        self,
+    ):
+        linked = os.path.join(self.root, "linked")
+        real_place.make_linked_checkout(self.main, linked)
+        self.assertFalse(self.there(linked))
+        git(self.main, "update-ref", REFERENCE, self.tree)
+        self.assertTrue(self.there(linked))
+
+    def test_an_answer_of_git_other_than_there_or_absent_is_an_error_not_absent(self):
+        bin_folder = os.path.join(self.root, "bin")
+        os.mkdir(bin_folder)
+        wrapper = os.path.join(bin_folder, "git")
+        with open(wrapper, "w") as f:
+            f.write("#!/bin/sh\nexit 2\n")
+        os.chmod(wrapper, 0o755)
+        with self.assertRaises(OSError):
+            real_git.freeze_reference_there(
+                self.main,
+                place.git_environment(bin_folder + os.pathsep + os.environ["PATH"]),
+                REFERENCE,
+            )
+
+    def test_a_name_outside_the_closing_references_is_refused_before_git_is_asked(self):
+        for name in ("refs/heads/main", "-x", "refs/shuttle/freeze/a\nb", ""):
+            with self.subTest(name), self.assertRaises(ValueError):
+                self.there(reference=name)
+
+
 if __name__ == "__main__":
     unittest.main()

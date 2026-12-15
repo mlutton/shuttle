@@ -693,5 +693,31 @@ class TheCommitShuttleItselfIsAt(unittest.TestCase):
                 self.assertIsNone(place.package_commit({**self.CLEAN, name: value}))
 
 
+class TheFreezeReference(unittest.TestCase):
+    """`check_freeze_reference`: the refusal when the repository already holds the reference."""
+
+    def test_a_reference_that_is_there_is_refused_and_one_that_is_not_passes(self):
+        self.assertIsNone(place.check_freeze_reference("r-1", False))
+        found = place.check_freeze_reference("r-1", True)
+        self.assertIsNotNone(found)
+        assert found is not None
+        self.assertEqual(
+            (found["reason"], found["step"]), ("request_id_branch_exists", "input_check")
+        )
+
+    def test_the_problem_names_the_reference_and_the_fix_and_not_a_branch_as_the_thing_refused(
+        self,
+    ):
+        found = place.check_freeze_reference("r-1", True)
+        assert found is not None
+        self.assertIn("refs/shuttle/freeze/r-1", found["problem"])
+        self.assertIn("new request id", found["problem"])
+        self.assertNotIn("branch", found["problem"])
+        self.assertTrue(one_line(found["problem"]))
+
+    def test_the_script_creates_the_reference_only_if_it_is_absent_and_never_through_a_link(self):
+        self.assertIn('update-ref --no-deref "$3" "$commit" ""', place.FREEZE_SCRIPT)
+
+
 if __name__ == "__main__":
     unittest.main()

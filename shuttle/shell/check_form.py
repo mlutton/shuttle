@@ -1,7 +1,8 @@
 """The check form: python3 -m shuttle check <input document>
 
 Runs every check a run would make before it launches (the document, the input checks, the
-executor driver's check, whether the driver's pool has room, the gates, and whether the request id is already used and the records
+executor driver's check, whether the driver's pool has room, the gates, whether the request id is already used (`request_id_used`) or
+already has its closing reference in the place's repository (`request_id_branch_exists`), and whether the records
 location can take a record) and nothing more. It launches no executor, but it does start the
 gates; it writes no record, does not claim the request id and keeps no pool slot. An absent request
 id is generated and printed first, as a run prints it. A refusal is printed as the outcome

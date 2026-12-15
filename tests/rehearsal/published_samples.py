@@ -14,7 +14,7 @@ import json
 import os
 from typing import NamedTuple
 
-from shuttle.core import run_area
+from shuttle.core import place, run_area
 
 from rehearsal import scene, statements
 
@@ -136,6 +136,13 @@ def _refused():
     return doc, scene.scene(doc)
 
 
+def _closing_reference_in_the_repository():
+    doc = scene.document()
+    world = scene.scene(doc)
+    world.refs[place.freeze_reference(scene.REQUEST_ID)] = world.places[scene.PLACE]["head"]
+    return doc, world
+
+
 # name, how to set the run up. `asked_for_a_human` has no row: nothing writes that ending yet.
 _RUNS = (
     ("plain-ended-by-itself", _plain),
@@ -154,6 +161,7 @@ _RUNS = (
     ("stopped-from-outside", _stopped),
     ("execution-failed", _stop_not_confirmed),
     ("refused-unknown-field", _refused),
+    ("refused-request-id-reused", _closing_reference_in_the_repository),
 )
 
 

@@ -167,6 +167,36 @@ class CheckOfTrackedGitShapes(RealCommand):
         self.assert_check_passes()
 
 
+class ARequestIdWhoseClosingReferenceIsInTheRepository(RealCommand):
+    """A reference made by `git update-ref` in the repository the place is linked from."""
+
+    def setUp(self):
+        super().setUp()
+        self.main = os.path.join(self.root, "main")
+        real_place.make_checkout(self.main)
+        self.place = os.path.join(self.root, "linked-place")
+        real_place.make_linked_checkout(self.main, self.place)
+        self.reference = "refs/shuttle/freeze/req-1"
+        self.commit = real_place.git(self.main, "commit-tree", "HEAD^{tree}", "-m", "earlier")
+        real_place.git(self.main, "update-ref", self.reference, self.commit)
+
+    def test_the_check_form_refuses_and_writes_nothing(self):
+        done, lines = self.command("check", self.document())
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(lines[-2], "check: refused: request_id_branch_exists")
+        self.assertEqual(os.listdir(self.records), [])
+
+    def test_the_run_ends_could_not_start_and_the_reference_stays(self):
+        done, lines = self.command("run", self.document())
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertEqual(
+            self.ending(self.outcome()),
+            ("could_not_start", "request_id_branch_exists", "input_check"),
+        )
+        self.assertFalse(os.path.exists(self.witness))
+        self.assertEqual(real_place.git(self.main, "rev-parse", self.reference), self.commit)
+
+
 class Refusals(RealCommand):
     def test_each_input_check_refuses_by_one_input_and_the_executor_never_starts(self):
         taken = self.write("taken.json", "x")
