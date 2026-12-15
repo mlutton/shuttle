@@ -4,24 +4,44 @@ The script's tools are replaced by a stand-in Python (the PYTHON variable) that
 passes or fails the stage it is told to, so these tests do not run the real suite.
 """
 
+import concurrent.futures
+import itertools
 import os
+import re
 import resource
+import select
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(REPO, "checks", "all.sh")
+STAGE_TESTS = os.path.join(REPO, "checks", "stage_tests.py")
 INTERPRETER = os.path.join(REPO, "checks", "interpreter.sh")
 FILE_BLOCKS = 262144  # the limits the script sets on its real stage, as `ulimit -f` and `-v` count
 ADDRESS_KB = 3145728
+# The id the stand-in publishes for a test that stalls, and the line the script then prints.
+STALLED_ID = "command.test_example.Example.test_stall"
+STALLED_LINE = f"active test: {STALLED_ID}"
+UNKNOWN_LINE = "active test: unknown"
+MARKER_FD = "9"  # the descriptor the script names, `MARKER_FD` in checks/all.sh
 FIX_FAILED = "fix: failed; ruff could not finish (its output is on standard error)"
 
 STAND_IN = """#!/bin/sh
 # Stand-in for python3. FAIL_STAGE is commits, lint, format, types, tests or real; MISSING is ruff, mypy or coverage.
 # STAND_IN_VERSION is the "major.minor" it says it is (3.12 by default, so the check makes no second pass).
+# FAIL_FOLDER is command or boundary: with FAIL_STAGE=real only that discovery fails (both when unset).
+# A tests or real discovery is called as the script calls it, "checks/stage_tests.py <descriptor> unittest
+# discover ...", and, as the runner would for a test that stalls, writes MARKER_TEXT (printf %b; one whole
+# line naming command.test_example.Example.test_stall when unset) to that descriptor just before it fails.
+# RENDEZVOUS (first or second) makes two stand-ins in two checks meet through the FIFOs FIFO_A and FIFO_B
+# after they wrote their marker and before either fails. DESCRIPTOR_LOG gets each discovery's descriptor
+# number, the mode and the path of the file on it.
+case "$1" in *stage_tests.py) marker_fd=$2 ;; esac
 case "$*" in
   "-m ruff --version")  [ "$MISSING" = ruff ] && { echo "No module named ruff" >&2; exit 1; }; exit 0 ;;
   "-m mypy --version")  [ "$MISSING" = mypy ] && { echo "No module named mypy" >&2; exit 1; }; exit 0 ;;
@@ -30,9 +50,9 @@ case "$*" in
   "-m ruff check"*)     stage=lint ;;
   "-m ruff format"*)    stage=format ;;
   "-m mypy"*)           stage=types ;;
-  "-m unittest discover -s tests/by_value"*)  stage=tests; ran=3; skipped=1 ;;
-  "-m unittest discover -s tests/command"*)   stage=real; ran=1; skipped=0 ;;
-  "-m unittest discover -s tests/boundary"*)  stage=real; ran=2; skipped=2 ;;
+  *"unittest discover -s tests/by_value"*)  stage=tests; ran=3; skipped=1 ;;
+  *"unittest discover -s tests/command"*)   stage=real; folder=command; ran=1; skipped=0 ;;
+  *"unittest discover -s tests/boundary"*)  stage=real; folder=boundary; ran=2; skipped=2 ;;
   "-c "*)               echo "${STAND_IN_VERSION:-3.12}"; exit 0 ;;
   *fixmode.py)          echo "fix: stand-in"; exit "${FIX_EXIT:-0}" ;;
   *) echo "unexpected call: $*" >&2; exit 99 ;;
@@ -43,7 +63,19 @@ if [ -n "$ran" ] && [ -z "$NO_COUNT" ] && [ "$stage:$ran" != "$NO_COUNT_FOR" ]; 
   echo "Ran $ran test$([ "$ran" -ne 1 ] && echo s) in 0.001s"; echo
   if [ "$skipped" -eq 0 ]; then echo OK; else echo "OK (skipped=$skipped)"; fi
 fi
-[ "$FAIL_STAGE" = "$stage" ] && exit "${FAIL_CODE:-1}"
+[ -n "$DESCRIPTOR_LOG" ] && [ -n "$marker_fd" ] &&
+  echo "$stage $marker_fd $(stat -L -c '%a' "/proc/self/fd/$marker_fd") $(readlink "/proc/self/fd/$marker_fd")" >> "$DESCRIPTOR_LOG"
+if [ "$FAIL_STAGE" = "$stage" ] && { [ -z "$FAIL_FOLDER" ] || [ "$FAIL_FOLDER" = "$folder" ]; }; then
+  if [ -n "$marker_fd" ]; then
+    if [ -n "${MARKER_TEXT+set}" ]; then text=$MARKER_TEXT; else text='command.test_example.Example.test_stall\n'; fi
+    eval 'printf "%b" "$text" >&'"$marker_fd"
+  fi
+  case "$RENDEZVOUS" in
+    first) : > "$FIFO_A"; : < "$FIFO_B" ;;
+    second) : < "$FIFO_A"; : > "$FIFO_B" ;;
+  esac
+  exit "${FAIL_CODE:-1}"
+fi
 exit 0
 """
 
@@ -83,6 +115,9 @@ class CheckScriptTest(unittest.TestCase):
 
     def last_line(self, result):
         return result.stdout.rstrip("\n").split("\n")[-1]
+
+    def active_tests(self, result):
+        return [line for line in result.stderr.splitlines() if line.startswith("active test:")]
 
     def test_all_stages_passing_exits_0_with_one_line_per_stage(self):
         result = self.check()
@@ -141,10 +176,12 @@ class CheckScriptTest(unittest.TestCase):
         self.assertEqual(
             self.last_line(result), "check: failed: tests (timed out after 45 seconds)"
         )
+        self.assertEqual(self.active_tests(result), [STALLED_LINE])
 
     def test_a_tests_stage_that_fails_for_another_reason_does_not_say_timed_out(self):
         result = self.check(FAIL_STAGE="tests", FAIL_CODE="3")
         self.assertEqual(self.last_line(result), "check: failed: tests")
+        self.assertEqual(self.active_tests(result), [])
 
     def test_a_real_stage_ended_by_its_budget_says_it_timed_out(self):
         result = self.check(FAIL_STAGE="real", FAIL_CODE="124")
@@ -152,10 +189,145 @@ class CheckScriptTest(unittest.TestCase):
         self.assertEqual(
             self.last_line(result), "check: failed: real (timed out after 300 seconds)"
         )
+        self.assertEqual(self.active_tests(result), [STALLED_LINE])
 
     def test_a_real_stage_that_fails_for_another_reason_does_not_say_timed_out(self):
         result = self.check(FAIL_STAGE="real", FAIL_CODE="3")
         self.assertEqual(self.last_line(result), "check: failed: real")
+        self.assertEqual(self.active_tests(result), [])
+
+    def test_a_real_stage_ended_by_its_budget_names_the_test_in_either_folder(self):
+        for folder in ("command", "boundary"):
+            with self.subTest(folder=folder):
+                result = self.check(FAIL_STAGE="real", FAIL_CODE="124", FAIL_FOLDER=folder)
+                self.assertEqual(
+                    self.last_line(result), "check: failed: real (timed out after 300 seconds)"
+                )
+                self.assertEqual(self.active_tests(result), [STALLED_LINE])
+
+    def test_the_name_is_printed_once_on_standard_error_and_never_on_standard_output(self):
+        result = self.check(FAIL_STAGE="tests", FAIL_CODE="124")
+        self.assertEqual(result.stderr.count(STALLED_LINE), 1)
+        self.assertNotIn("active test", result.stdout)
+
+    def test_a_record_that_is_not_one_whole_line_is_reported_as_unknown(self):
+        records = {
+            "no record": "",
+            "an empty line": r"\n",
+            "cut short": "command.test_example.Exa",
+            "two lines": r"command.test_a.A.test_a\ncommand.test_b.B.test_b\n",
+            "a line and the start of another": r"command.test_a.A.test_a\ncommand.te",
+            "a control character": r"command.test_a.A\0001test_a\n",
+            "an escape character": r"command.test_a.A\0033[2Jtest_a\n",
+            "a NUL": r"command.test_a.A\0000test_a\n",
+            "a carriage return": r"command.test_a.A.test_a\r\n",
+        }
+        for what, text in records.items():
+            with self.subTest(what=what):
+                result = self.check(FAIL_STAGE="real", FAIL_CODE="124", MARKER_TEXT=text)
+                self.assertEqual(self.active_tests(result), [UNKNOWN_LINE])
+                self.assertEqual(
+                    self.last_line(result), "check: failed: real (timed out after 300 seconds)"
+                )
+
+    def test_the_header_and_the_checks_guide_quote_the_lines_the_script_prints(self):
+        with open(SCRIPT) as f:
+            header = f.read().split("\nTESTS_SECONDS=", 1)[0]
+        with open(os.path.join(REPO, "docs", "checks.md")) as f:
+            guide = f.read()
+        printed = self.active_tests(self.check(FAIL_STAGE="tests", FAIL_CODE="124", MARKER_TEXT=""))
+        self.assertEqual(printed, [UNKNOWN_LINE])
+        for text in (UNKNOWN_LINE, "active test: <"):
+            with self.subTest(text=text):
+                self.assertIn(text, header)
+                self.assertIn(text, guide)
+
+    def test_a_whole_line_with_spaces_and_brackets_is_named_whole(self):
+        text = "command.test_a.A.test_a (x=[1, 2], y='z')"
+        result = self.check(FAIL_STAGE="tests", FAIL_CODE="124", MARKER_TEXT=text + r"\n")
+        self.assertEqual(self.active_tests(result), [f"active test: {text}"])
+
+    def test_unchanged_behaviour_a_stage_that_ends_any_other_way_adds_no_line_even_with_a_record_in_the_marker(
+        self,
+    ):
+        cases = (
+            ("tests", "1"),  # a failed test or a discovery that could not import
+            ("tests", "2"),
+            ("tests", "5"),  # no test ran
+            ("tests", "137"),  # killed
+            ("real", "1"),
+            ("real", "5"),
+            ("real", "125"),
+        )
+        for stage, code in cases:
+            with self.subTest(stage=stage, code=code):
+                result = self.check(FAIL_STAGE=stage, FAIL_CODE=code)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(self.active_tests(result), [])
+
+    def test_unchanged_behaviour_a_stage_without_a_budget_that_exits_124_adds_no_line(self):
+        for stage in ("commits", "lint", "format", "types"):
+            with self.subTest(stage=stage):
+                result = self.check(FAIL_STAGE=stage, FAIL_CODE="124")
+                self.assertEqual(self.last_line(result).startswith(f"check: failed: {stage}"), True)
+                self.assertNotIn("timed out", result.stdout)
+                self.assertEqual(self.active_tests(result), [])
+
+    def test_unchanged_behaviour_a_passing_check_adds_no_line(self):
+        self.assertEqual(self.active_tests(self.check(MARKER_TEXT="x.y\\n")), [])
+
+    def test_a_command_stage_that_fails_stops_the_boundary_stage_and_names_no_test(self):
+        record = os.path.join(os.path.dirname(self.stand_in), "descriptors")
+        result = self.check(
+            FAIL_STAGE="real", FAIL_FOLDER="command", FAIL_CODE="1", DESCRIPTOR_LOG=record
+        )
+        self.assertEqual(self.last_line(result), "check: failed: real")
+        self.assertEqual(self.active_tests(result), [])
+        with open(record) as f:
+            self.assertEqual([line.split()[0] for line in f], ["tests", "real"])
+
+    def test_each_timed_stage_is_given_its_own_private_marker_on_the_descriptor_it_names(self):
+        record = os.path.join(os.path.dirname(self.stand_in), "descriptors")
+        result = self.check(DESCRIPTOR_LOG=record)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(record) as f:
+            rows = [line.split() for line in f]
+        self.assertEqual([row[0] for row in rows], ["tests", "real", "real"])
+        for row in rows:
+            self.assertEqual(row[1:3], [MARKER_FD, "600"], row)
+        self.assertEqual(rows[1][3], rows[2][3], "one marker for both discoveries of a stage")
+        self.assertNotEqual(rows[0][3], rows[1][3], "a marker for each stage")
+
+    def test_unchanged_behaviour_no_marker_is_left_behind_whether_a_stage_passes_or_ends_by_its_budget(
+        self,
+    ):
+        for env in ({}, {"FAIL_STAGE": "tests", "FAIL_CODE": "124"}, {"FAIL_STAGE": "real"}):
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as scratch:
+                self.check(TMPDIR=scratch, **env)
+                self.assertEqual(os.listdir(scratch), [])
+
+    def test_two_checks_at_once_each_name_their_own_test(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            for fifo in ("a", "b"):
+                os.mkfifo(os.path.join(scratch, fifo))
+            shared = {
+                "FAIL_STAGE": "real",
+                "FAIL_CODE": "124",
+                "TMPDIR": scratch,
+                "FIFO_A": os.path.join(scratch, "a"),
+                "FIFO_B": os.path.join(scratch, "b"),
+            }
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                first = pool.submit(
+                    self.check, RENDEZVOUS="first", MARKER_TEXT=r"one.A.test_one\n", **shared
+                )
+                second = pool.submit(
+                    self.check, RENDEZVOUS="second", MARKER_TEXT=r"two.B.test_two\n", **shared
+                )
+                results = (first.result(), second.result())
+            self.assertEqual(self.active_tests(results[0]), ["active test: one.A.test_one"])
+            self.assertEqual(self.active_tests(results[1]), ["active test: two.B.test_two"])
+            self.assertEqual([name for name in os.listdir(scratch) if name not in ("a", "b")], [])
 
     def test_the_real_stage_runs_under_a_file_size_limit_and_an_address_space_limit(self):
         record = os.path.join(os.path.dirname(self.stand_in), "limits")
@@ -266,6 +438,9 @@ SCRIPT_TOOLS = [
     "rm",
     "dirname",
     "basename",
+    "wc",
+    "tr",
+    "head",
 ]
 
 
@@ -380,6 +555,10 @@ class SecondPassTest(unittest.TestCase):
         self.assertEqual(
             self.last_line(result), "check: failed: tests on 3.12 (timed out after 45 seconds)"
         )
+        self.assertEqual(
+            [line for line in result.stderr.splitlines() if line.startswith("active test:")],
+            [STALLED_LINE],
+        )
 
     def test_unchanged_behaviour_a_failure_on_the_newer_python_stops_before_the_3_12_pass(self):
         self.environment()
@@ -480,6 +659,320 @@ class SecondPassTest(unittest.TestCase):
                 self.assertIn(text, output)
                 self.assertIn(text, header)
                 self.assertIn(text, guide)
+
+
+OBSERVERS = textwrap.dedent(
+    """
+    import os
+    import unittest
+
+    MARKER = int(os.environ["MARKER_FD"])
+    LOG = os.environ["OBSERVED"]
+
+
+    def seen(label):
+        with open(LOG, "a") as f:
+            f.write(f"{label}={os.pread(MARKER, 4096, 0)!r}\\n")
+
+
+    class A1Pass(unittest.TestCase):
+        def test_it(self):
+            seen("during A1Pass")
+
+
+    class A2Fail(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            seen("before A2Fail")
+
+        def test_it(self):
+            seen("during A2Fail")
+            self.fail("on purpose")
+
+
+    class A3Skip(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            seen("before A3Skip")
+
+        @unittest.skip("on purpose")
+        def test_it(self):
+            seen("during A3Skip")
+
+
+    class A4Error(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            seen("before A4Error")
+
+        def test_it(self):
+            seen("during A4Error")
+            raise RuntimeError("on purpose")
+
+
+    class A5Last(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            seen("before A5Last")
+
+        def test_it(self):
+            seen("during A5Last")
+
+
+    class Odd(unittest.TestCase):
+        def test_it(self):
+            seen("during Odd")
+
+
+    Odd.__qualname__ = "Odd\\nName"
+    """
+)
+
+# A suite that stops where STALL says: while it is found (before), after one test and before the
+# next (between) or inside a test (during). It says so through SAID, then waits on HOLD, which
+# nothing writes to, until the test that started it ends it.
+STALLS = textwrap.dedent(
+    """
+    import os
+    import unittest
+
+
+    def stall(where):
+        if os.environ["STALL"] == where:
+            os.write(int(os.environ["SAID"]), b"x")
+            os.read(int(os.environ["HOLD"]), 1)
+
+
+    stall("before")
+
+
+    class B1First(unittest.TestCase):
+        def test_it(self):
+            pass
+
+
+    class B2Second(unittest.TestCase):
+        @classmethod
+        def setUpClass(cls):
+            stall("between")
+
+        def test_it(self):
+            stall("during")
+    """
+)
+
+SUITES = {
+    "every test passes": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+    "a test fails": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.fail('x')\n",
+    "a test errors": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        1 / 0\n",
+    "a test is skipped": "import unittest\nclass T(unittest.TestCase):\n    @unittest.skip('x')\n    def test_a(self):\n        pass\n",
+    "a module does not import": "import not_a_module_anywhere\n",
+    "a test warns": "import unittest, warnings\nclass T(unittest.TestCase):\n    def test_a(self):\n        warnings.warn('x', DeprecationWarning)\n",
+    "no test is found": "x = 1\n",
+}
+
+
+class StageTestsTest(unittest.TestCase):
+    """checks/stage_tests.py itself, on a suite made for the test: what its marker holds and
+    when, and that it ends as `python -m unittest` does."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = folder.name
+        self.suite = os.path.join(self.root, "suite")
+        os.mkdir(self.suite)
+        self.marker = os.open(os.path.join(self.root, "marker"), os.O_RDWR | os.O_CREAT, 0o600)
+        self.addCleanup(os.close, self.marker)
+        self.observed = os.path.join(self.root, "observed")
+
+    def add(self, name, text):
+        with open(os.path.join(self.suite, name), "w") as f:
+            f.write(text)
+
+    def marker_holds(self):
+        return os.pread(self.marker, 4096, 0)
+
+    def environment(self, **more):
+        env = {"PATH": os.environ["PATH"], "OBSERVED": self.observed}
+        return {**env, "MARKER_FD": str(self.marker), **more}
+
+    def start(self, descriptor, *options, pass_fds=(), **env):
+        arguments = ["discover", "-s", self.suite, "-t", self.suite, *options]
+        return subprocess.Popen(
+            [sys.executable, "-B", STAGE_TESTS, str(descriptor), "unittest", *arguments],
+            cwd=self.root,
+            env=self.environment(**env),
+            pass_fds=(self.marker, *pass_fds),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+    def run_through(self, *options, **env):
+        process = self.start(self.marker, *options, **env)
+        out, err = process.communicate(timeout=60)
+        return process.returncode, out, err
+
+    def logged(self):
+        with open(self.observed) as f:
+            return f.read().splitlines()
+
+    def test_it_holds_each_tests_whole_line_while_it_runs_and_nothing_after_it_stops(self):
+        self.add("test_observers.py", OBSERVERS)
+        code, _, err = self.run_through()
+        self.assertEqual(code, 1, err)
+        self.assertEqual(
+            self.logged(),
+            [
+                "during A1Pass=b'test_observers.A1Pass.test_it\\n'",
+                "before A2Fail=b''",
+                "during A2Fail=b'test_observers.A2Fail.test_it\\n'",
+                "before A3Skip=b''",
+                "before A4Error=b''",
+                "during A4Error=b'test_observers.A4Error.test_it\\n'",
+                "before A5Last=b''",
+                "during A5Last=b'test_observers.A5Last.test_it\\n'",
+                "during Odd=b'test_observers.Odd\\\\nName.test_it\\n'",
+            ],
+        )
+        self.assertEqual(self.marker_holds(), b"")
+
+    def test_a_record_left_by_an_earlier_run_is_gone_before_the_first_test_is_found(self):
+        os.write(self.marker, b"stale.Old.test_old\n")
+        self.add("test_stalls.py", STALLS)
+        self.assertEqual(self.stalled_at("before"), b"")
+
+    def test_a_run_ended_while_a_test_runs_leaves_that_tests_line(self):
+        self.add("test_stalls.py", STALLS)
+        self.assertEqual(self.stalled_at("during"), b"test_stalls.B2Second.test_it\n")
+
+    def test_a_run_ended_between_two_tests_leaves_nothing(self):
+        self.add("test_stalls.py", STALLS)
+        self.assertEqual(self.stalled_at("between"), b"")
+
+    def stalled_at(self, where):
+        """What the marker holds when the suite says it is at `where`; the run is then ended."""
+        said, say = os.pipe()
+        hold, never = os.pipe()
+        self.addCleanup(os.close, said)
+        self.addCleanup(os.close, never)
+        process = self.start(
+            self.marker, pass_fds=(say, hold), STALL=where, SAID=str(say), HOLD=str(hold)
+        )
+        # Only the run holds these two ends now: its end shows as the end of what `said` reads.
+        os.close(say)
+        os.close(hold)
+        ready, _, _ = select.select([said], [], [], 60)
+        held = self.marker_holds()
+        process.kill()
+        _, err = process.communicate(timeout=60)
+        self.assertEqual(ready, [said], err)
+        self.assertEqual(os.read(said, 1), b"x", err)
+        return held
+
+    def test_it_ends_as_python_dash_m_unittest_does(self):
+        for (what, text), option in itertools.product(SUITES.items(), ([], ["-v"])):
+            with self.subTest(what=what, option=option):
+                self.add("test_one.py", text)
+                ours = self.run_through(*option)
+                plain = subprocess.run(
+                    [sys.executable, "-B", "-m", "unittest", "discover", "-s", self.suite]
+                    + ["-t", self.suite, *option],
+                    cwd=self.root,
+                    env={"PATH": os.environ["PATH"]},
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                seconds = re.compile(r"in \d+\.\d+s")
+                self.assertEqual(ours[0], plain.returncode)
+                self.assertEqual(ours[1], plain.stdout)
+                self.assertEqual(seconds.sub("in Ns", ours[2]), seconds.sub("in Ns", plain.stderr))
+
+    def test_publishing_a_shorter_line_leaves_nothing_of_a_longer_one_before_it(self):
+        code = textwrap.dedent(
+            """
+            import sys
+            import stage_tests
+
+            with open(sys.argv[1], "w+") as marker:
+                marker.write("a.very.long.Name.test_that_was_there_before\\n")
+                stage_tests.publish(marker, "a.B.test_c")
+                marker.seek(0)
+                print(repr(marker.read()))
+            """
+        )
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", code, os.path.join(self.root, "scratch")],
+            cwd=os.path.dirname(STAGE_TESTS),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.stdout, "'a.B.test_c\\n'\n", result.stderr)
+
+    def test_a_descriptor_that_cannot_be_used_is_refused_with_one_line_and_exit_2(self):
+        read_only = os.open(os.path.join(self.root, "marker"), os.O_RDONLY)
+        pipe_read, pipe_write = os.pipe()
+        for descriptor in (read_only, pipe_read, pipe_write):
+            self.addCleanup(os.close, descriptor)
+        closed = os.open(os.path.join(self.root, "marker"), os.O_RDWR)
+        os.close(closed)
+        self.add("test_one.py", SUITES["every test passes"])
+        for what, descriptor in (
+            ("read only", read_only),
+            ("a pipe", pipe_write),
+            ("not open", closed),
+            ("standard output", 1),
+        ):
+            with self.subTest(what=what):
+                process = self.start(descriptor, pass_fds=(read_only, pipe_write))
+                out, err = process.communicate(timeout=60)
+                self.assertEqual(process.returncode, 2, err)
+                self.assertEqual(out, "")
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertRegex(err, r"^(stage_tests\.py: descriptor \d+ is not open|usage:)")
+                self.assertNotIn("Ran ", err)
+
+    def test_arguments_that_are_not_a_descriptor_then_unittest_are_refused_with_the_usage_line(
+        self,
+    ):
+        usage = "usage: stage_tests.py <descriptor> unittest <arguments of unittest>"
+        for arguments in ([], ["9"], ["x", "unittest"], ["9", "discover"], ["-1", "unittest"]):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    [sys.executable, "-B", STAGE_TESTS, *arguments],
+                    capture_output=True,
+                    text=True,
+                    cwd=self.root,
+                    timeout=60,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.splitlines(), [usage])
+
+    def test_the_descriptor_is_not_passed_on_to_a_program_a_test_starts(self):
+        self.add(
+            "test_child.py",
+            textwrap.dedent(
+                """
+                import os
+                import subprocess
+                import sys
+                import unittest
+
+
+                class T(unittest.TestCase):
+                    def test_it(self):
+                        marker = int(os.environ["MARKER_FD"])
+                        code = f"import os; os.fstat({marker})"
+                        child = subprocess.run([sys.executable, "-c", code], close_fds=False)
+                        self.assertNotEqual(child.returncode, 0)
+                """
+            ),
+        )
+        code, _, err = self.run_through()
+        self.assertEqual(code, 0, err)
 
 
 GIT_ENV = {
