@@ -581,9 +581,8 @@ STAR_REFUSED = frozenset(
 )
 # Called on any receiver: no type inference says what an object is.
 RESERVED_CALLS = frozenset({"subprocess_exec", "subprocess_shell"})
-# The rehearsal modules the by-value tests use today: the simulated world and the data built for
-# it. None starts a process. Any other (real_run, pool_launcher, real_place, session_tool,
-# the_boundary) can, so a test that wants one is reviewed, then the module is added here.
+# Rehearsal modules known to start no process. Any other can, so a test that wants one is
+# reviewed first, then the module is added here.
 REVIEWED_REHEARSAL = frozenset(
     {
         "caller_environment",
@@ -601,8 +600,6 @@ DYNAMIC_IMPORTS = ("builtins.__import__", "importlib.import_module", "importlib.
 
 
 def _rehearsal_parts(dotted):
-    """What follows `rehearsal` in a dotted name, `tests.rehearsal` included; None when the name
-    is not under rehearsal. An empty list is the package itself."""
     parts = dotted.split(".")
     if parts[0] == "tests":
         parts = parts[1:]
@@ -610,8 +607,7 @@ def _rehearsal_parts(dotted):
 
 
 def _local_names(body):
-    """The names a function body binds itself, so they shadow an import of the same name. A
-    nested function or class binds only its own name here; a comprehension binds none."""
+    """The names a function body binds itself, so they shadow an import of the same name."""
     found = set()
     stack = list(body)
     while stack:
@@ -687,8 +683,6 @@ class _Scan:
         return _UNBOUND
 
     def resolve(self, node):
-        """The dotted path an expression holds, when it is a tracked import: `m.path` after
-        `import os as m` is `os.path`. None for anything else."""
         if isinstance(node, ast.Name):
             held = self.lookup(node.id)
             if held is _UNBOUND:
@@ -702,8 +696,6 @@ class _Scan:
         return None
 
     def literal_name(self, call):
-        """The module name a call of __import__ or import_module spells out, or None. A name
-        with leading dots is resolved against a literal package argument, as import_module does."""
         if self.resolve(call.func) not in DYNAMIC_IMPORTS:
             return None
         named = call.args[:1] or [k.value for k in call.keywords if k.arg == "name"]
@@ -853,7 +845,6 @@ class _Scan:
             self.leave(target)
 
     def unpack(self, target, value, straight):
-        """Pair `a, b = x, y` element by element; any other unpacking keeps what names hold."""
         pairs = isinstance(value, ast.Tuple | ast.List) and len(value.elts) == len(target.elts)
         starred = any(
             isinstance(e, ast.Starred) for e in [*target.elts, *getattr(value, "elts", [])]
@@ -865,7 +856,6 @@ class _Scan:
             self.target(sub, element, straight)
 
     def leave(self, target):
-        """A target whose value is not known: its names keep what they hold; its parts are read."""
         if isinstance(target, ast.Name):
             return
         if isinstance(target, ast.Tuple | ast.List):
@@ -1052,8 +1042,7 @@ def process_problems(source, path):
     access is refused. Computed names, other libraries and native code are not examined.
 
     Outside the claim, by design: what a helper does once a test calls it. Imports of
-    shuttle.world modules and of the checks/ helpers (report, guards and the like, which some of
-    them import subprocess for) are not findings, and nor is a call through them; the allowed
+    shuttle.world modules and of the checks/ helpers (which may import subprocess) are not findings, and nor is a call through them; the allowed
     rehearsal modules are an import policy, not a proof about their code. A string, a comment
     and a docstring are data and are never findings.
     """
@@ -1815,7 +1804,6 @@ _FINDING = re.compile(r"^.* line (\d+): (.*?), which ")
 
 
 def found(source, path=EXAMPLE):
-    """(line, what) of each finding, in the order the rule gives them."""
     return [
         (int(m[1]), m[2])
         for m in (_FINDING.match(p) for p in process_problems(source, path))
@@ -1824,7 +1812,6 @@ def found(source, path=EXAMPLE):
 
 
 def _refused_rows():
-    """(label, source, expected findings, path): one row per spelling the rule promises to refuse."""
     rows = []
 
     def add(label, source, *expected, path=EXAMPLE):
@@ -2042,7 +2029,6 @@ def _rehearsal_rows():
 
 
 def _passed_rows():
-    """(label, source, path): what the rule lets through."""
     rows = [
         (
             "ordinary os and path use",
@@ -2117,8 +2103,8 @@ def _passed_rows():
     return rows
 
 
-# What a name holds, by scope. Each row is a source and what the rule finds; the cases the
-# scope leaves open take the conservative answer, a binding kept, so the access is refused.
+# The cases the scope leaves open take the conservative answer, a binding kept, so the access is
+# refused.
 _BINDING_ROWS = [
     (
         "a local ordinary value shadows the import",
@@ -2259,8 +2245,6 @@ _BINDING_ROWS = [
 
 
 class TestNoByValueProcess(unittest.TestCase):
-    """The by-value rule, by value: source text and a path in, findings out."""
-
     def check_rows(self, rows):
         for label, source, expected, path in rows:
             with self.subTest(label):
@@ -2339,14 +2323,12 @@ class TestNoByValueProcess(unittest.TestCase):
                 )
 
 
-# The shape of an old test that put a real process in the by-value stage: the import on line 5 and
-# the call on line 96, in a source text only. Nothing here is imported or run.
+# The shape of an old test that put a real process in the by-value stage, as source text only.
+# Nothing here is imported or run.
 HISTORICAL = "\n" * 4 + "import subprocess\n" + "\n" * 90 + "result = subprocess.run(CMD)\n"
 
 
 class TestNoByValueProcessScan(unittest.TestCase):
-    """The shell around the rule: which files it reads and what it does when it cannot."""
-
     def scratch(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -2355,7 +2337,6 @@ class TestNoByValueProcessScan(unittest.TestCase):
         return folder.name, root
 
     def only(self, problems):
-        """The one problem expected; a different count fails by assertion, with the list."""
         self.assertEqual(len(problems), 1, problems)
         return problems[0]
 
