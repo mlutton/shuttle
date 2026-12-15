@@ -40,7 +40,7 @@ STAND_IN = """#!/bin/sh
 # line naming command.test_example.Example.test_stall when unset) to that descriptor just before it fails.
 # RENDEZVOUS (first or second) makes two stand-ins in two checks meet through the FIFOs FIFO_A and FIFO_B
 # after they wrote their marker and before either fails. DESCRIPTOR_LOG gets each discovery's descriptor
-# number, the mode and file number of the file on it.
+# number, the mode and the path of the file on it.
 case "$1" in *stage_tests.py) marker_fd=$2 ;; esac
 case "$*" in
   "-m ruff --version")  [ "$MISSING" = ruff ] && { echo "No module named ruff" >&2; exit 1; }; exit 0 ;;
@@ -64,7 +64,7 @@ if [ -n "$ran" ] && [ -z "$NO_COUNT" ] && [ "$stage:$ran" != "$NO_COUNT_FOR" ]; 
   if [ "$skipped" -eq 0 ]; then echo OK; else echo "OK (skipped=$skipped)"; fi
 fi
 [ -n "$DESCRIPTOR_LOG" ] && [ -n "$marker_fd" ] &&
-  echo "$stage $marker_fd $(stat -L -c '%a %i' "/proc/self/fd/$marker_fd")" >> "$DESCRIPTOR_LOG"
+  echo "$stage $marker_fd $(stat -L -c '%a' "/proc/self/fd/$marker_fd") $(readlink "/proc/self/fd/$marker_fd")" >> "$DESCRIPTOR_LOG"
 if [ "$FAIL_STAGE" = "$stage" ] && { [ -z "$FAIL_FOLDER" ] || [ "$FAIL_FOLDER" = "$folder" ]; }; then
   if [ -n "$marker_fd" ]; then
     if [ -n "${MARKER_TEXT+set}" ]; then text=$MARKER_TEXT; else text='command.test_example.Example.test_stall\n'; fi
