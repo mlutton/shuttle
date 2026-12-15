@@ -349,8 +349,7 @@ class NoLookIsMadeAtThePathBeforeTheClaimHolds(unittest.TestCase):
     def test_a_run_that_is_claimed_looks_before_each_step_that_follows_the_claim(self):
         world = scenes.scene()
         scenes.run_in(world)
-        # at least one look for each of the steps after the claim (the wait looks again each time
-        # it polls, so the count is not exact)
+        # the wait looks again on each poll, so the count is a floor, not exact
         self.assertGreaterEqual(len(self.looks_at_the_stop_record(world)), len(run.STEPS) - 2)
 
 

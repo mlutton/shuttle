@@ -1,10 +1,9 @@
 """Why a run is to stop: a signal, or a stop record beside its request record.
 
-One function, called by every place a run used to read `state["signal"]` (before each step, the
-wait, the closing call, delivery), so they all see one answer. The stop record is looked at, never
-opened: a regular file the user owns at the exact name is one, and a link, a folder, a pipe or
-anything else is not (`docs/records.md`). The first cause seen is kept in the state, so a record
-taken away by hand later does not change what the run already acted on.
+One function answers for every place a run asks whether to stop, so they all see one answer. The
+stop record is looked at, never opened: a regular file the user owns at the exact name is one, and
+a link, a folder, a pipe or anything else is not (`docs/records.md`). The first cause seen is kept
+in the state, so a record taken away by hand later does not change what the run already acted on.
 """
 
 from shuttle.core import stop

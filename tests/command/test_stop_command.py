@@ -113,7 +113,6 @@ class TheStopCommandOverARecordsFolder(unittest.TestCase):
                 done = self.stop(*arguments)
                 self.assertEqual((done.returncode, done.stdout), (1, ""), done.stderr)
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
-                # the stop form's own refusal, not the base's "not built yet" line
                 self.assertRegex(done.stderr, r"^shuttle: (stop|usage): ")
                 self.assertEqual(self.listing(), before)
 
@@ -170,7 +169,7 @@ class TheStopCommandAgainstARealRun(unittest.TestCase):
         for name in ("req.stop.json", "req-10.stop.json", "req-1x.stop.json", "REQ-1.stop.json"):
             with open(os.path.join(self.records, name), "w") as f:
                 f.write("{}")
-        # a run that took one of these for its own stop would end within a few polls (0.05 s each)
+        # a run that took one of these for its own stop would end within a few polls
         with self.assertRaises(subprocess.TimeoutExpired):
             proc.wait(timeout=1)
         self.assertFalse(os.path.exists(os.path.join(self.records, "req-1.outcome.json")))
