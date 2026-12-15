@@ -369,7 +369,7 @@ class TheSweepFormOnARecordsFolder(unittest.TestCase):
         world = a_records_folder()
         for request_id in ("a", "b", "c", "d", "e"):
             plant_a_dead_run(world, request_id)
-        # the third request's lock is the sixth call: the clock moves 2 seconds as it is let go
+        # the clock moves 2 seconds as the third request's lock is let go
         world.on_call("files.release_lock", lambda: setattr(world, "t", world.t + 2.0), nth=3)
         _, report, _ = sweep_form(world)
         self.assertEqual((report["closed"], report["not_reached"]), (["a", "b", "c"], 2))
@@ -411,7 +411,6 @@ class TheRunSweepsOnceBeforeItsClaimAndOnceAfterItsOutcome(unittest.TestCase):
         self.assertEqual(names[0], "read_and_validate_document")
 
     def sweeps(self, world):
-        """The positions in the log of each look at the records folder's names."""
         return [at for at, (op, _, _) in enumerate(world.log) if op == "files.names_in_held"]
 
     def at(self, world, operation, *arguments):

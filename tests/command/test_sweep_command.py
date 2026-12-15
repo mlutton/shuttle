@@ -156,7 +156,7 @@ class TheSweepFormOverARecordsFolder(unittest.TestCase):
         self.assertTrue(os.path.islink(self.path("inj-7.liveness.json")))
 
     def test_unchanged_it_removes_nothing_in_the_temporary_folder(self):
-        """Pins behaviour that does not change: this sweep is not the run-area sweep."""
+        """This sweep is not the run-area sweep: it leaves the temporary folder alone."""
         self.plant_a_dead_run("inj-1")
         area = os.path.join(self.temporary, "shuttle-stale-area")
         os.mkdir(area)

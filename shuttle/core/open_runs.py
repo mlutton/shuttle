@@ -43,8 +43,7 @@ def not_a_folder(error_name: str) -> bool:
 
 
 def open_request_ids(names: Sequence[str]) -> list[str]:
-    """The request ids of the open requests among the folder's names, in name order. Other names
-    (a request, an outcome, a stop, a kept file, a temporary name) are not open requests."""
+    """The request ids of the open requests among the folder's names, in name order."""
     found = []
     for name in sorted(names):
         request_id = name.removesuffix(_SUFFIX)
@@ -57,21 +56,19 @@ def open_request_ids(names: Sequence[str]) -> list[str]:
 
 
 def may_look_at_next(looked: int, started: float, now: float) -> bool:
-    """Whether the sweep looks at one more request, after `looked` of them: fewer than the most
-    it looks at in a call, and less than its seconds spent on the steady clock since `started`.
-    The check is between requests, so it is never inside one."""
+    """Whether the sweep looks at one more request. The check is between requests, so a request
+    that was started is always finished."""
     return looked < fixed.SWEEP_MOST_REQUESTS and now - started < fixed.SWEEP_SECONDS
 
 
 def sweep_action(liveness: str, lock: str, request: str, outcome_there: bool) -> str:
-    """What the sweep does with one open request, from what it saw: `status.LIVENESS_*` for the
-    file, `status.LOCK_*` for taking its lock, and, when the lock was taken, `status.REQUEST_*`
-    for the request record and whether an outcome record is there.
+    """What the sweep does with one open request, from what it saw: `status.LIVENESS_*`,
+    `status.LOCK_*` and, when the lock was taken, `status.REQUEST_*` and whether an outcome record
+    is there.
 
-    `IGNORE` for a name that is not a regular file the user owns, or whose file or lock went
-    between the look and the lock; `IN_USE` when another process holds the lock; `status.LEFT` when
-    the lock cannot be tried; otherwise `status.settle_action`: remove the file, close the run as
-    lost, or leave a request record that is not this id's alone."""
+    A file that is not a regular file the user owns, or that went between the look and the lock,
+    is ignored: the sweep takes no lock on anything else. A lock another process holds is
+    `IN_USE`, never touched."""
     if liveness != status.LIVENESS_FILE:
         return IGNORE
     if lock == status.LOCK_HELD:

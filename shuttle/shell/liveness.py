@@ -61,7 +61,6 @@ def _write_the_late_record(world: Operations, folder: str, request_id: str) -> s
 
 
 def look_at_liveness(world: Operations, folder: str, request_id: str) -> str:
-    """What the liveness file's name came to (`status.LIVENESS_*`)."""
     kind, owned = world.files.look_at(records.liveness_path(folder, request_id))
     if kind == "missing":
         return status.LIVENESS_NONE
@@ -69,8 +68,7 @@ def look_at_liveness(world: Operations, folder: str, request_id: str) -> str:
 
 
 def try_the_lock(world: Operations, folder: str, request_id: str) -> str:
-    """Try the liveness file's lock without waiting (`status.LOCK_*`); a lock taken is held by this
-    process until `settle_held` lets it go."""
+    """A lock taken is held by this process until `settle_held` lets it go."""
     try:
         taken = world.files.try_lock(records.liveness_path(folder, request_id))
     except FileNotFoundError:
