@@ -21,7 +21,7 @@ def within(seconds: float, function: Callable[[], Any]) -> tuple[bool, Any]:
     def work() -> None:
         try:
             outcome["value"] = function()
-        except BaseException as error:  # carried to the caller, whatever it is
+        except BaseException as error:
             outcome["error"] = error
 
     worker = threading.Thread(target=work, daemon=True)
