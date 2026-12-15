@@ -87,6 +87,7 @@ class GuardChangesTest(unittest.TestCase):
             "tests/by_value/test_field_tables.py",
             "tests/by_value/test_statement_shape.py",
             "tests/by_value/test_caller_statement_shape.py",
+            "tests/by_value/test_injection.py",
             "tests/boundary/test_reach.py",
             "tests/boundary/test_planted_files.py",
             "tests/boundary/sub/a_new_one.py",
@@ -97,6 +98,16 @@ class GuardChangesTest(unittest.TestCase):
         self.assertIn("tests/boundary/", guards.GUARD_FOLDERS)
         self.assertEqual(
             self.guards_in("tests/boundaryx/a.py", "tests/boundary.py", "docs/tests/boundary/a.py"),
+            [],
+        )
+
+    def test_every_file_under_the_rehearsal_and_fault_sweep_folders_is_a_guard_file_and_a_look_alike_is_not(
+        self,
+    ):
+        paths = ["tests/rehearsal/x.py", "tests/rehearsal/sub/y.py", "tests/fault_sweep/sweep.py"]
+        self.assertEqual(self.guards_in(*paths), sorted(paths))
+        self.assertEqual(
+            self.guards_in("tests/rehearsalx/a.py", "docs/tests/rehearsal/a.py"),
             [],
         )
 

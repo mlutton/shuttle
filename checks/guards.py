@@ -23,7 +23,9 @@ from names import escape_name, fenced
 # it is a guard folder and a file put there needs no listing by hand; so is tests/boundary/,
 # whose assertions are what refuse a reach outside the box (loosening one passes a check it
 # should fail); so is contract/, the published contract with callers (a change to it changes
-# what callers rely on). A file in a guard folder is not also named below. The files named below are
+# what callers rely on); so are tests/rehearsal/ and tests/fault_sweep/ (the simulated world and
+# the sweep the receipt guarantee is tested on: weakening either passes a check it should fail).
+# A file in a guard folder is not also named below. The files named below are
 # the tests that are themselves rules, or that loop a table: a test file that imports from
 # `hostile` must be named here (tests/by_value/test_check_helpers.py pins that).
 GUARD_FOLDERS = (
@@ -34,6 +36,8 @@ GUARD_FOLDERS = (
     "tests/hostile/",
     "tests/boundary/",
     "contract/",
+    "tests/rehearsal/",
+    "tests/fault_sweep/",
 )
 GUARD_FILES = (
     "pyproject.toml",
@@ -55,7 +59,7 @@ GUARD_FILES = (
     "tests/by_value/test_no_codex_in_the_suite.py",
     "tests/by_value/test_a_box_seen_empty_is_not_recorded_as_unseen.py",
     "tests/by_value/test_executor_drivers.py",
-    "tests/rehearsal/contract.py",
+    "tests/by_value/test_injection.py",
     "tests/command/test_hostile_tables.py",
     "tests/command/test_fix_mode.py",
     "tests/command/test_base_check.py",
