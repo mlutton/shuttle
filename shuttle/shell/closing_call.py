@@ -40,6 +40,7 @@ from shuttle.shell import (
     launch_executor,
     move_kept_files,
     part_call,
+    stop_record,
     the_driver,
 )
 
@@ -58,7 +59,7 @@ def _decision_facts(state: RunState, takes_closing_call: bool) -> dict[str, obje
         "wait": facts.get("wait"),
         "stop": facts.get("stop"),
         "closing_freeze": facts.get("closing_freeze"),
-        "stop_signal_seen": bool(state["signal"]),
+        "stop_signal_seen": stop_record.cause(state) is not None,
         "vendor_limit_reached": _value(seen.get("vendor_limit_reached")),
         "session_id": _session_id(state, _value(seen.get("session_id"))),
     }
@@ -205,12 +206,15 @@ def step(state: RunState) -> None:
         "instruction_part": _instruction_part(state),
     }
     state["stand_ins"]["closing_call"] = result
+    stopped_by = stop_record.cause(state)
     if (
         reason == "stopped"
         and flow == parts.CLOSING_CALL
         and state["facts"].get("wait") == "exited"
+        and stopped_by is not None
     ):
-        state["facts"]["closing_wait"] = "signal"  # the stop came while the session was to be asked
+        # the stop came while the session was to be asked: a signal or a stop record, as seen first
+        state["facts"]["closing_wait"] = stopped_by
     if not asked:
         result["closing_part"] = parts.part_record(False, reason, None, "no_answer", None)
         return

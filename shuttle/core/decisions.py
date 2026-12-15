@@ -17,6 +17,7 @@ from shuttle.core import (
     pools,
     refusals,
     statement_shape,
+    stop,
     tokens,
 )
 from shuttle.core.drivers import table
@@ -326,12 +327,13 @@ def exit_facts(returncode: int | None, signal_name: str | None) -> tuple[int | N
     return returncode, None
 
 
-def facts_after_signal(facts: Facts, signal_name: str | None) -> Facts:
-    """A signal that arrived before the executor started is a stop before launch.
+def facts_after_signal(facts: Facts, stop_cause: str | None) -> Facts:
+    """A stop (a signal or a stop record) that arrived before the executor started is a stop
+    before launch.
 
-    After launch it adds no fact: the wait sees the signal itself.
+    After launch it adds no fact: the wait sees the stop itself.
     """
-    if signal_name and facts.get("launch") != "ok":
+    if stop_cause and facts.get("launch") != "ok":
         return {"launch": "stopped_before"}
     return {}
 
@@ -720,6 +722,7 @@ def validate_document(raw: object) -> DocumentCheck:
 _USAGE_LINE = (
     "shuttle: usage: python3 -m shuttle run|check <input document>"
     " | python3 -m shuttle usage <records folder> [--from <time>] [--to <time>]"
+    " | python3 -m shuttle stop <records folder> <request id> <reason> [--wait <seconds>]"
 )
 
 
@@ -746,15 +749,19 @@ def _usage_form(arguments: Sequence[str]) -> dict[str, str]:
 
 def parse_command_line(argv: Sequence[str]) -> dict[str, str]:
     """Turn the arguments after the program name into a form, or a one-line refusal. The usage
-    form gives `records_folder` and, when given, `from` and `to` (as text, not yet checked)."""
+    form gives `records_folder` and, when given, `from` and `to` (as text, not yet checked). The
+    stop form gives `records_folder`, `request_id`, `reason` and `wait_seconds` (as text), all
+    checked."""
     if len(argv) == 2 and argv[0] in ("run", "check"):
         return {"form": argv[0], "document_path": argv[1]}
     if argv and argv[0] == "usage":
         return _usage_form(argv[1:])
-    if argv and argv[0] in ("stop", "status"):
+    if argv and argv[0] == "stop":
+        return stop.parse_form(argv[1:])
+    if argv and argv[0] == "status":
         return {
-            "refusal": f"shuttle: the {argv[0]} form is not built yet; only 'run', 'check' and "
-            "'usage' exist"
+            "refusal": "shuttle: the status form is not built yet; only 'run', 'check', 'usage' "
+            "and 'stop' exist"
         }
     return {"refusal": _USAGE_LINE}
 

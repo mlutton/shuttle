@@ -584,8 +584,9 @@ class TheSweepInARun(unittest.TestCase):
         world.make_folder(TMP)
         stale(world, 8)
         stale(world, 9)
-        # the input check's look at the place's .git comes first, then two looks per area
-        world.will_raise("files.look_at", RuntimeError("injected"), nth=4)
+        # the looks for the stop record and the input check's look at the place's .git come before
+        # the areas', two per area: this nth is the second area's first look
+        world.will_raise("files.look_at", RuntimeError("injected"), nth=8)
         code, _, err = scenes.run_in(world)
         self.assertEqual(code, 0)
         self.assertEqual(

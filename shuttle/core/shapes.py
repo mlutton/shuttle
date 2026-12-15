@@ -460,6 +460,11 @@ class OutcomeRecord(TypedDict):
     receipt: Receipt
 
 
+class StopRecord(TypedDict):
+    header: RecordHeader
+    reason: str
+
+
 class Repository(TypedDict):
     """The repository of a run's place, as git named it before any executor."""
 
@@ -495,6 +500,7 @@ class RunState(TypedDict, total=False):
     problems: dict[str, str]
     problem: str
     signal: str | None
+    stop_cause: str  # why the run is to stop, once known: `signal` or `stop_record`
     retry_after_seconds: int
     pool_pace: tuple[str, int, int]  # pool, margin in percentage points, window in minutes
     raw: Document
@@ -836,6 +842,7 @@ class ClockOperations:
     now: Callable[[], float]  # seconds on a clock that only goes forward
     timestamp: Callable[[], str]  # UTC, ISO 8601, milliseconds, for records
     epoch_seconds: Callable[[], int]  # whole seconds since the Unix epoch
+    sleep: Callable[[float], None]  # wait that many seconds; the time a wait takes is the clock's
 
 
 @dataclass(frozen=True, slots=True)

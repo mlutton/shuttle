@@ -689,14 +689,13 @@ def not_seen_empty_line(site: str, error: str | None = None) -> str:
     return f"{_SITE_WORDS[site]} was not seen empty{cause}; the place is not to be trusted"
 
 
-def wait_cause(child_exited: bool, signal_name: str | None) -> str | None:
-    """What ends the wait, or None to keep waiting. The first cause seen wins; an exit that is
-    already there wins over a signal."""
+def wait_cause(child_exited: bool, stop_cause: str | None) -> str | None:
+    """What ends the wait, or None to keep waiting. `stop_cause` is why the run is to stop, `signal`
+    or `stop_record` (`shuttle.core.stop.cause`), or None. An exit that is already there wins over
+    a stop."""
     if child_exited:
         return "exited"
-    if signal_name:
-        return "signal"
-    return None
+    return stop_cause or None
 
 
 # A gate has no box: it runs in a scope of its own, with its limit on the scope,

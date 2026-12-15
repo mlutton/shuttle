@@ -18,4 +18,8 @@ def epoch_seconds() -> int:
     return int(time.time())
 
 
-CLOCK = ClockOperations(now=now, timestamp=timestamp, epoch_seconds=epoch_seconds)
+def sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+CLOCK = ClockOperations(now=now, timestamp=timestamp, epoch_seconds=epoch_seconds, sleep=sleep)

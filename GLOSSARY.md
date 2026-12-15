@@ -69,8 +69,12 @@ _Avoid_: slot file, for the hold
 What a real run does just before it makes its own run area: it removes the run areas of runs whose Shuttle is gone (their lock is free and no scope of the run is active), with their lock files, and a lock file with no area beside it and a free lock; nothing else. The check form does not sweep.
 _Avoid_: clean-up or tidy (the tear-down removes a run's own area)
 
+**Stop record**:
+A file `<request id>.stop.json` that the stop form puts beside a request record. A run that finds it ends as it does for a signal, with reason `stop_record`. The form kills nothing and the run decides when it sees the file.
+_Avoid_: stop file or kill (a stop record asks, the run ends itself)
+
 **Record**:
-A file Shuttle writes about one run: a request record or an outcome record.
+A file Shuttle writes about one run: a request record, an outcome record, or the stop record the stop form adds.
 
 **Kept file**:
 A file Shuttle copies out of the run area into the records folder, unedited (as the file stands when it is copied), before the tear-down removes the area, named `<request id>.<what>.kept`: the executor's statement, its standard output, its standard error, the final message its tool left and the session record its tool wrote (when there is exactly one). The receipt says where each was kept and its hash. Nothing is removed from a kept file, so it can hold anything the executor printed.

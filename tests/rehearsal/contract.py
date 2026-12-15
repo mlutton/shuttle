@@ -1570,6 +1570,11 @@ class ContractCases:
         first = self.world.clock.now()
         self.assertGreaterEqual(self.world.clock.now(), first)
 
+    def test_a_sleep_of_no_time_returns_and_the_steady_clock_does_not_go_back(self):
+        first = self.world.clock.now()
+        self.world.clock.sleep(0.0)
+        self.assertGreaterEqual(self.world.clock.now(), first)
+
     def test_a_timestamp_is_utc_iso_with_milliseconds(self):
         self.assertRegex(
             self.world.clock.timestamp(), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+00:00$"

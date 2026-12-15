@@ -42,7 +42,7 @@ FAULTS = {
         ("files.exists", OSError, 7),
         ("files.copy_private", KeyboardInterrupt, 7),
         ("files.copy_private", SystemExit, 7),
-        ("files.look_at", KeyboardInterrupt, 13),
+        ("files.look_at", KeyboardInterrupt, 33),
     ),
 }
 

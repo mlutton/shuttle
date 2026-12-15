@@ -224,7 +224,10 @@ class SimulatedWorld:
                 try_memory_cap=self._try_memory_cap,
             ),
             clock=ClockOperations(
-                now=self._now, timestamp=self._timestamp, epoch_seconds=self._epoch_seconds
+                now=self._now,
+                timestamp=self._timestamp,
+                epoch_seconds=self._epoch_seconds,
+                sleep=self._sleep,
             ),
             limits=LimitsOperations(gated=self._gated, within=self._within),
             pools=PoolOperations(
@@ -1483,6 +1486,12 @@ class SimulatedWorld:
     def _now(self):
         self._enter("clock.now")
         return self.t
+
+    def _sleep(self, seconds):
+        # A sleep takes no real time: the simulated clock moves by the seconds slept, so a loop
+        # that waits on it ends, and a test counts its looks.
+        self._enter("clock.sleep", seconds)
+        self.t += seconds
 
     def _timestamp(self):
         self._enter("clock.timestamp")
