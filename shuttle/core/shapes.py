@@ -856,6 +856,20 @@ class EnvironmentOperations:
     ]  # make this the PATH of this process: what every program it starts afterwards is found with
 
 
+class LimitPassed(Exception):
+    """What an operation of a world made for a bounded phase raises once the phase's limit has passed."""
+
+
+@dataclass(frozen=True, slots=True)
+class LimitsOperations:
+    gated: Callable[
+        ["Operations", Callable[[], bool]], "Operations"
+    ]  # the same operations, each of which raises LimitPassed instead of acting once the second argument says the limit has passed
+    within: Callable[
+        [float, Callable[[], Any]], tuple[bool, Any]
+    ]  # run the function and wait at most this many seconds: (True, its value), or (False, None) when the limit passed first, the function left to end by itself; an error it raises, an interrupt or an exit included, comes out here as that error
+
+
 @dataclass(frozen=True, slots=True)
 class IdentityOperations:
     host_name: Callable[[], str]
@@ -1034,5 +1048,6 @@ class Operations:
     signals: SignalOperations
     environment: EnvironmentOperations
     identity: IdentityOperations
+    limits: LimitsOperations
     git: GitOperations
     pools: PoolOperations

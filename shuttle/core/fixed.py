@@ -27,6 +27,15 @@ NOTICE_VERSION = 3
 # what a later change refines it from.
 CLOSING_LIMIT_SECONDS = 60.0
 
+# How long Shuttle gives itself to look at what the executor left, to move the kept files and to
+# tear the run area down. A hang in one of these (a read that never returns) would otherwise stop
+# the run before its outcome record is written, so each is bounded; the figures are a guess
+# generous enough that a slow disk does not trip them and short enough that a hang is not waited
+# on for long. One value each for every run: a caller cannot set them.
+OBSERVE_LIMIT_SECONDS = 30.0
+KEPT_FILES_LIMIT_SECONDS = 120.0
+TEAR_DOWN_LIMIT_SECONDS = 60.0
+
 # The version of the setup text a run of three calls opens with (`shuttle.core.setup`, and the
 # driver's wording file). It changes whenever the words or the checks change.
 SETUP_VERSION = 1

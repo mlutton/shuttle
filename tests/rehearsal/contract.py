@@ -1545,6 +1545,27 @@ class ContractCases:
 
     # ------------------------------------------------------------------ clock
 
+    def test_a_function_that_finishes_within_its_limit_gives_its_value(self):
+        self.assertEqual(self.world.limits.within(5.0, lambda: "value"), (True, "value"))
+
+    def test_an_error_the_function_raises_comes_out_as_that_error(self):
+        def fail(error):
+            def raise_it():
+                raise error
+
+            return raise_it
+
+        for error in (
+            ValueError("x"),
+            OSError("y"),
+            KeyboardInterrupt(),
+            SystemExit(2),
+        ):
+            with self.subTest(error=repr(error)):
+                with self.assertRaises(type(error)) as raised:
+                    self.world.limits.within(5.0, fail(error))
+                self.assertIs(raised.exception, error)
+
     def test_the_steady_clock_does_not_go_back(self):
         first = self.world.clock.now()
         self.assertGreaterEqual(self.world.clock.now(), first)

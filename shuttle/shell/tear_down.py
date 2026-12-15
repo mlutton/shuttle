@@ -10,27 +10,44 @@ step did not run.
 """
 
 import contextlib
+from typing import Any, cast
 
-from shuttle.core import run_area
-from shuttle.core.shapes import RunState, StepResult
+from shuttle.core import decisions, run_area
+from shuttle.core.shapes import Operations, RunState, StepResult
+from shuttle.shell import bounded
 
 
 def remove(state: RunState) -> StepResult:
-    """Remove the run area if there is one and it has not been removed; say how it went."""
+    """Remove the run area if there is one and it has not been removed; say how it went.
+
+    The removal is bounded (`fixed.TEAR_DOWN_LIMIT_SECONDS`): past the limit it is left behind,
+    the area is no longer the run's to remove, and the failure says so. The state is changed only
+    here, before the removal starts, so a removal that ends late changes nothing of the run's.
+    """
     area = state.pop("run_area", None)
     if area is None:
         return {"failure": ""}
-    files = state["world"].files
     held = state.pop("held_place", None)
-    if held is not None:  # the handle on the place's top folder, taken for the setup call
-        with contextlib.suppress(OSError):
-            files.release_held(held)
     # Shuttle's own folders in the records folder, made for the calls it captures itself
-    for work in (
+    works = [
         state.pop("setup_work", None),
         state.pop("instruction_work", None),
         state.pop("closing_work", None),
-    ):
+    ]
+    finished, result, seconds = bounded.within(
+        state["world"], "tear_down", lambda world: _remove_all(world, area, held, works)
+    )
+    if not finished:
+        return {"failure": decisions.teardown_limit_failure(seconds)}
+    return cast(StepResult, result)
+
+
+def _remove_all(world: Operations, area: str, held: Any, works: list[str | None]) -> StepResult:
+    files = world.files
+    if held is not None:  # the handle on the place's top folder, taken for the setup call
+        with contextlib.suppress(OSError):
+            files.release_held(held)
+    for work in works:
         if work is not None:
             with contextlib.suppress(OSError):
                 files.remove_tree(work)

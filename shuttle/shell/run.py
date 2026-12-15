@@ -45,6 +45,7 @@ from shuttle.core.shapes import (
     RunState,
 )
 from shuttle.shell import (
+    bounded,
     box_not_empty,
     closing_call,
     closing_freeze,
@@ -449,11 +450,11 @@ STEPS = (
     ("launch_executor", launch_executor.step),
     ("wait_for_the_end", wait_for_the_end.step),
     ("stop_everything_and_confirm_empty", stop_and_confirm_empty.step),
-    ("observe", step_observe),
+    ("observe", bounded.step("observe", step_observe)),
     ("take_closing_freeze", closing_freeze.step),
     ("deliver", delivery.step),
     ("ask_the_closing_call", closing_call.step),
-    ("move_kept_files", move_kept_files.step),
+    ("move_kept_files", bounded.step("move_kept_files", move_kept_files.step)),
     ("tear_down", tear_down.step),
     ("write_outcome_record", step_write_outcome_record),
 )

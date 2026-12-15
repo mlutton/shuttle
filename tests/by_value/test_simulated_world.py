@@ -69,6 +69,8 @@ CALLS = {
     "clock.now": (),
     "clock.timestamp": (),
     "clock.epoch_seconds": (),
+    "limits.gated": (simulated.SimulatedWorld().operations, lambda: False),
+    "limits.within": (5.0, lambda: None),
     "pools.limits_path": (),
     "pools.slots_folder": (),
     "pools.read_limits": ("/f", 5),
