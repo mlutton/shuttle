@@ -10,9 +10,9 @@ descriptor. While a test runs the file holds one line, the test's id with its co
 shown as escapes; before a test starts and after it ends the file is empty. The line is written
 and flushed in one step when the test starts and removed when it ends, so a process that is
 killed in between holds the whole line of the test it was in or nothing, and all.sh names a
-test only from a whole line. The file is emptied when
-this script starts, so a record left by an earlier discovery never outlives it. The script
-reads no file and takes no file name: all.sh owns the file and reads it after the stage.
+test only from a whole line. The file is emptied when this script starts, so a record left by an
+earlier discovery never outlives it. The script reads no file and takes no file name: all.sh owns
+the file and reads it after the stage.
 
 Exit codes: those of `python -m unittest` (0 every test passed, 1 a test failed or errored,
 5 no test ran); 2 the arguments or the descriptor cannot be used (one line on standard error says
@@ -34,12 +34,11 @@ USAGE = "usage: stage_tests.py <descriptor> unittest <arguments of unittest>"
 
 
 def record_for(test_id: str) -> str:
-    """The one line the marker holds while this test runs."""
     return escape_name(test_id) + "\n"
 
 
 def publish(stream: TextIO, test_id: str) -> None:
-    """Make the marker hold the line for this test and nothing else, flushed before returning."""
+    """Flushed before returning, so a kill right after leaves the whole line, never part of it."""
     stream.seek(0)
     stream.truncate()
     stream.write(record_for(test_id))
@@ -47,15 +46,12 @@ def publish(stream: TextIO, test_id: str) -> None:
 
 
 def clear(stream: TextIO) -> None:
-    """Make the marker empty."""
     stream.seek(0)
     stream.truncate()
     stream.flush()
 
 
 class MarkerResult(unittest.TextTestResult):
-    """The result `python -m unittest` prints, with the marker kept as `publish` and `clear` say."""
-
     def __init__(self, stream: Any, descriptions: bool, verbosity: int, marker: TextIO) -> None:
         super().__init__(stream, descriptions, verbosity)
         self.marker = marker
@@ -83,8 +79,7 @@ def runner_class(marker: TextIO) -> type[unittest.TextTestRunner]:
 
 
 def parse(argv: list[str]) -> tuple[int, list[str]] | None:
-    """The descriptor and the arguments of unittest, or None when `argv` is not
-    `<descriptor> unittest <arguments>` with a descriptor above standard error."""
+    """Descriptors 0 to 2 are the standard streams, which the marker must never be, so they are refused."""
     if len(argv) < 2 or argv[1] != "unittest" or not argv[0].isascii() or not argv[0].isdigit():
         return None
     descriptor = int(argv[0])

@@ -182,9 +182,8 @@ trap 'rm -f "$output" "$marker"' EXIT
 # two agree.
 MARKER_FD=9
 
-# Prints the id the marker holds when the whole file is one line, ending in a newline and holding
-# no other control character; otherwise it prints nothing. A line cut short, or with a control
-# character or a NUL in it, is not read as the name of a test.
+# A test is named only from a whole line: a process killed mid-write can leave a cut line, and a
+# control character or a NUL in it could forge output, so such a file prints nothing.
 current_test() {
     [ -f "$1" ] || return 0
     total=$(LC_ALL=C wc -c <"$1")
@@ -194,9 +193,8 @@ current_test() {
     head -n 1 "$1"
 }
 
-# The extra line a stage's failure gets on standard error, from its exit code, its name and the
-# id current_test printed (nothing when it printed none): the id for a tests or real stage ended
-# by its budget (exit code 124), "unknown" when there is no id, and nothing in any other case.
+# Only a stage that timeout ended (exit code 124) and that runs through stage_tests.py can say which
+# test it was in; any other failure has its own output, and a line there would mislead.
 active_test_line() {
     [ "$1" -eq 124 ] || return 0
     case "$2" in tests | real) ;; *) return 0 ;; esac
