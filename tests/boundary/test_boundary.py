@@ -6,12 +6,14 @@ thing waited for (a pipe, a process's end), never a sleep. They skip, with a rea
 boundary is absent (see rehearsal/the_boundary.py). The time limit itself is in test_end_to_end.py.
 """
 
+import errno
 import importlib
 import os
 import select
 import signal
 import subprocess
 import sys
+import unittest
 
 from shuttle.core import boundary, scope_names
 
@@ -205,6 +207,186 @@ class TheCommandKilledHard(real_run.RealRun):
             os.close(handle)
         self.assertFalse(self.populated(cgroup))
         self.assertFalse(os.path.exists(os.path.join(self.records, "r-1.outcome.json")))
+
+
+class Events:
+    """A scripted event file. Each text is one read; an exception in the list is raised by that
+    read. A read past the script fails the test, so a fake can never hide an extra reread."""
+
+    def __init__(self, texts, seek_error=None, close_error=None):
+        self.texts = list(texts)
+        self.seek_error = seek_error
+        self.close_error = close_error
+        self.reads = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        if self.close_error:
+            raise self.close_error
+
+    def seek(self, pos):
+        if self.seek_error:
+            raise self.seek_error
+
+    def read(self):
+        if self.reads == len(self.texts):
+            raise AssertionError("an extra read of the event file")
+        text = self.texts[self.reads]
+        self.reads += 1
+        if isinstance(text, Exception):
+            raise text
+        return text
+
+
+class Poll:
+    """A scripted poll object that allows a set number of waits and fails the test on one more."""
+
+    def __init__(self, waits=0, register_error=None, poll_error=None):
+        self.waits = waits
+        self.register_error = register_error
+        self.poll_error = poll_error
+        self.registered = []
+        self.waited = 0
+
+    def __call__(self):
+        return self
+
+    def register(self, events, mask):
+        if self.register_error:
+            raise self.register_error
+        self.registered.append((events, mask))
+
+    def poll(self):
+        if self.waited == self.waits:
+            raise AssertionError("an extra wait on the event file")
+        self.waited += 1
+        if self.poll_error:
+            raise self.poll_error
+        return []
+
+
+class Opener:
+    """Stands for open: records the path it was asked for, then fails or hands back its file."""
+
+    def __init__(self, events=None, error=None):
+        self.events = events
+        self.error = error
+        self.paths = []
+
+    def __call__(self, path):
+        self.paths.append(path)
+        if self.error:
+            raise self.error
+        return self.events
+
+
+def outcome(call, *args):
+    """What a call gave: its value, or the exception itself, so a test can compare either."""
+    try:
+        return ("returned", call(*args))
+    except OSError as exc:
+        return ("raised", exc)
+
+
+GONE = (errno.ENODEV, errno.ENOENT)
+NOT_GONE = (errno.EIO, errno.EACCES)
+
+
+class CgroupEvents(unittest.TestCase):
+    """The observation of a killed scope's event file, with no boundary: which errors mean the
+    scope's folder has gone (empty) and which are real failures that must reach the test."""
+
+    GROUP = "a-scope-folder"
+
+    def populated(self, opener, poll):
+        return outcome(TheCommandKilledHard().populated, self.GROUP, opener, poll)
+
+    def test_a_folder_gone_at_open_is_empty_for_enodev(self):
+        opener = Opener(error=OSError(errno.ENODEV, "gone"))
+        self.assertEqual(("returned", False), self.populated(opener, Poll()))
+        self.assertEqual([os.path.join(self.GROUP, "cgroup.events")], opener.paths)
+
+    def test_enoent_at_open_is_empty_unchanged_behaviour(self):
+        opener = Opener(error=OSError(errno.ENOENT, "gone"))
+        self.assertEqual(("returned", False), self.populated(opener, Poll()))
+
+    def test_other_errors_at_open_escape_unchanged_behaviour(self):
+        for code in NOT_GONE:
+            with self.subTest(errno=errno.errorcode[code]):
+                error = OSError(code, "failed")
+                self.assertEqual(("raised", error), self.populated(Opener(error=error), Poll()))
+
+    def test_a_folder_gone_at_seek_or_read_is_empty_unchanged_behaviour(self):
+        for code in GONE:
+            for events in (
+                Events(["unread"], seek_error=OSError(code, "gone")),
+                Events([OSError(code, "gone")]),
+                Events(["populated 1\n", OSError(code, "gone")]),
+            ):
+                with self.subTest(errno=errno.errorcode[code], reads=events.texts):
+                    waits = 1 if len(events.texts) == 2 else 0
+                    self.assertEqual(
+                        ("returned", False), self.populated(Opener(events), Poll(waits))
+                    )
+
+    def test_other_errors_at_seek_or_read_escape(self):
+        for code in NOT_GONE:
+            error = OSError(code, "failed")
+            for events in (
+                Events(["unread"], seek_error=error),
+                Events([error]),
+                Events(["populated 1\n", error]),
+            ):
+                with self.subTest(errno=errno.errorcode[code], reads=events.texts):
+                    waits = 1 if len(events.texts) == 2 else 0
+                    self.assertEqual(("raised", error), self.populated(Opener(events), Poll(waits)))
+
+    def test_an_initially_empty_group_never_waits_unchanged_behaviour(self):
+        poll = Poll(waits=0)
+        events = Events(["populated 0\n"])
+        self.assertEqual(("returned", False), self.populated(Opener(events), poll))
+        self.assertEqual(0, poll.waited)
+
+    def test_populated_then_empty_registers_pollpri_waits_once_and_rereads_unchanged_behaviour(
+        self,
+    ):
+        poll = Poll(waits=1)
+        events = Events(["populated 1\n", "populated 0\n"])
+        self.assertEqual(("returned", False), self.populated(Opener(events), poll))
+        self.assertEqual([(events, select.POLLPRI)], poll.registered)
+        self.assertEqual(1, poll.waited)
+        self.assertEqual(2, events.reads)
+
+    def failures_after_open(self, codes):
+        """The registration, the poll and the close failing with each of the codes."""
+        for code in codes:
+            error = OSError(code, "failed")
+            yield errno.errorcode[code], "register", error, Events(["populated 0\n"]), Poll(
+                register_error=error
+            )
+            yield errno.errorcode[code], "poll", error, Events(["populated 1\n"]), Poll(
+                waits=1, poll_error=error
+            )
+            yield errno.errorcode[code], "close", error, Events(
+                ["populated 0\n"], close_error=error
+            ), Poll()
+
+    def test_enodev_from_register_poll_or_close_escapes_unchanged_behaviour(self):
+        for name, stage, error, events, poll in self.failures_after_open([errno.ENODEV]):
+            with self.subTest(errno=name, stage=stage):
+                self.assertEqual(("raised", error), self.populated(Opener(events), poll))
+
+    def test_other_errors_from_register_poll_or_close_escape_unchanged_behaviour(self):
+        for name, stage, error, events, poll in self.failures_after_open(NOT_GONE):
+            with self.subTest(errno=name, stage=stage):
+                self.assertEqual(("raised", error), self.populated(Opener(events), poll))
+
+    def test_enoent_from_register_poll_or_close_escapes(self):
+        for name, stage, error, events, poll in self.failures_after_open([errno.ENOENT]):
+            with self.subTest(errno=name, stage=stage):
+                self.assertEqual(("raised", error), self.populated(Opener(events), poll))
 
 
 class AScriptThatTriesToWriteTheRecords(real_run.RealRun):
