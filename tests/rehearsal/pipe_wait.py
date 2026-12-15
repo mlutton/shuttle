@@ -14,7 +14,8 @@ a command or a file name.
 
 Run as a script (`pipe_wait.py <path of the pipe> <bytes wanted>`), this file is that reader: it
 reads the pipe as `read_loop` says, and writes what it read to standard output. Exit codes: 0 it
-read what was asked for; 2 the arguments are not a path and a number.
+read what was asked for; 2 the arguments are not a path and a number; 1 the pipe could not be
+opened (Python's own exit for an uncaught error).
 """
 
 import os
@@ -40,7 +41,7 @@ def decide(result: str, got: int, wanted: int) -> str:
     """What a read of the pipe means. `result` is "read" (a read of it came back) or "expired"
     (the budget was spent); `got` is the number of bytes read so far and `wanted` the number the
     caller asked for (0 asks for one read to the writers' close). The answer is COMPLETE, MORE
-    (open the pipe again) or FAILED."""
+    (read again) or FAILED."""
     if result != "read":
         return FAILED
     return MORE if got < wanted else COMPLETE
