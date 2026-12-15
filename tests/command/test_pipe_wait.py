@@ -27,8 +27,11 @@ def children():
     """The ids of this process's child processes, live or not yet collected."""
     found = set()
     for task in os.listdir("/proc/self/task"):
-        with open(f"/proc/self/task/{task}/children") as f:
-            found.update(int(pid) for pid in f.read().split())
+        try:
+            with open(f"/proc/self/task/{task}/children") as f:
+                found.update(int(pid) for pid in f.read().split())
+        except FileNotFoundError:
+            continue  # the thread ended after the listing; its children moved to another thread
     return found
 
 
