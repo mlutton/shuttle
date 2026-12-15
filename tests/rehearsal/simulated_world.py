@@ -37,6 +37,8 @@ from shuttle.core.shapes import (
     FreezeAnswer,
     GitOperations,
     IdentityOperations,
+    LimitPassed,
+    LimitsOperations,
     NotARegularFile,
     Operations,
     PoolOperations,
@@ -136,6 +138,7 @@ class SimulatedWorld:
         self._handlers = []
         self._ids = 0
         self._random_parts = 0
+        self.abandoned = []  # the functions whose limit passed, kept until `release_abandoned`
         self.held = set()  # folders this process holds a handle on
         self.locks_held = set()  # lock files this process holds
         self.locked_elsewhere = set()  # lock files another process holds
@@ -223,6 +226,7 @@ class SimulatedWorld:
             clock=ClockOperations(
                 now=self._now, timestamp=self._timestamp, epoch_seconds=self._epoch_seconds
             ),
+            limits=LimitsOperations(gated=self._gated, within=self._within),
             pools=PoolOperations(
                 limits_path=self._limits_path,
                 slots_folder=self._slots_folder,
@@ -505,6 +509,23 @@ class SimulatedWorld:
     def will_raise(self, operation, error, nth=1):
         """The `nth` call to `operation` (every call if None) raises `error` and does nothing."""
         self._plan.append((operation, nth, "raise", error))
+
+    def will_pass_limit(self, nth=1):
+        """The `nth` call to `limits.within` (every call if None) reports "limit passed": its
+        function is not run now but kept, and runs only when `release_abandoned` is called."""
+        self._plan.append(("limits.within", nth, "limit_passed", None))
+
+    def release_abandoned(self):
+        """Run each function whose limit passed, as a late finish would, and give back the errors
+        they raised (an abandoned function may raise, and its caller is long gone)."""
+        errors = []
+        while self.abandoned:
+            function = self.abandoned.pop(0)
+            try:
+                function()
+            except BaseException as error:
+                errors.append(error)
+        return errors
 
     def will_stop_half_way(self, operation="files.write_new", nth=1, how="half"):
         """The `nth` call to a file write leaves part of the text under the name and raises
@@ -1496,6 +1517,39 @@ class SimulatedWorld:
     def _host_name(self):
         self._enter("identity.host_name")
         return self.host
+
+    def _gated(self, world, closed):
+        self._enter("limits.gated")
+
+        def guard(operation):
+            if not callable(operation):
+                return operation
+
+            def guarded(*arguments, **keywords):
+                if closed():
+                    raise LimitPassed("the limit of this phase has passed")
+                return operation(*arguments, **keywords)
+
+            return guarded
+
+        return Operations(
+            **{
+                group.name: type(getattr(world, group.name))(
+                    **{
+                        f.name: guard(getattr(getattr(world, group.name), f.name))
+                        for f in dataclasses.fields(getattr(world, group.name))
+                    }
+                )
+                for group in dataclasses.fields(world)
+            }
+        )
+
+    def _within(self, seconds, function):
+        kind, _ = self._enter("limits.within", seconds)
+        if kind == "limit_passed":
+            self.abandoned.append(function)
+            return False, None
+        return True, function()
 
     def _random_part(self):
         self._enter("identity.random_part")
