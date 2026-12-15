@@ -46,6 +46,7 @@ PACKAGE = os.path.join(ROOT, "shuttle")
 sys.path.insert(0, os.path.join(ROOT, "checks"))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 report = importlib.import_module("report")  # find_markers: the one definition of a marker
+file_names = importlib.import_module("names")  # escape_name: a path shown as one safe line
 # The reviewers' attack lists, as data (see docs/checks.md, "Hostile-case tables").
 IMPORTS = importlib.import_module("hostile.imports_table").IMPORTS
 SUPPRESSIONS = importlib.import_module("hostile.suppressions_table").SUPPRESSIONS
@@ -539,6 +540,570 @@ def check_package(files):
     problems = []
     for path, source in files:
         problems += [f"{path}: {p}" for p in check_module(source, path)]
+    return problems
+
+
+# ------------------------------------------ by-value tests start no process
+
+PROCESS_FIX = (
+    "use the simulated world (tests/rehearsal/simulated_world.py), or move a test that needs a "
+    "real process to tests/command or tests/boundary"
+)
+REHEARSAL_FIX = (
+    "import only a reviewed rehearsal module (REVIEWED_REHEARSAL); a new helper is reviewed "
+    "first and then added there"
+)
+# Modules whose import is refused whole, even when nothing is called: each starts a process or
+# exposes the raw calls that do (posix and _posixsubprocess are what os and subprocess wrap).
+PROCESS_MODULES = frozenset({"subprocess", "multiprocessing", "pty", "posix", "_posixsubprocess"})
+OS_PROCESS_NAMES = (
+    ("system", "popen", "fork", "forkpty", "posix_spawn", "posix_spawnp")
+    + ("execl", "execle", "execlp", "execlpe", "execv", "execve", "execvp", "execvpe")
+    + ("spawnl", "spawnle", "spawnlp", "spawnlpe", "spawnv", "spawnve", "spawnvp", "spawnvpe")
+)
+# What is refused where it is read or imported. Each spelling comes from Python's documentation of
+# process management (os), subprocesses (asyncio) and process pools (concurrent.futures).
+PROCESS_NAMES = frozenset(
+    {
+        *(f"os.{name}" for name in OS_PROCESS_NAMES),
+        *(
+            f"{place}.create_subprocess_{kind}"
+            for place in ("asyncio", "asyncio.subprocess")
+            for kind in ("exec", "shell")
+        ),
+        "concurrent.futures.ProcessPoolExecutor",
+        "concurrent.futures.process.ProcessPoolExecutor",
+    }
+)
+# A star import from these exposes names on the list above.
+STAR_REFUSED = frozenset(
+    {"os", "asyncio", "asyncio.subprocess", "concurrent.futures", "concurrent.futures.process"}
+)
+# Called on any receiver: no type inference says what an object is.
+RESERVED_CALLS = frozenset({"subprocess_exec", "subprocess_shell"})
+# Rehearsal modules known to start no process. Any other can, so a test that wants one is
+# reviewed first, then the module is added here.
+REVIEWED_REHEARSAL = frozenset(
+    {
+        "caller_environment",
+        "contract",
+        "driver_fixtures",
+        "pi_tool",
+        "published_samples",
+        "receipts",
+        "scene",
+        "simulated_world",
+        "statements",
+    }
+)
+DYNAMIC_IMPORTS = ("builtins.__import__", "importlib.import_module", "importlib.__import__")
+
+
+def _rehearsal_parts(dotted):
+    parts = dotted.split(".")
+    if parts[0] == "tests":
+        parts = parts[1:]
+    return parts[1:] if parts[:1] == ["rehearsal"] else None
+
+
+def _local_names(body):
+    """The names a function body binds itself, so they shadow an import of the same name."""
+    found = set()
+    stack = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            found.add(node.name)
+            continue
+        if isinstance(node, ast.Lambda | ast.ListComp | ast.SetComp | ast.DictComp):
+            continue
+        if isinstance(node, ast.GeneratorExp):
+            continue
+        found |= _names_bound_by(node)
+        stack.extend(ast.iter_child_nodes(node))
+    return found
+
+
+def _names_bound_by(node):
+    if isinstance(node, ast.Import):
+        return {a.asname or a.name.split(".")[0] for a in node.names}
+    if isinstance(node, ast.ImportFrom):
+        return {a.asname or a.name for a in node.names if a.name != "*"}
+    if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load):
+        return {node.id}
+    if isinstance(node, ast.ExceptHandler | ast.MatchAs | ast.MatchStar) and node.name:
+        return {node.name}
+    if isinstance(node, ast.MatchMapping) and node.rest:
+        return {node.rest}
+    return set()
+
+
+def _literal(node):
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _argument_names(args):
+    every = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
+    return {a.arg for a in every if a is not None}
+
+
+def _stored_names(target):
+    return {n.id for n in ast.walk(target) if isinstance(n, ast.Name)}
+
+
+class _Scope:
+    def __init__(self, kind, names=None, declared=()):
+        self.kind = kind
+        self.names = dict(names or {})  # name -> dotted path it holds; None is an ordinary value
+        self.declared = set(declared)  # `global` and `nonlocal` names: bound elsewhere
+
+
+_UNBOUND = object()
+
+
+class _Scan:
+    """One source file's walk. Reads the tree, reports findings, touches nothing else."""
+
+    def __init__(self, path):
+        self.path = path
+        self.found = set()
+        self.scopes = [_Scope("module")]
+
+    def report(self, line, what, fix=PROCESS_FIX):
+        self.found.add((line, what, fix))
+
+    # ---- names and what they hold
+
+    def lookup(self, name):
+        for depth, scope in enumerate(reversed(self.scopes)):
+            if scope.kind == "class" and depth:
+                continue  # a class body's names are not seen from the functions inside it
+            if name in scope.names:
+                return scope.names[name]
+        return _UNBOUND
+
+    def resolve(self, node):
+        if isinstance(node, ast.Name):
+            held = self.lookup(node.id)
+            if held is _UNBOUND:
+                return "builtins.__import__" if node.id == "__import__" else None
+            return held
+        if isinstance(node, ast.Attribute):
+            base = self.resolve(node.value)
+            return None if base is None else f"{base}.{node.attr}"
+        if isinstance(node, ast.Call):
+            return self.imported_by(node)
+        return None
+
+    def literal_name(self, call):
+        if self.resolve(call.func) not in DYNAMIC_IMPORTS:
+            return None
+        named = call.args[:1] or [k.value for k in call.keywords if k.arg == "name"]
+        name = _literal(named[0]) if named else None
+        if not name or not name.startswith("."):
+            return name
+        given = call.args[1:2] or [k.value for k in call.keywords if k.arg == "package"]
+        package = _literal(given[0]) if given else None
+        if not package:
+            return None
+        dots = len(name) - len(name.lstrip("."))
+        base = package.split(".")
+        if dots - 1 > len(base) - 1:
+            return None
+        return ".".join([*base[: len(base) - (dots - 1)], name.lstrip(".")]).strip(".") or None
+
+    def imported_by(self, call):
+        """The module such a call hands back: __import__ returns the top package unless it is
+        given a fromlist, import_module the module itself."""
+        name = self.literal_name(call)
+        if name is None:
+            return None
+        whole = len(call.args) > 3 or any(k.arg == "fromlist" for k in call.keywords)
+        if self.resolve(call.func) == "builtins.__import__" and not whole:
+            return name.split(".")[0]
+        return name
+
+    def held_by(self, value):
+        path = self.resolve(value)
+        return None if path in PROCESS_NAMES else path  # a refused name is reported where read
+
+    def bind(self, name, path):
+        scope = self.scopes[-1]
+        if name not in scope.declared:
+            scope.names[name] = path
+
+    def assign(self, name, path, straight):
+        """A path is always kept; an ordinary value clears the name only where the assignment
+        surely ran (straight-line code), so a conditional rebinding leaves the binding."""
+        if path is not None or straight:
+            self.bind(name, path)
+
+    # ---- findings
+
+    def check_module(self, dotted, line):
+        top = dotted.split(".")[0]
+        if top in PROCESS_MODULES:
+            self.report(line, f"imports {top}, which starts processes")
+        self.check_rehearsal(dotted, line)
+
+    def check_rehearsal(self, dotted, line):
+        parts = _rehearsal_parts(dotted)
+        if parts is None or (parts and parts[0] in REVIEWED_REHEARSAL):
+            return
+        what = f"imports rehearsal.{parts[0]}" if parts else "imports the whole rehearsal package"
+        self.report(line, f"{what}, which is not a reviewed rehearsal module", REHEARSAL_FIX)
+
+    def check_path(self, path, line):
+        if path in PROCESS_NAMES:
+            self.report(line, f"uses {path}, which starts a process")
+        elif _rehearsal_parts(path or ""):
+            self.check_rehearsal(
+                path, line
+            )  # a module read through a name; the package alone is not
+
+    # ---- statements
+
+    def body(self, statements, straight):
+        for statement in statements:
+            self.statement(statement, straight)
+
+    def statement(self, node, straight):
+        handler = getattr(self, "do_" + type(node).__name__, None)
+        if handler is not None:
+            handler(node, straight)
+            return
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.stmt):
+                self.statement(child, False)
+            else:
+                self.expr(child)
+
+    def do_Import(self, node, straight):
+        for alias in node.names:
+            self.check_module(alias.name, alias.lineno)
+            if alias.asname:
+                self.bind(alias.asname, alias.name)
+            else:
+                top = alias.name.split(".")[0]
+                self.bind(top, top)
+
+    def absolute(self, node):
+        if not node.level:
+            return node.module
+        folder = self.path.split("/")[:-1]
+        if node.level - 1 > len(folder):
+            return None
+        package = folder[: len(folder) - (node.level - 1)]
+        return ".".join([*package, *([node.module] if node.module else [])]) or None
+
+    def do_ImportFrom(self, node, straight):
+        module = self.absolute(node)
+        if module is None:
+            for alias in node.names:
+                self.bind(alias.asname or alias.name, None)
+            return
+        if module.split(".")[0] in PROCESS_MODULES:
+            self.report(node.lineno, f"imports {module.split('.')[0]}, which starts processes")
+        for alias in node.names:
+            self.from_name(module, alias)
+
+    def from_name(self, module, alias):
+        full = f"{module}.{alias.name}"
+        if alias.name == "*" and module in STAR_REFUSED:
+            self.report(alias.lineno, f"imports * from {module}, which exposes process starts")
+        if full in PROCESS_NAMES:
+            self.report(alias.lineno, f"imports {full}, which starts a process")
+        self.check_rehearsal(full, alias.lineno)
+        if alias.name != "*":
+            self.bind(alias.asname or alias.name, None if full in PROCESS_NAMES else full)
+
+    def do_Assign(self, node, straight):
+        self.expr(node.value)
+        for target in node.targets:
+            self.target(target, node.value, straight)
+
+    def do_AnnAssign(self, node, straight):
+        self.expr(node.annotation)
+        if node.value is not None:
+            self.expr(node.value)
+            self.target(node.target, node.value, straight)
+
+    def do_AugAssign(self, node, straight):
+        self.expr(node.value)
+        self.expr(node.target)
+
+    def do_Delete(self, node, straight):
+        for target in node.targets:
+            self.expr(target)  # a deleted name keeps its binding: the conservative answer
+
+    def target(self, target, value, straight):
+        if isinstance(target, ast.Name):
+            self.assign(target.id, self.held_by(value), straight)
+        elif isinstance(target, ast.Tuple | ast.List):
+            self.unpack(target, value, straight)
+        else:
+            self.leave(target)
+
+    def unpack(self, target, value, straight):
+        pairs = isinstance(value, ast.Tuple | ast.List) and len(value.elts) == len(target.elts)
+        starred = any(
+            isinstance(e, ast.Starred) for e in [*target.elts, *getattr(value, "elts", [])]
+        )
+        if not pairs or starred:
+            self.leave(target)
+            return
+        for sub, element in zip(target.elts, value.elts, strict=True):
+            self.target(sub, element, straight)
+
+    def leave(self, target):
+        if isinstance(target, ast.Name):
+            return
+        if isinstance(target, ast.Tuple | ast.List):
+            for sub in target.elts:
+                self.leave(sub)
+        elif isinstance(target, ast.Starred):
+            self.leave(target.value)
+        else:
+            self.expr(target)
+
+    def do_If(self, node, straight):
+        self.expr(node.test)
+        self.body(node.body, False)
+        self.body(node.orelse, False)
+
+    def do_While(self, node, straight):
+        self.expr(node.test)
+        self.body(node.body, False)
+        self.body(node.orelse, False)
+
+    def do_For(self, node, straight):
+        self.expr(node.iter)
+        self.leave(node.target)
+        self.body(node.body, False)
+        self.body(node.orelse, False)
+
+    do_AsyncFor = do_For
+
+    def do_Try(self, node, straight):
+        self.body(node.body, False)
+        for handler in node.handlers:
+            if handler.type is not None:
+                self.expr(handler.type)
+            self.body(handler.body, False)
+        self.body(node.orelse, False)
+        self.body(node.finalbody, False)
+
+    do_TryStar = do_Try
+
+    def do_Match(self, node, straight):
+        self.expr(node.subject)
+        for case in node.cases:
+            self.expr(case.pattern)
+            if case.guard is not None:
+                self.expr(case.guard)
+            self.body(case.body, False)
+
+    def do_With(self, node, straight):
+        for item in node.items:
+            self.expr(item.context_expr)
+            if item.optional_vars is not None:
+                self.target(item.optional_vars, item.context_expr, straight)
+        self.body(node.body, straight)
+
+    do_AsyncWith = do_With
+
+    def do_FunctionDef(self, node, straight):
+        for decorator in node.decorator_list:
+            self.expr(decorator)
+        self.arguments(node.args)
+        if node.returns is not None:
+            self.expr(node.returns)
+        self.assign(node.name, None, straight)
+        declared = {
+            n for s in ast.walk(node) if isinstance(s, ast.Global | ast.Nonlocal) for n in s.names
+        }
+        own = (_local_names(node.body) | _argument_names(node.args)) - declared
+        held = self.default_paths(node.args)
+        self.scopes.append(_Scope("function", {**dict.fromkeys(own), **held}, declared))
+        self.body(node.body, True)
+        self.scopes.pop()
+
+    do_AsyncFunctionDef = do_FunctionDef
+
+    def do_ClassDef(self, node, straight):
+        for expression in [*node.decorator_list, *node.bases, *(k.value for k in node.keywords)]:
+            self.expr(expression)
+        self.assign(node.name, None, straight)
+        self.scopes.append(_Scope("class"))
+        self.body(node.body, True)
+        self.scopes.pop()
+
+    def default_paths(self, args):
+        """A parameter whose default is a tracked import holds it inside the function."""
+        positional = [*args.posonlyargs, *args.args]
+        pairs = list(
+            zip(positional[len(positional) - len(args.defaults) :], args.defaults, strict=True)
+        )
+        pairs += [
+            (a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is not None
+        ]
+        return {a.arg: self.held_by(d) for a, d in pairs if self.held_by(d) is not None}
+
+    def arguments(self, args):
+        for default in [*args.defaults, *(d for d in args.kw_defaults if d is not None)]:
+            self.expr(default)
+        every = [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]
+        for argument in every:
+            if argument is not None and argument.annotation is not None:
+                self.expr(argument.annotation)
+
+    # ---- expressions
+
+    def expr(self, node):
+        handler = getattr(self, "see_" + type(node).__name__, None)
+        if handler is not None:
+            handler(node)
+            return
+        for child in ast.iter_child_nodes(node):
+            self.expr(child)
+
+    def see_Attribute(self, node):
+        self.check_path(self.resolve(node), node.lineno)
+        self.expr(node.value)
+
+    def see_Call(self, node):
+        if isinstance(node.func, ast.Attribute) and node.func.attr in RESERVED_CALLS:
+            self.report(node.lineno, f"calls .{node.func.attr}(), which starts a process")
+        name = self.literal_name(node)
+        if name is not None:
+            self.check_module(name, node.lineno)
+        for child in ast.iter_child_nodes(node):
+            self.expr(child)
+
+    def see_NamedExpr(self, node):
+        self.expr(node.value)
+        path = self.held_by(node.value)
+        if path is not None and isinstance(node.target, ast.Name):
+            scope = next(s for s in reversed(self.scopes) if s.kind != "comprehension")
+            if node.target.id not in scope.declared:
+                scope.names[node.target.id] = path
+
+    def see_Lambda(self, node):
+        self.arguments(node.args)
+        held = self.default_paths(node.args)
+        self.scopes.append(
+            _Scope("function", {**dict.fromkeys(_argument_names(node.args)), **held})
+        )
+        self.expr(node.body)
+        self.scopes.pop()
+
+    def comprehension(self, node, parts):
+        first = node.generators[0]
+        self.expr(first.iter)  # the one part evaluated outside the comprehension's own scope
+        own = set().union(*(_stored_names(g.target) for g in node.generators))
+        self.scopes.append(_Scope("comprehension", dict.fromkeys(own)))
+        for index, generator in enumerate(node.generators):
+            if index:
+                self.expr(generator.iter)
+            for condition in generator.ifs:
+                self.expr(condition)
+        for part in parts:
+            self.expr(part)
+        self.scopes.pop()
+
+    def see_ListComp(self, node):
+        self.comprehension(node, [node.elt])
+
+    see_SetComp = see_GeneratorExp = see_ListComp
+
+    def see_DictComp(self, node):
+        self.comprehension(node, [node.key, node.value])
+
+
+def _parse_problem(shown, error):
+    where = f" line {error.lineno}" if getattr(error, "lineno", None) else ""
+    reason = getattr(error, "msg", None) or str(error)
+    return (
+        f"{shown}{where}: cannot be parsed ({file_names.escape_name(reason)}), so it cannot be "
+        "checked for a process start: fix the syntax"
+    )
+
+
+def process_problems(source, path):
+    """What in one by-value source file could start a process, as sorted lines naming the path,
+    the 1-based line, what was found and the fix. Source text and the file's path relative to
+    the repository in; nothing else read, nothing run.
+
+    The claim is the static one: the process APIs listed in PROCESS_MODULES and PROCESS_NAMES
+    and the two reserved loop calls, named by imports, aliases (`import os as m`, `o = m`) and
+    literal __import__ or import_module calls, and rehearsal imports outside REVIEWED_REHEARSAL.
+    Bindings are followed in straight-line code with Python's own scopes; where a rebinding is
+    conditional (if, try, for, while, match, `del`, `+=`) the earlier binding is kept, so the
+    access is refused. Computed names, other libraries and native code are not examined.
+
+    Outside the claim, by design: what a helper does once a test calls it. Imports of
+    shuttle.world modules and of the checks/ helpers (which may import subprocess) are not findings, and nor is a call through them; the allowed
+    rehearsal modules are an import policy, not a proof about their code. A string, a comment
+    and a docstring are data and are never findings.
+    """
+    shown = file_names.escape_name(path)
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
+        return [_parse_problem(shown, error)]
+    scan = _Scan(path)
+    try:
+        scan.body(tree.body, True)
+    except RecursionError:
+        return [f"{shown}: nested too deeply to check for a process start: flatten the code"]
+    return [f"{shown} line {line}: {what}: {fix}" for line, what, fix in sorted(scan.found)]
+
+
+def read_source(path):
+    """A Python file's text, decoded as Python would (a coding line or a byte order mark)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    return data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0])
+
+
+def process_scan(root, base, walk=os.walk, read=read_source):
+    """The problems of every .py file under root (shown relative to base), recursively. Fails
+    closed: a root that is missing or not a folder, a folder that cannot be listed, a link to a
+    folder the walk does not enter, and a file that cannot be read or decoded are each a problem
+    that names the path, so an incomplete scan is never an empty one. The walk and the reader
+    are passed in so a test can make either fail."""
+
+    def shown(path):
+        return file_names.escape_name(os.path.relpath(path, base).replace(os.sep, "/"))
+
+    if not os.path.isdir(root):
+        return [
+            f"{shown(root)}: the by-value folder is missing or not a folder, so nothing was scanned"
+        ]
+    problems, files = [], []
+
+    def unlistable(error):
+        problems.append(
+            f"{shown(error.filename or root)}: cannot be listed ({error.strerror or 'error'}): "
+            "the scan is incomplete; make the folder readable"
+        )
+
+    for folder, folders, names in walk(root, onerror=unlistable):
+        problems += [
+            f"{shown(os.path.join(folder, f))}: a link to a folder, which the scan does not enter"
+            for f in folders
+            if os.path.islink(os.path.join(folder, f))
+        ]
+        files += [os.path.join(folder, n) for n in names if n.endswith(".py")]
+    for path in sorted(files):
+        relative = os.path.relpath(path, base).replace(os.sep, "/")
+        try:
+            problems += process_problems(read(path), relative)
+        except Exception as error:  # any failure of the rule is a failed scan
+            reason = file_names.escape_name(
+                getattr(error, "strerror", None) or type(error).__name__
+            )
+            problems.append(f"{shown(path)}: cannot be checked ({reason}): the scan is incomplete")
     return problems
 
 
@@ -1229,6 +1794,688 @@ class TestTheLinterAgreesWithTheFolders(unittest.TestCase):
         banned = {m for m in self.lint["flake8-tidy-imports"]["banned-api"] if "." not in m}
         self.assertEqual(banned & CORE_STDLIB_ALLOWED, set())
         self.assertEqual(banned & SHELL_STDLIB_ALLOWED, set())
+
+
+# ------------------------------------------ by-value tests start no process
+
+BY_VALUE = os.path.join(ROOT, "tests", "by_value")
+EXAMPLE = "tests/by_value/test_example.py"
+_FINDING = re.compile(r"^.* line (\d+): (.*?), which ")
+
+
+def found(source, path=EXAMPLE):
+    return [
+        (int(m[1]), m[2])
+        for m in (_FINDING.match(p) for p in process_problems(source, path))
+        if m is not None
+    ]
+
+
+def _refused_rows():
+    rows = []
+
+    def add(label, source, *expected, path=EXAMPLE):
+        rows.append((label, source, list(expected), path))
+
+    for module in ("subprocess", "multiprocessing", "pty", "posix", "_posixsubprocess"):
+        add(f"import {module}", f"import {module}\n", (1, f"imports {module}"))
+        add(f"aliased {module}", f"import {module} as m\n", (1, f"imports {module}"))
+        add(f"from {module}", f"from {module} import thing\n", (1, f"imports {module}"))
+        add(f"{module} in a function", f"def f():\n    import {module}\n", (2, f"imports {module}"))
+        add(
+            f"{module} multiline",
+            f"from {module} import (\n    a,\n    b,\n)\n",
+            (1, f"imports {module}"),
+        )
+    add(
+        "a submodule of multiprocessing",
+        "import multiprocessing.pool\n",
+        (1, "imports multiprocessing"),
+    )
+    add(
+        "a from-import of its submodule",
+        "from multiprocessing.pool import Pool\n",
+        (1, "imports multiprocessing"),
+    )
+    add(
+        "subprocess wrappers",
+        "from subprocess import run, Popen, check_output\n",
+        (1, "imports subprocess"),
+    )
+    add("star import from asyncio", "from asyncio import *\n", (1, "imports * from asyncio"))
+    add(
+        "star import from concurrent.futures",
+        "from concurrent.futures import *\n",
+        (1, "imports * from concurrent.futures"),
+    )
+    add("star import from os", "from os import *\n", (1, "imports * from os"))
+    for name in OS_PROCESS_NAMES:
+        add(f"os.{name} read", f"import os\nos.{name}(a)\n", (2, f"uses os.{name}"))
+        add(f"os.{name} through an alias", f"import os as m\nm.{name}(a)\n", (2, f"uses os.{name}"))
+        add(f"os.{name} imported", f"from os import {name}\n", (1, f"imports os.{name}"))
+        add(
+            f"os.{name} imported as",
+            f"from os import {name} as run\nrun(a)\n",
+            (1, f"imports os.{name}"),
+        )
+        add(
+            f"os.{name} by a literal import",
+            f'__import__("os").{name}(a)\n',
+            (1, f"uses os.{name}"),
+        )
+    for kind in ("exec", "shell"):
+        call = f"create_subprocess_{kind}"
+        add(f"asyncio.{call}", f"import asyncio\nasyncio.{call}(a)\n", (2, f"uses asyncio.{call}"))
+        add(
+            f"asyncio.{call} imported",
+            f"from asyncio import {call}\n",
+            (1, f"imports asyncio.{call}"),
+        )
+        add(
+            f"asyncio.subprocess.{call}",
+            f"import asyncio\nasyncio.subprocess.{call}(a)\n",
+            (2, f"uses asyncio.subprocess.{call}"),
+        )
+        add(
+            f"asyncio.subprocess.{call} imported",
+            f"from asyncio.subprocess import {call}\n",
+            (1, f"imports asyncio.subprocess.{call}"),
+        )
+        add(
+            f"{call} through the subprocess module of asyncio",
+            f"from asyncio import subprocess\nsubprocess.{call}(a)\n",
+            (2, f"uses asyncio.subprocess.{call}"),
+        )
+        add(
+            f"loop.subprocess_{kind}",
+            f"async def f(loop):\n    await loop.subprocess_{kind}(a)\n",
+            (2, f"calls .subprocess_{kind}()"),
+        )
+    pool = "concurrent.futures.ProcessPoolExecutor"
+    add("the pool class", f"import concurrent.futures\n{pool}()\n", (2, f"uses {pool}"))
+    add(
+        "the pool imported",
+        "from concurrent.futures import ProcessPoolExecutor\n",
+        (1, f"imports {pool}"),
+    )
+    add(
+        "the pool from its process module",
+        "from concurrent.futures.process import ProcessPoolExecutor\n",
+        (1, "imports concurrent.futures.process.ProcessPoolExecutor"),
+    )
+    add(
+        "the pool through its process module",
+        "import concurrent.futures.process as p\np.ProcessPoolExecutor()\n",
+        (2, "uses concurrent.futures.process.ProcessPoolExecutor"),
+    )
+    add(
+        "the pool through futures",
+        "from concurrent import futures\nfutures.ProcessPoolExecutor()\n",
+        (2, f"uses {pool}"),
+    )
+    add("a literal __import__", '__import__("subprocess")\n', (1, "imports subprocess"))
+    add(
+        "a literal import_module",
+        'import importlib\nimportlib.import_module("multiprocessing.pool")\n',
+        (2, "imports multiprocessing"),
+    )
+    add(
+        "an aliased import_module",
+        'from importlib import import_module as im\nim("pty")\n',
+        (2, "imports pty"),
+    )
+    add(
+        "a module made by import_module, then used",
+        'import importlib\nm = importlib.import_module("os")\nm.fork()\n',
+        (3, "uses os.fork"),
+    )
+    add(
+        "star import from asyncio.subprocess",
+        "from asyncio.subprocess import *\n",
+        (1, "imports * from asyncio.subprocess"),
+    )
+    add(
+        "star import from the process pool module",
+        "from concurrent.futures.process import *\n",
+        (1, "imports * from concurrent.futures.process"),
+    )
+    add(
+        "importlib.__import__",
+        'import importlib\nimportlib.__import__("subprocess")\n',
+        (2, "imports subprocess"),
+    )
+    add(
+        "a relative literal import_module with a literal package",
+        "import importlib\nimportlib.import_module('.real_run', 'rehearsal')\n",
+        (2, "imports rehearsal.real_run"),
+    )
+    add(
+        "a relative literal with the package as a keyword",
+        "import importlib\nimportlib.import_module('.real_run', package='tests.rehearsal')\n",
+        (2, "imports rehearsal.real_run"),
+    )
+    add(
+        "a two-dot relative literal",
+        "import importlib\nimportlib.import_module('..real_run', 'tests.rehearsal.sub')\n",
+        (2, "imports rehearsal.real_run"),
+    )
+    return rows
+
+
+def _rehearsal_rows():
+    rows = []
+    for module in ("real_run", "pool_launcher", "real_place", "session_tool", "the_boundary"):
+        what = f"imports rehearsal.{module}"
+        rows += [
+            (f"import {module}", f"import rehearsal.{module}\n", [(1, what)], EXAMPLE),
+            (
+                f"from rehearsal import {module}",
+                f"from rehearsal import {module}\n",
+                [(1, what)],
+                EXAMPLE,
+            ),
+            (
+                f"from its module {module}",
+                f"from rehearsal.{module} import x\n",
+                [(1, what)],
+                EXAMPLE,
+            ),
+            (
+                f"under tests: {module}",
+                f"from tests.rehearsal import {module}\n",
+                [(1, what)],
+                EXAMPLE,
+            ),
+            (f"relative {module}", f"from ..rehearsal import {module}\n", [(1, what)], EXAMPLE),
+            (f"literal {module}", f'__import__("rehearsal.{module}")\n', [(1, what)], EXAMPLE),
+        ]
+    whole = "imports the whole rehearsal package"
+    rows += [
+        ("the package", "import rehearsal\n", [(1, whole)], EXAMPLE),
+        ("the package from tests", "from tests import rehearsal\n", [(1, whole)], EXAMPLE),
+        ("the package, relative", "from .. import rehearsal\n", [(1, whole)], EXAMPLE),
+        (
+            "the package, literal",
+            'import importlib\nimportlib.import_module("tests.rehearsal")\n',
+            [(2, whole)],
+            EXAMPLE,
+        ),
+        (
+            "a star import from the package",
+            "from rehearsal import *\n",
+            [(1, "imports rehearsal.*")],
+            EXAMPLE,
+        ),
+        (
+            "one bad name among good ones",
+            "from rehearsal import scene, real_run, receipts\n",
+            [(1, "imports rehearsal.real_run")],
+            EXAMPLE,
+        ),
+        (
+            "read through the package after a submodule import",
+            "import rehearsal.scene\nrehearsal.real_run.start()\n",
+            [(2, "imports rehearsal.real_run")],
+            EXAMPLE,
+        ),
+        (
+            "multiline",
+            "from rehearsal import (\n    scene,\n    real_run,\n)\n",
+            [(3, "imports rehearsal.real_run")],
+            EXAMPLE,
+        ),
+    ]
+    return rows
+
+
+def _passed_rows():
+    rows = [
+        (
+            "ordinary os and path use",
+            'import os\nos.path.join("a", "b")\nos.getcwd()\nos.environ["X"]\n',
+        ),
+        (
+            "an os-like method on another object",
+            'thing.system("x")\nself.fork()\nobj.popen()\nloop.run()\n',
+        ),
+        ("comments", "# import subprocess\n# os.system('x')\nx = 1\n"),
+        ("a docstring", '"""Runs import subprocess and os.system(1) in the example."""\n'),
+        (
+            "the launch text quoted as fixture data",
+            'SOURCE = "import subprocess\\nresult = subprocess.run(CMD)\\n"\n',
+        ),
+        ("a command list used as data", 'CMD = ["echo", "hi", "os.system"]\nrun = print\n'),
+        (
+            "a product import and identity check",
+            "from shuttle.world import processes\nfrom shuttle import world\nassert MEANS.start_process is processes.start\n",
+        ),
+        (
+            "a call through a product helper",
+            'from shuttle.world import processes\nprocesses.start(["x"])\n',
+        ),
+        (
+            "a checks helper loaded by name",
+            'import importlib\nreport = importlib.import_module("report")\nreport.find_markers("x")\n',
+        ),
+        ("a relative import of a sibling helper", "from . import box_calls\n"),
+        (
+            "a call into the simulated world",
+            "from rehearsal import simulated_world as sim\nworld = sim.SimulatedWorld()\nworld.start(a)\n",
+        ),
+        ("a name made at run time", 'import os\nname = "sys" + "tem"\ngetattr(os, name)\n'),
+        (
+            "a literal import of an ordinary module",
+            'import importlib\nimportlib.import_module("by_value.test_waiting")\n',
+        ),
+        ("os.path imported as p", 'import os.path as p\np.join("a")\n'),
+        (
+            "a threads-only executor",
+            "from concurrent.futures import ThreadPoolExecutor\nfrom asyncio import sleep\n",
+        ),
+    ]
+    for module in sorted(REVIEWED_REHEARSAL):
+        rows += [
+            (f"import {module}", f"import rehearsal.{module}\nrehearsal.{module}.x\n"),
+            (f"from rehearsal import {module}", f"from rehearsal import {module}\n"),
+            (f"{module} under tests", f"from tests.rehearsal import {module}\n"),
+            (f"{module}, relative", f"from ..rehearsal import {module}\n"),
+            (f"a symbol of {module}", f"from rehearsal.{module} import x, y\n"),
+            (
+                f"{module}, literal",
+                f'import importlib\nimportlib.import_module("rehearsal.{module}")\n',
+            ),
+        ]
+    rows += [
+        (
+            "a reviewed module read through its full tests name",
+            "import tests.rehearsal.scene\ntests.rehearsal.scene.x\n",
+        ),
+        (
+            "a reviewed module by a relative literal",
+            "import importlib\nimportlib.import_module('.scene', 'rehearsal')\n",
+        ),
+        (
+            "a relative literal with no literal package",
+            "import importlib\nimportlib.import_module('.real_run', pkg)\n",
+        ),
+        ("an alias for a reviewed module", "from rehearsal import scene as scenes\nscenes.x\n"),
+    ]
+    return rows
+
+
+# The cases the scope leaves open take the conservative answer, a binding kept, so the access is
+# refused.
+_BINDING_ROWS = [
+    (
+        "a local ordinary value shadows the import",
+        'import os\ndef f():\n    os = object()\n    os.system("x")\n',
+        [],
+    ),
+    ("a parameter shadows the import", 'import os\ndef f(os):\n    os.system("x")\n', []),
+    ("a lambda parameter shadows it", 'import os\nf = lambda os: os.system("x")\n', []),
+    (
+        "a copy of the import is still the import",
+        'import os\no = os\no.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "rebinding the original leaves the copy",
+        'import os as m\no = m\nm = object()\nm.system("x")\no.system("y")\n',
+        [(5, "uses os.system")],
+    ),
+    (
+        "a copy, then the original is read",
+        'import os\no = os\nos.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    ("os.path then an ordinary use", 'import os.path\nos.path.join("a")\n', []),
+    ("os.path then os.system", 'import os.path\nos.system("x")\n', [(2, "uses os.system")]),
+    ("os.path as p, then p.join", 'import os.path as p\np.join("a")\n', []),
+    (
+        "an import inside a function",
+        'def f():\n    import os\n    os.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "an import in a function is not seen outside it",
+        'def f():\n    import os\nos.system("x")\n',
+        [],
+    ),
+    ("a binding made inside if", 'if c:\n    import os\nos.system("x")\n', [(3, "uses os.system")]),
+    (
+        "a rebinding inside if keeps the binding",
+        'import os\nif c:\n    os = 1\nos.system("x")\n',
+        [(4, "uses os.system")],
+    ),
+    (
+        "a rebinding in an except block keeps the binding",
+        'try:\n    import os\nexcept ImportError:\n    os = None\nos.system("x")\n',
+        [(5, "uses os.system")],
+    ),
+    (
+        "a rebinding in a for loop keeps the binding",
+        'import os\nfor os in xs:\n    pass\nos.system("x")\n',
+        [(4, "uses os.system")],
+    ),
+    (
+        "a binding made inside with",
+        'with c():\n    import os\nos.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "with ... as an ordinary value clears it",
+        'import os\nwith c() as os:\n    pass\nos.system("x")\n',
+        [],
+    ),
+    (
+        "a pair assignment copies the import",
+        'import os\nm, n = os, 1\nm.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    ("a pair assignment clears it", 'import os\nos, n = 1, 2\nos.system("x")\n', []),
+    (
+        "an unpacking of unknown values keeps it",
+        'import os\nos, n = pair()\nos.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a starred unpacking keeps it",
+        'import os\nos, *n = 1, 2\nos.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    ("del keeps the binding", 'import os\ndel os\nos.system("x")\n', [(3, "uses os.system")]),
+    (
+        "a walrus copy is the import",
+        'import os\nif (o := os):\n    o.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a walrus with an ordinary value keeps it",
+        'import os\n(os := 5)\nos.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "an augmented assignment keeps it",
+        'import os\nos += 1\nos.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a class body name shadows within the class",
+        'import os\nclass C:\n    os = object()\n    os.system("x")\n',
+        [],
+    ),
+    (
+        "a class body copy is the import",
+        'import os\nclass C:\n    o = os\n    o.system("x")\n',
+        [(4, "uses os.system")],
+    ),
+    (
+        "a class body name is not seen from its methods",
+        'import os\nclass C:\n    os = object()\n    def f(self):\n        os.system("x")\n',
+        [(5, "uses os.system")],
+    ),
+    (
+        "a comprehension variable shadows the import",
+        "import os\nxs = [os.system(c) for os in cs]\n",
+        [],
+    ),
+    (
+        "a comprehension over another variable does not",
+        "import os\nxs = [os.system(c) for c in cs]\n",
+        [(2, "uses os.system")],
+    ),
+    (
+        "a default that is the import is the import inside the function",
+        'import os\ndef f(o=os):\n    o.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a keyword-only default is too",
+        'import os\ndef f(*, o=os):\n    o.system("x")\n',
+        [(3, "uses os.system")],
+    ),
+    (
+        "a lambda default is too",
+        'import os\nf = lambda o=os: o.system("x")\n',
+        [(2, "uses os.system")],
+    ),
+    ("an ordinary default is not", 'import os\ndef f(o=1):\n    o.system("x")\n', []),
+    ("a def of the same name shadows it", 'import os\ndef os():\n    pass\nos.system("x")\n', []),
+]
+
+
+class TestNoByValueProcess(unittest.TestCase):
+    def check_rows(self, rows):
+        for label, source, expected, path in rows:
+            with self.subTest(label):
+                problems = process_problems(source, path)
+                self.assertEqual(found(source, path), expected, problems)
+                self.assertEqual(len(problems), len(expected), problems)
+                for (line, _), problem in zip(expected, problems, strict=True):
+                    self.assertTrue(problem.startswith(f"{path} line {line}: "), problem)
+                    fix = REHEARSAL_FIX if "rehearsal" in problem.split(":")[1] else PROCESS_FIX
+                    self.assertTrue(problem.endswith(f": {fix}"), problem)
+
+    def test_each_refused_spelling_is_found_with_its_path_line_capability_and_fix(self):
+        self.check_rows(_refused_rows())
+
+    def test_an_unreviewed_rehearsal_module_or_the_whole_package_is_refused(self):
+        self.check_rows(_rehearsal_rows())
+
+    def test_each_spelling_the_rule_lets_through_gives_nothing(self):
+        for label, source in _passed_rows():
+            with self.subTest(label):
+                self.assertEqual(process_problems(source, EXAMPLE), [])
+
+    def test_what_a_name_holds_follows_the_scope_it_is_read_in(self):
+        for label, source, expected in _BINDING_ROWS:
+            with self.subTest(label):
+                self.assertEqual(found(source), expected, process_problems(source, EXAMPLE))
+
+    def test_two_findings_on_different_lines_come_in_source_order(self):
+        source = "\n" * 8 + "import pty\nimport subprocess\n"
+        problems = process_problems(source, EXAMPLE)
+        self.assertEqual(
+            [(line, w.split(",")[0]) for line, w in found(source)],
+            [(9, "imports pty"), (10, "imports subprocess")],
+        )
+        self.assertTrue(problems[0].startswith(f"{EXAMPLE} line 9: "))
+        self.assertTrue(problems[1].startswith(f"{EXAMPLE} line 10: "))
+
+    def test_two_findings_on_one_line_are_each_named(self):
+        problems = process_problems("import pty, subprocess\n", EXAMPLE)
+        self.assertEqual(
+            [w for _, w in found("import pty, subprocess\n")], ["imports pty", "imports subprocess"]
+        )
+        self.assertEqual(len(problems), 2)
+
+    def test_a_source_that_does_not_parse_is_a_finding_with_the_parsers_line(self):
+        (problem,) = process_problems("x = 1\ny = (\n", EXAMPLE)
+        self.assertTrue(problem.startswith(f"{EXAMPLE} line 2: cannot be parsed ("), problem)
+        (problem,) = process_problems("x = 1\0\n", EXAMPLE)
+        self.assertIn("cannot be parsed", problem)
+
+    def test_a_source_nested_past_what_can_be_walked_is_a_finding_not_a_crash(self):
+        (problem,) = process_problems("x = " + "+".join(["1"] * 30000) + "\n", EXAMPLE)
+        self.assertTrue("nested too deeply" in problem or "cannot be parsed" in problem, problem)
+
+    def test_a_path_is_shown_with_its_control_characters_escaped(self):
+        (problem,) = process_problems("import pty\n", "tests/by_value/a\nb\x1b.py")
+        self.assertTrue(problem.startswith("tests/by_value/a\\nb\\x1b.py line 1: "), problem)
+        self.assertNotIn("\n", problem)
+
+    def test_the_docstring_states_what_is_outside_the_claim(self):
+        doc = process_problems.__doc__
+        for phrase in ("shuttle.world", "checks/", "computed names", "not a proof"):
+            with self.subTest(phrase):
+                self.assertIn(phrase, doc.replace("Computed", "computed"))
+
+    def test_the_reviewed_rehearsal_modules_are_the_nine_the_by_value_tests_use(self):
+        nine = ["caller_environment", "contract", "driver_fixtures", "pi_tool", "published_samples"]
+        nine += ["receipts", "scene", "simulated_world", "statements"]
+        self.assertEqual(sorted(REVIEWED_REHEARSAL), sorted(nine))
+        for name in nine:
+            folder = os.path.join(ROOT, "tests", "rehearsal")
+            with self.subTest(name):
+                self.assertTrue(
+                    os.path.exists(os.path.join(folder, name + ".py"))
+                    or os.path.isdir(os.path.join(folder, name))
+                )
+
+
+# The shape of an old test that put a real process in the by-value stage, as source text only.
+# Nothing here is imported or run.
+HISTORICAL = "\n" * 4 + "import subprocess\n" + "\n" * 90 + "result = subprocess.run(CMD)\n"
+
+
+class TestNoByValueProcessScan(unittest.TestCase):
+    def scratch(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = os.path.join(folder.name, "tests", "by_value")
+        os.makedirs(root)
+        return folder.name, root
+
+    def only(self, problems):
+        self.assertEqual(len(problems), 1, problems)
+        return problems[0]
+
+    def put(self, root, name, text, mode="w"):
+        path = os.path.join(root, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, mode) as f:
+            f.write(text)
+        return path
+
+    def test_the_fixture_is_the_old_shape(self):
+        lines = HISTORICAL.split("\n")
+        self.assertEqual(lines[4], "import subprocess")
+        self.assertEqual(lines[95], "result = subprocess.run(CMD)")
+
+    def test_the_old_shape_is_refused_at_line_5_by_value_and_through_the_scan(self):
+        base, root = self.scratch()
+        (problem,) = process_problems(HISTORICAL, EXAMPLE)
+        self.assertTrue(problem.startswith(f"{EXAMPLE} line 5: imports subprocess"), problem)
+        self.put(root, "nested/deeper/test_old.py", HISTORICAL)
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(
+            problem.startswith(
+                "tests/by_value/nested/deeper/test_old.py line 5: imports subprocess"
+            ),
+            problem,
+        )
+        self.assertIn(PROCESS_FIX, problem)
+
+    def test_a_clean_file_and_a_file_that_is_not_python_pass(self):
+        base, root = self.scratch()
+        self.put(root, "test_clean.py", "import os\nos.getcwd()\n")
+        self.put(root, "notes.txt", "import subprocess\nos.system(1)\n")
+        self.put(root, "sub/data.json", "{}")
+        self.assertEqual(process_scan(root, base), [])
+
+    def test_every_offending_file_is_reported_in_path_order(self):
+        base, root = self.scratch()
+        self.put(root, "b.py", "import pty\n")
+        self.put(root, "a/c.py", "import posix\n")
+        problems = process_scan(root, base)
+        self.assertEqual(
+            [p.split(" line ")[0] for p in problems],
+            ["tests/by_value/a/c.py", "tests/by_value/b.py"],
+        )
+
+    def test_a_missing_root_and_a_root_that_is_a_file_fail_naming_the_path(self):
+        base, root = self.scratch()
+        problem = self.only(process_scan(os.path.join(root, "absent"), base))
+        self.assertTrue(
+            problem.startswith("tests/by_value/absent: the by-value folder is missing"), problem
+        )
+        path = self.put(root, "afile.py", "x = 1\n")
+        problem = self.only(process_scan(path, base))
+        self.assertTrue(
+            problem.startswith("tests/by_value/afile.py: the by-value folder is missing"), problem
+        )
+
+    def test_a_folder_that_cannot_be_listed_fails_naming_it_whoever_runs_the_test(self):
+        base, root = self.scratch()
+        self.put(root, "sub/test_a.py", "x = 1\n")
+        sub = os.path.join(root, "sub")
+
+        def walker(top, onerror):
+            onerror(PermissionError(13, "Permission denied", sub))
+            return iter(())
+
+        problem = self.only(process_scan(root, base, walk=walker))
+        self.assertTrue(
+            problem.startswith("tests/by_value/sub: cannot be listed (Permission denied)"), problem
+        )
+
+    def test_a_mode_000_folder_fails_the_scan_where_the_user_cannot_read_it(self):
+        base, root = self.scratch()
+        self.put(root, "sub/test_a.py", "import pty\n")
+        sub = os.path.join(root, "sub")
+        os.chmod(sub, 0)
+        self.addCleanup(os.chmod, sub, 0o700)
+        if os.access(sub, os.R_OK | os.X_OK):
+            self.skipTest("this user can read a mode 000 folder; the injected walker covers it")
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(problem.startswith("tests/by_value/sub: cannot be listed"), problem)
+
+    def test_a_file_that_cannot_be_read_fails_naming_it(self):
+        base, root = self.scratch()
+        os.symlink(os.path.join(root, "nowhere"), os.path.join(root, "gone.py"))
+        self.put(root, "test_ok.py", "x = 1\n")
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(problem.startswith("tests/by_value/gone.py: cannot be checked ("), problem)
+        self.assertTrue(problem.endswith("the scan is incomplete"), problem)
+
+        def reader(path):
+            raise OSError(5, "Input/output error")
+
+        problems = process_scan(root, base, read=reader)
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(all(": cannot be checked (" in p for p in problems), problems)
+
+    def test_a_file_that_is_not_text_python_can_read_fails_naming_it(self):
+        base, root = self.scratch()
+        self.put(root, "test_bytes.py", b"x = '\xff'\n", mode="wb")
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(
+            problem.startswith("tests/by_value/test_bytes.py: cannot be checked ("), problem
+        )
+
+    def test_a_failure_of_the_rule_itself_is_a_failed_scan_naming_the_file(self):
+        base, root = self.scratch()
+        self.put(root, "test_a.py", "x = 1\n")
+        problem = self.only(process_scan(root, base, read=lambda path: 5))
+        self.assertTrue(
+            problem.startswith("tests/by_value/test_a.py: cannot be checked (TypeError)")
+        )
+
+    def test_a_file_with_a_syntax_error_fails_naming_it_and_the_line(self):
+        base, root = self.scratch()
+        self.put(root, "test_bad.py", "x = 1\ny = (\n")
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(
+            problem.startswith("tests/by_value/test_bad.py line 2: cannot be parsed"), problem
+        )
+
+    def test_a_link_to_a_folder_is_named_because_the_walk_does_not_enter_it(self):
+        base, root = self.scratch()
+        elsewhere = os.path.join(base, "elsewhere")
+        os.makedirs(elsewhere)
+        self.put(elsewhere, "test_x.py", "import pty\n")
+        os.symlink(elsewhere, os.path.join(root, "linked"))
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(problem.startswith("tests/by_value/linked: a link to a folder"), problem)
+
+    def test_a_path_with_a_newline_in_it_is_shown_escaped(self):
+        base, root = self.scratch()
+        self.put(root, "a\nb.py", "import pty\n")
+        problem = self.only(process_scan(root, base))
+        self.assertTrue(problem.startswith("tests/by_value/a\\nb.py line 1: "), problem)
+
+    def test_the_by_value_folder_takes_no_capability_the_rule_lists(self):
+        self.assertEqual(process_scan(BY_VALUE, ROOT), [])
 
 
 if __name__ == "__main__":
