@@ -8,9 +8,8 @@ reader, ends it and collects it when the budget is spent, and fails with the pip
 budget (`PipeStalled`). Budgets are seconds, passed in as values; `WAIT_SECONDS` is the default.
 
 `decide` is the pure decision of a reader's loop: what a finished read, or an expired wait, means
-for the byte count the caller asked for. The reader process, the pidfd and the select are the
-shell around it. The bytes a pipe carries are data: nothing here parses, runs or passes them on as
-a command or a file name.
+for the byte count the caller asked for. The bytes a pipe carries are data: nothing here parses,
+runs or passes them on as a command or a file name.
 
 Run as a script (`pipe_wait.py <path of the pipe> <bytes wanted>`), this file is that reader: it
 reads the pipe as `read_loop` says, and writes what it read to standard output. Exit codes: 0 it
@@ -48,8 +47,6 @@ def decide(result: str, got: int, wanted: int) -> str:
 
 
 def stalled_text(pipe: str, budget: float, what: str) -> str:
-    """The failure of a wait that used up its budget: the pipe's name, what it waited for, the
-    budget."""
     return f"the pipe {pipe!r} {what} within {budget:g} seconds"
 
 
