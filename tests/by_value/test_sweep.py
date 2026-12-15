@@ -633,7 +633,8 @@ class TheSweepInARun(unittest.TestCase):
         world = scenes.scene()
         scenes.run_in(world)
         order = [op for op, _, _ in world.log if op in ("files.list_names", "files.create_lock")]
-        self.assertEqual(order, ["files.list_names", "files.create_lock"])
+        # the first lock is the liveness file's, made at the claim, before the sweep
+        self.assertEqual(order, ["files.create_lock", "files.list_names", "files.create_lock"])
         refused = simulated.SimulatedWorld()
         state = {
             "world": refused.operations,

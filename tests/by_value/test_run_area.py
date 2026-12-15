@@ -18,6 +18,7 @@ simulated = importlib.import_module("rehearsal.simulated_world")
 flat = importlib.import_module("rehearsal.receipts").flat
 
 AREA = "/tmp/area"
+LIVENESS = f"{scenes.RECORDS}/inj-1.liveness.json"
 
 
 # What every plan starts with: the executor's own home and `/tmp`, empty.
@@ -383,7 +384,7 @@ class TheAreasLockThroughARun(unittest.TestCase):
         self.assertEqual((code, err), (0, ""))
         area, lock = self.names(world)
         ((held, folders, files),) = seen
-        self.assertEqual(held, {lock})
+        self.assertEqual(held, {lock, LIVENESS})
         self.assertIn(area, folders)
         self.assertIn(lock, files)
 
@@ -396,7 +397,7 @@ class TheAreasLockThroughARun(unittest.TestCase):
         scenes.run_in(world)
         area, lock = self.names(world)
         ((held, folders),) = seen
-        self.assertEqual(held, {lock})
+        self.assertEqual(held, {lock, LIVENESS})
         self.assertNotIn(area, folders)
 
     def test_the_lock_is_let_go_and_removed_after_the_area_is_removed(self):
@@ -426,7 +427,9 @@ class TheAreasLockThroughARun(unittest.TestCase):
 
     def test_a_lock_that_could_not_be_made_fails_the_set_up_and_makes_no_area(self):
         world = scenes.scene()
-        world.will_raise("files.create_lock", OSError("injected"))
+        world.will_raise(
+            "files.create_lock", OSError("injected"), nth=2
+        )  # the first is the liveness file
         scenes.run_in(world)
         receipt = flat(scenes.outcome(world)["receipt"])
         self.assertEqual(
@@ -443,7 +446,9 @@ class TheAreasLockThroughARun(unittest.TestCase):
         self.assertEqual(world.locks_held, {lock})
         self.assertIn(lock, world.files)
         self.assertIn(area, world.folders)
-        self.assertEqual(world.calls("files.release_lock"), [])
+        self.assertEqual(
+            [arguments for arguments, _ in world.calls("files.release_lock")], [(LIVENESS, True)]
+        )
 
     def test_a_lock_that_could_not_be_removed_is_no_failure_and_changes_no_ending(self):
         world = scenes.scene()

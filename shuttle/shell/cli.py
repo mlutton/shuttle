@@ -2,9 +2,11 @@
        python3 -m shuttle check <input document>
        python3 -m shuttle usage <records folder> [--from <time>] [--to <time>]
        python3 -m shuttle stop <records folder> <request id> <reason> [--wait <seconds>]
+       python3 -m shuttle status <records folder> <request id>
 
 Exit codes of the run form (the check form's are in shuttle/shell/check_form.py, the usage form's in
-shuttle/shell/usage.py, the stop form's in shuttle/shell/stop_form.py):
+shuttle/shell/usage.py, the stop form's in shuttle/shell/stop_form.py, the status form's in
+shuttle/shell/status_form.py):
   0  a record was written, the ending is ended_by_itself and the executor's exit is 0
   1  no record was written; one line on standard error says why
   2  a record was written, but the ending is not ended_by_itself or the executor's exit is not 0
@@ -20,7 +22,7 @@ from typing import TextIO
 
 from shuttle.core import decisions
 from shuttle.core.shapes import Operations, ScopeMeans
-from shuttle.shell import check_form, run, scoped_run, stop_form, usage
+from shuttle.shell import check_form, run, scoped_run, status_form, stop_form, usage
 
 
 def main(
@@ -44,6 +46,10 @@ def main(
             out,
             err,
             world,
+        )
+    if parsed["form"] == "status":
+        return status_form.status_form(
+            parsed["records_folder"], parsed["request_id"], out, err, world
         )
     if parsed["form"] == "check":
         return check_form.check(parsed["document_path"], out, err, world, scopes_for)

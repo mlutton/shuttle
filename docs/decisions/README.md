@@ -6,7 +6,7 @@ The maintainers' notes are the source for the reasons. A correction is a pull re
 
 Where the notes say a reason was not recorded, the record says so; it does not supply one.
 
-Records 0007 and 0008 were written with the change they record. Records 0001 to 0006 were last rendered on 2026-11-28, against `main` at `71aa930`; records 0002, 0003 and 0004 were amended on 2026-11-30 (see each one's amendment section), and record 0002 again on 2026-12-12 ("Amendment: the scope tool is told not to expand `$`"), which the maintainers are to carry back to their notes.
+Records 0007, 0008 and 0009 were written with the change they record. Records 0001 to 0006 were last rendered on 2026-11-28, against `main` at `71aa930`; records 0002, 0003 and 0004 were amended on 2026-11-30 (see each one's amendment section), and record 0002 again on 2026-12-12 ("Amendment: the scope tool is told not to expand `$`"), which the maintainers are to carry back to their notes.
 
 - [0001](0001-the-reach-is-hidden-unless-declared.md): the executor's reach is hidden unless declared.
 - [0002](0002-the-boundary-is-a-scope-around-bubblewrap.md): the boundary is a systemd user scope around bubblewrap.
@@ -16,3 +16,4 @@ Records 0007 and 0008 were written with the change they record. Records 0001 to 
 - [0006](0006-a-run-keeps-its-evidence.md): a run keeps its evidence: the executor's output, standard error, final message and session record.
 - [0007](0007-a-limit-on-runs-at-once-is-a-lock-per-slot.md): a limit on runs at once is a lock held per slot, set by a file root owns.
 - [0008](0008-a-pool-can-be-paced-against-an-even-weekly-burn.md): a pool can be paced against an even burn of the weekly quota, by a margin in the limits file.
+- [0009](0009-a-run-holds-a-liveness-file-in-the-records-folder.md): a run holds a liveness file in the records folder, and a killed run is closed as lost.

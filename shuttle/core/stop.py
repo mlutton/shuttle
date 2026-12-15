@@ -169,7 +169,7 @@ def stop_record(request_header: RecordHeader, record_id: str, time: str, reason:
 # ------------------------------------------------------------------ the answer
 
 
-def _pair_value(receipt: Mapping[str, Any], field: str) -> object:
+def pair_value(receipt: Mapping[str, Any], field: str) -> object:
     held = receipt.get(field)
     if isinstance(held, dict) and held.get("state") == fixed.VALUE:
         return held.get("value")
@@ -199,7 +199,7 @@ def look_at_outcome(kind: str, owned: bool, data: bytes | None) -> str:
     group = receipt.get("ending")
     if not isinstance(group, dict):
         return ENDED_OTHERWISE
-    ending, reason = _pair_value(group, "ending"), _pair_value(group, "reason")
+    ending, reason = pair_value(group, "ending"), pair_value(group, "reason")
     if (ending, reason) in (
         ("stopped_from_outside", "stop_record"),
         ("could_not_start", "stopped"),

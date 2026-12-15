@@ -501,6 +501,8 @@ class RunState(TypedDict, total=False):
     problem: str
     signal: str | None
     stop_cause: str  # why the run is to stop, once known: `signal` or `stop_record`
+    liveness_made: bool  # this run made and holds its liveness file
+    outcome_written: bool  # the conclusion wrote the outcome record
     retry_after_seconds: int
     pool_pace: tuple[str, int, int]  # pool, margin in percentage points, window in minutes
     raw: Document
