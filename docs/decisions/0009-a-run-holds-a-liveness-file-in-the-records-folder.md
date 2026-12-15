@@ -1,6 +1,6 @@
 # A run holds a liveness file in the records folder, and a killed run is closed as lost
 
-Status: accepted, 2026-12-15. Built with the change that adds this record: the liveness file, `settle` and the status form. The sweep over records, which would call `settle` for every open request, is not built.
+Status: accepted, 2026-12-15. Built with the change that adds this record.
 
 ## Context
 
@@ -32,7 +32,7 @@ A run makes a liveness file, `<request id>.liveness.json`, in the records folder
 ## Consequences
 
 - A run killed between making the file and linking the request record leaves a file with no request record. The next run of the same id, or `status` once a request record exists, removes it; one with no request record and no later run stays until then.
-- A request record written by a Shuttle from before this change has no liveness file. `status` refuses it: it cannot tell a run that is gone from one that is not.
+- A request record written by a Shuttle that did not make liveness files has none. `status` refuses it: it cannot tell a run that is gone from one that is not.
 - The record `status` writes is the only record Shuttle writes for a run it did not make. The usage form counts it as a completed run whose token fields are `cannot tell`.
 - Two callers closing the same run at once leave one record. The one that finds the lock held by the other answers `running`, which it cannot tell apart from a live run; asking again answers `lost`.
 - The lock is on a regular file in the records folder; a records folder on a filesystem without `flock` would fail every run at its claim, as a temporary folder would for 0005.

@@ -1,8 +1,8 @@
 """The liveness file: `<request id>.liveness.json` in the records folder, locked for as long as the
 run's Shuttle is alive and removed once the run's outcome record is in place.
 
-A run killed at any point leaves the file with a free lock, which is how `status` (and, later, a
-sweep) tells a dead run from a live one. The file holds nothing that is read. `settle` closes one
+A run killed at any point leaves the file with a free lock, which is how `status` tells a dead
+run from a live one. The file holds nothing that is read. `settle` closes one
 whose lock is free: it writes the late outcome record (`decisions.late_outcome_record`) when a
 request record has none, and removes the file. The records folder is held by the caller, so every
 read is through it and no link is followed.

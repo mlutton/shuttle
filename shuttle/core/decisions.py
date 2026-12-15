@@ -1417,7 +1417,7 @@ def minimal_receipt(decision: Mapping[str, object]) -> Receipt:
 
 
 def late_outcome_record(request_header: RecordHeader, record_id: str, time: str) -> OutcomeRecord:
-    """The outcome record a status form or a sweep writes for a run that was killed: the request
+    """The outcome record the status form writes for a run that was killed: the request
     record's header with the outcome type, a new id, the time and the current record version, the
     ending `execution_failed` with reason `lost`, the failed step and every other field `cannot
     tell`. It is an ordinary outcome record and it ends nothing."""
