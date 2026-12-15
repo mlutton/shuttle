@@ -13,6 +13,7 @@ from shuttle.world.environment import ENVIRONMENT
 from shuttle.world.files import FILES
 from shuttle.world.git import GIT, freeze
 from shuttle.world.identity import IDENTITY
+from shuttle.world.limits import LIMITS
 from shuttle.world.pools import POOLS
 from shuttle.world.processes import PROCESSES
 from shuttle.world.processes import start as start_child
@@ -26,6 +27,7 @@ OPERATIONS = Operations(
     signals=SIGNALS,
     environment=ENVIRONMENT,
     identity=IDENTITY,
+    limits=LIMITS,
     git=GIT,
     pools=POOLS,
 )

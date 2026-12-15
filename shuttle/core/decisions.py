@@ -886,6 +886,23 @@ def temporary_name(name: str, random_part: str) -> str:
     return f"{name}.tmp-{random_part}"
 
 
+_PHASE_LIMITS = {
+    "observe": fixed.OBSERVE_LIMIT_SECONDS,
+    "move_kept_files": fixed.KEPT_FILES_LIMIT_SECONDS,
+    "tear_down": fixed.TEAR_DOWN_LIMIT_SECONDS,
+}
+
+
+def phase_limit_seconds(phase: str) -> float:
+    """How long a bounded phase of a run may take; a phase with no limit is a mistake."""
+    return _PHASE_LIMITS[phase]
+
+
+def teardown_limit_failure(seconds: float) -> str:
+    """What the receipt says when the tear-down did not finish within its limit."""
+    return f"the run area could not be removed within {seconds:g} seconds"
+
+
 def join_path(folder: str, name: str) -> str:
     """A name inside a folder, written the way os.path.join writes it on a POSIX system."""
     if not folder or folder.endswith("/"):

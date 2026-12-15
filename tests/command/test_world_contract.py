@@ -322,6 +322,29 @@ class RealOperationsHoldTheContract(contract.ContractCases, unittest.TestCase):
             restore()
         self.assertEqual(changed, set(contract.HANDLED_SIGNALS))
 
+    def test_a_function_that_blocks_on_a_pipe_no_one_writes_is_reported_past_its_limit(self):
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        self.assertEqual(self.world.limits.within(0.05, lambda: os.read(reader, 1)), (False, None))
+
+    def test_a_process_whose_function_is_still_blocked_past_its_limit_ends_by_itself(self):
+        script = (
+            "import os\n"
+            "from shuttle.world import limits\n"
+            "reader, writer = os.pipe()\n"
+            "print(limits.within(0.05, lambda: os.read(reader, 1)))\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-B", "-c", script],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            cwd=os.path.dirname(TESTS),
+        )
+        self.assertEqual((done.returncode, done.stdout.strip()), (0, "(False, None)"), done.stderr)
+
     def test_the_steady_clock_counts_from_an_arbitrary_start_not_from_1970(self):
         # A wall clock reads about 1.8e9 seconds in 2026; a monotonic clock reads the time since
         # boot or some such start, which is never that large.
