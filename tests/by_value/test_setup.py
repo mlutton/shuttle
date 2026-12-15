@@ -543,7 +543,13 @@ class TheEndingsOfTheSetupCall(unittest.TestCase):
         # the instruction is never sent; the call's files are kept; the area is removed; the record
         self.assertEqual(
             ran,
-            ["claim_request_id", "move_kept_files", "tear_down", "write_outcome_record"],
+            [
+                "sweep_records",
+                "claim_request_id",
+                "move_kept_files",
+                "tear_down",
+                "write_outcome_record",
+            ],
         )
         not_made = {**ended, "setup_call_made": False}
         self.assertNotIn(

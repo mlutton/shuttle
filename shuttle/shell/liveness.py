@@ -1,14 +1,15 @@
 """The liveness file: `<request id>.liveness.json` in the records folder, locked for as long as the
 run's Shuttle is alive and removed once the run's outcome record is in place.
 
-A run killed at any point leaves the file with a free lock, which is how `status` tells a dead
-run from a live one. The file holds nothing that is read. `settle` closes one
-whose lock is free: it writes the late outcome record (`decisions.late_outcome_record`) when a
+A run killed at any point leaves the file with a free lock, which is how `status` and the sweep
+over records tell a dead run from a live one. The file holds nothing that is read. `settle` closes
+one whose lock is free: it writes the late outcome record (`decisions.late_outcome_record`) when a
 request record has none, and removes the file. The records folder is held by the caller, so every
 read is through it and no link is followed.
 """
 
 import contextlib
+from collections.abc import Callable
 
 from shuttle.core import decisions, status, stop
 from shuttle.core.shapes import Operations, RecordHeader
@@ -59,17 +60,44 @@ def _write_the_late_record(world: Operations, folder: str, request_id: str) -> s
     return status.CLOSE
 
 
-def settle_held(world: Operations, folder: str, request_id: str) -> str:
-    """Close a run whose liveness file's lock this process holds, and let the lock go. Returns the
-    action taken (`status.REMOVE`, `status.CLOSE` or `status.LEFT`). The file is removed while the
-    lock is still held, and only once the run is closed; with `status.LEFT`, or when a write
-    raises, it stays, so a later call tries again."""
+def look_at_liveness(world: Operations, folder: str, request_id: str) -> str:
+    """What the liveness file's name came to (`status.LIVENESS_*`)."""
+    kind, owned = world.files.look_at(records.liveness_path(folder, request_id))
+    if kind == "missing":
+        return status.LIVENESS_NONE
+    return status.LIVENESS_FILE if kind == "file" and owned else status.LIVENESS_OTHER
+
+
+def try_the_lock(world: Operations, folder: str, request_id: str) -> str:
+    """Try the liveness file's lock without waiting (`status.LOCK_*`); a lock taken is held by this
+    process until `settle_held` lets it go."""
+    try:
+        taken = world.files.try_lock(records.liveness_path(folder, request_id))
+    except FileNotFoundError:
+        return status.LOCK_VANISHED
+    except OSError:
+        return status.LOCK_CANNOT
+    return status.LOCK_TAKEN if taken else status.LOCK_HELD
+
+
+def settle_held(
+    world: Operations,
+    folder: str,
+    request_id: str,
+    decide: Callable[[str, bool], str] = status.settle_action,
+) -> str:
+    """Close a run whose liveness file's lock this process holds, and let the lock go. `decide`
+    gives the action from the request record's look and whether an outcome record is there (the
+    status form's rule unless the caller has its own). Returns the action taken (`status.REMOVE`,
+    `status.CLOSE` or `status.LEFT`). The file is removed while the lock is still held, and only
+    once the run is closed; with `status.LEFT`, or when a write raises, it stays, so a later call
+    tries again."""
     path = records.liveness_path(folder, request_id)
     done = False
     try:
         request = look_at_request(world, folder, request_id)
         outcome_there = look_at_outcome(world, folder, request_id) != status.OUTCOME_NONE
-        action = status.settle_action(request, outcome_there)
+        action = decide(request, outcome_there)
         if action == status.CLOSE:
             action = _write_the_late_record(world, folder, request_id)
         done = action != status.LEFT

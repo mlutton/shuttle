@@ -11,6 +11,7 @@ from shuttle.core import (
     delivery,
     exit_codes,
     fixed,
+    open_runs,
     pairs,
     parts,
     place,
@@ -268,6 +269,7 @@ def reason_text(decision: Decision, problems: Mapping[str, str]) -> str:
 
 STEP_ORDER = (
     "read_and_validate_document",
+    "sweep_records",
     "claim_request_id",
     "run_input_checks_and_executor_driver_check",
     "take_a_pool_slot",
@@ -375,7 +377,7 @@ def step_runs(step: str, facts: Mapping[str, object]) -> bool:
         return False
     if step == "read_and_validate_document":
         return "header_source" not in facts
-    if step == "claim_request_id":
+    if step in ("sweep_records", "claim_request_id"):
         return facts.get("header_source") is not None
     if step == "tear_down":  # the run area is removed whatever the ending, once set-up was tried
         return facts.get("header_source") is not None and "setup" in facts
@@ -725,6 +727,8 @@ _USAGE_LINE = (
     "shuttle: usage: python3 -m shuttle run|check <input document>"
     " | python3 -m shuttle usage <records folder> [--from <time>] [--to <time>]"
     " | python3 -m shuttle stop <records folder> <request id> <reason> [--wait <seconds>]"
+    " | python3 -m shuttle status <records folder> <request id>"
+    " | python3 -m shuttle sweep <records folder>"
 )
 
 
@@ -762,6 +766,8 @@ def parse_command_line(argv: Sequence[str]) -> dict[str, str]:
         return stop.parse_form(argv[1:])
     if argv and argv[0] == "status":
         return status.parse_form(argv[1:])
+    if argv and argv[0] == "sweep":
+        return open_runs.parse_form(argv[1:])
     return {"refusal": _USAGE_LINE}
 
 
@@ -1417,10 +1423,10 @@ def minimal_receipt(decision: Mapping[str, object]) -> Receipt:
 
 
 def late_outcome_record(request_header: RecordHeader, record_id: str, time: str) -> OutcomeRecord:
-    """The outcome record the status form writes for a run that was killed: the request
-    record's header with the outcome type, a new id, the time and the current record version, the
-    ending `execution_failed` with reason `lost`, the failed step and every other field `cannot
-    tell`. It is an ordinary outcome record and it ends nothing."""
+    """The outcome record the status form or the sweep over records writes for a run that was
+    killed: the request record's header with the outcome type, a new id, the time and the current
+    record version, the ending `execution_failed` with reason `lost`, the failed step and every
+    other field `cannot tell`. It is an ordinary outcome record and it ends nothing."""
     receipt = minimal_receipt(
         {
             "ending": "execution_failed",

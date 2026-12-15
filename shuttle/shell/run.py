@@ -28,6 +28,7 @@ from shuttle.core import (
     boundary,
     decisions,
     fixed,
+    open_runs,
     parts,
     place,
     refusals,
@@ -67,6 +68,7 @@ from shuttle.shell import (
     setup_call,
     stop_and_confirm_empty,
     stop_record,
+    sweep_records,
     tear_down,
     the_driver,
     the_paths,
@@ -172,6 +174,61 @@ def _settle_what_is_stale(state: RunState, folder: str, request_id: str) -> None
         pass  # the file stays; the second make is refused
     finally:
         world.files.release_held(folder)
+
+
+def _sweep_the_records(state: RunState, folder: str, quiet_when_unusable: bool) -> None:
+    """Sweep the run's records folder once (`sweep_records`). It never changes the run's ending or
+    its exit code: a failure is one line on standard error, and what was closed stays closed. A
+    folder that cannot be held as a folder is left to the claim, which refuses it with its own
+    reason, when `quiet_when_unusable`."""
+    world = state["world"]
+    try:
+        world.files.hold_walked_folder(folder)
+    except Exception as error:
+        if not (quiet_when_unusable and open_runs.not_a_folder(type(error).__name__)):
+            _note_the_sweep_did_not_finish(state, error)
+        return
+    try:
+        sweep_records.sweep(world, folder)
+    except Exception as error:
+        _note_the_sweep_did_not_finish(state, error)
+    finally:
+        try:
+            world.files.release_held(folder)
+        except Exception as error:
+            _note_the_sweep_did_not_finish(state, error)
+
+
+def _note_the_sweep_did_not_finish(state: RunState, error: BaseException) -> None:
+    with contextlib.suppress(Exception):
+        state["err"].write(
+            f"shuttle: the sweep of the records folder did not finish ({type(error).__name__}); "
+            "what it closed stays closed\n"
+        )
+
+
+def step_sweep_records(state: RunState) -> None:
+    """Before the claim, close the runs a killed Shuttle left open in the records folder, so a
+    stale liveness file of this run's id is cleared first. Nothing is done when the location
+    passes through the place: the claim refuses it."""
+    source, world = header_source_of(state), state["world"]
+    try:
+        through = the_paths.real_path_when_through_place(
+            world, state["raw"], source["records_location"]
+        )
+    except Exception as error:
+        _note_the_sweep_did_not_finish(state, error)
+        return
+    if through is None:
+        _sweep_the_records(state, source["records_location"], quiet_when_unusable=True)
+
+
+def _sweep_after_the_outcome(state: RunState) -> None:
+    """After this run's outcome record is in place and its liveness file removed, and never
+    between: nothing of another run's is touched while this run's request is open."""
+    _sweep_the_records(
+        state, header_source_of(state)["records_location"], quiet_when_unusable=False
+    )
 
 
 def _make_the_liveness_file(state: RunState, folder: str, request_id: str) -> None:
@@ -473,6 +530,7 @@ def step_write_outcome_record(state: RunState) -> None:
 # operations, its failures are made through them and the argument goes.
 STEPS = (
     ("read_and_validate_document", step_read_and_validate_document),
+    ("sweep_records", step_sweep_records),
     ("claim_request_id", step_claim_request_id),
     ("run_input_checks_and_executor_driver_check", step_run_input_checks_and_executor_driver_check),
     ("take_a_pool_slot", pool_slot.step),
@@ -632,6 +690,8 @@ def _the_run(steps: Sequence[tuple[str, Callable[[RunState], None]]], state: Run
                 f"the run could not be set up ({type(error).__name__}); nothing was done"
             )
     _clean_up(state)
+    if state.get("outcome_written"):
+        _sweep_after_the_outcome(state)
     return _print_the_conclusion(state)
 
 

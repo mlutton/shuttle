@@ -36,6 +36,12 @@ OBSERVE_LIMIT_SECONDS = 30.0
 KEPT_FILES_LIMIT_SECONDS = 120.0
 TEAR_DOWN_LIMIT_SECONDS = 60.0
 
+# How much the sweep over records does in one call: the open requests it looks at (taken in name
+# order) and the seconds of the steady clock it spends, checked between requests. What it does not
+# reach is counted and left for the next call.
+SWEEP_MOST_REQUESTS = 25
+SWEEP_SECONDS = 2.0
+
 # The version of the setup text a run of three calls opens with (`shuttle.core.setup`, and the
 # driver's wording file). It changes whenever the words or the checks change.
 SETUP_VERSION = 1
