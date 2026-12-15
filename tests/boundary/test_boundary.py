@@ -4,6 +4,9 @@ Each test runs a small real script as the executor and asserts only what a calle
 keeps time: a script says it is up through a pipe the test reads, and a wait is a block on the
 thing waited for (a pipe, a process's end), never a sleep. They skip, with a reason, where the
 boundary is absent (see rehearsal/the_boundary.py). The time limit itself is in test_end_to_end.py.
+
+CgroupEvents is the exception: it runs with no boundary, on fakes, because it tests how the hard-kill
+test reads a scope's event file, which a machine without the boundary can still check.
 """
 
 import errno
@@ -142,6 +145,14 @@ class AChildThatOutlivesItsScript(real_run.RealRun):
         self.assertNotEqual(self.scope_state(), "active")
 
 
+def group_has_gone(code):
+    """Whether this error from the scope's event file means its folder went, so nothing is in
+    it. The folder is removed once the group has ended, and an open, seek or read that meets it
+    fails with ENODEV or ENOENT. Any other error says nothing about
+    whether the group is empty."""
+    return code in (errno.ENODEV, errno.ENOENT)
+
+
 class TheCommandKilledHard(real_run.RealRun):
     def cgroup_of(self, request_id):
         done = subprocess.run(
@@ -170,22 +181,30 @@ class TheCommandKilledHard(real_run.RealRun):
         still counts until whoever started it has collected it, so this blocks on the folder's
         own event file (it signals each change) until nothing is left, never on a sleep."""
         try:
-            with opener(os.path.join(cgroup, "cgroup.events")) as f:
-                return self.wait_until_empty(f, poll)
-        except FileNotFoundError:
-            return False  # the scope's folder is gone: nothing is in it
+            events = opener(os.path.join(cgroup, "cgroup.events"))
+        except OSError as exc:
+            if group_has_gone(exc.errno):
+                return False
+            raise
+        with events:
+            return self.wait_until_empty(events, poll)
 
     @staticmethod
     def wait_until_empty(events, poll=select.poll):
+        # Only the reads can meet a folder that went; a failed registration, poll or close is a
+        # real fault, and calling it empty would pass a boundary that was never seen empty.
         watch = poll()
         watch.register(events, select.POLLPRI)
         while True:
             try:
                 events.seek(0)
-                if "populated 1" not in events.read():
+                text = events.read()
+            except OSError as exc:
+                if group_has_gone(exc.errno):
                     return False
-            except OSError:
-                return False  # the scope's folder went while it was watched
+                raise
+            if "populated 1" not in text:
+                return False
             watch.poll()
 
     def test_leaves_the_boundary_empty(self):
@@ -363,15 +382,27 @@ class CgroupEvents(unittest.TestCase):
         """The registration, the poll and the close failing with each of the codes."""
         for code in codes:
             error = OSError(code, "failed")
-            yield errno.errorcode[code], "register", error, Events(["populated 0\n"]), Poll(
-                register_error=error
+            yield (
+                errno.errorcode[code],
+                "register",
+                error,
+                Events(["populated 0\n"]),
+                Poll(register_error=error),
             )
-            yield errno.errorcode[code], "poll", error, Events(["populated 1\n"]), Poll(
-                waits=1, poll_error=error
+            yield (
+                errno.errorcode[code],
+                "poll",
+                error,
+                Events(["populated 1\n"]),
+                Poll(waits=1, poll_error=error),
             )
-            yield errno.errorcode[code], "close", error, Events(
-                ["populated 0\n"], close_error=error
-            ), Poll()
+            yield (
+                errno.errorcode[code],
+                "close",
+                error,
+                Events(["populated 0\n"], close_error=error),
+                Poll(),
+            )
 
     def test_enodev_from_register_poll_or_close_escapes_unchanged_behaviour(self):
         for name, stage, error, events, poll in self.failures_after_open([errno.ENODEV]):
