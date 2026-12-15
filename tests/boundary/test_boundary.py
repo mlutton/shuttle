@@ -163,19 +163,19 @@ class TheCommandKilledHard(real_run.RealRun):
         with open(os.path.join(cgroup, "cgroup.procs")) as f:
             return [int(n) for n in f.read().split()]
 
-    def populated(self, cgroup):
+    def populated(self, cgroup, opener=open, poll=select.poll):
         """Whether the scope's folder still says it holds a process. A process that has ended
         still counts until whoever started it has collected it, so this blocks on the folder's
         own event file (it signals each change) until nothing is left, never on a sleep."""
         try:
-            with open(os.path.join(cgroup, "cgroup.events")) as f:
-                return self.wait_until_empty(f)
+            with opener(os.path.join(cgroup, "cgroup.events")) as f:
+                return self.wait_until_empty(f, poll)
         except FileNotFoundError:
             return False  # the scope's folder is gone: nothing is in it
 
     @staticmethod
-    def wait_until_empty(events):
-        watch = select.poll()
+    def wait_until_empty(events, poll=select.poll):
+        watch = poll()
         watch.register(events, select.POLLPRI)
         while True:
             try:
