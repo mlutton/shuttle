@@ -115,7 +115,7 @@ class TheStopCommandOverARecordsFolder(unittest.TestCase):
                 self.assertRegex(done.stderr, r"^shuttle: (stop|usage): ")
                 self.assertEqual(self.listing(), before)
 
-    def test_a_stop_record_of_another_id_is_not_this_requests_and_the_usage_form_is_unchanged(self):
+    def test_unchanged_the_usage_form_totals_ignore_stop_and_liveness_names(self):
         """Pins the usage form's behaviour, which does not change: stop and liveness names
         beside an outcome record add nothing to its totals."""
         shutil.copy(
@@ -142,8 +142,6 @@ class TheStopCommandOverARecordsFolder(unittest.TestCase):
             with open(os.path.join(self.records, name), "w") as f:
                 f.write("{}")
         self.assertEqual(totals(), plain)
-        done = self.stop(self.records, "other", "r", "--wait", "0")
-        self.assertEqual((done.returncode, done.stdout), (1, ""))
 
 
 class TheStopCommandAgainstARealRun(unittest.TestCase):
@@ -154,6 +152,41 @@ class TheStopCommandAgainstARealRun(unittest.TestCase):
     spawn = seam.CommandSeam.spawn
     sleeping_document = seam.CommandSeam.sleeping_document
     scope_is_gone = seam.CommandSeam.scope_is_gone
+
+    def test_a_stop_record_of_another_id_does_not_end_the_run(self):
+        doc, ready = self.sleeping_document()
+        proc = self.spawn(doc)
+        with open(ready) as f:
+            f.read()  # blocks until the script is running
+        for name in ("req.stop.json", "req-10.stop.json", "req-1x.stop.json", "REQ-1.stop.json"):
+            with open(os.path.join(self.records, name), "w") as f:
+                f.write("{}")
+        # the run is still there: its own stop is the one that ends it, and the form says so
+        done = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "shuttle",
+                "stop",
+                self.records,
+                "req-1",
+                "own",
+                "--wait",
+                "30",
+            ],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=self.environment(),
+        )
+        proc.communicate(timeout=30)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "stopped\n", ""))
+        ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"]), ("stopped_from_outside", "stop_record")
+        )
 
     def test_a_stop_from_a_second_process_ends_the_run_as_stopped_from_outside_with_the_record(
         self,
