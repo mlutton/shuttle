@@ -334,6 +334,70 @@ class TheTokenSums(Reading):
         self.assertEqual(self.tokens([ended(zero), SETTLED]), (pairs.value(0),) * 3)
 
 
+def compaction_start():
+    return line(type="compaction_start", reason="threshold")
+
+
+def compaction_end(**fields):
+    event = {
+        "type": "compaction_end",
+        "aborted": False,
+        "willRetry": False,
+        "result": {"usage": {"input": 11, "output": 4, "cacheRead": 0, "cacheWrite": 0}},
+    }
+    return line(**{**event, **fields})
+
+
+class ACompactionIsAModelCall(Reading):
+    def test_a_compaction_is_summed_from_its_own_usage(self):
+        self.assertEqual(
+            self.tokens(stream(compaction_start(), compaction_end())),
+            (pairs.value(155), pairs.value(17), pairs.value(32)),
+        )
+
+    def test_a_whole_compaction_with_no_assistant_reply_is_summed_not_none(self):
+        lines = [line(type="agent_start"), compaction_start(), compaction_end(), SETTLED]
+        self.assertEqual(self.tokens(lines), (pairs.value(11), pairs.value(4), pairs.value(0)))
+
+    def test_a_compaction_that_is_not_whole_leaves_every_count_cannot_tell(self):
+        """Every row of the loop pins the answer the driver gave before compactions were listed;
+        only the bad-number row after it is new behaviour."""
+        held = {"usage": usage(1, 1, 1, 1)}
+        no_aborted = {"type": "compaction_end", "willRetry": False, "result": held}
+        no_retry = {"type": "compaction_end", "aborted": False, "result": held}
+        rows = {
+            "no end": stream(compaction_start()),
+            "no end before another start": stream(
+                compaction_start(), compaction_start(), compaction_end()
+            ),
+            "an end with no start": stream(compaction_end()),
+            "aborted": stream(compaction_start(), compaction_end(aborted=True)),
+            "aborted not said": stream(compaction_start(), line(**no_aborted)),
+            "will retry": stream(compaction_start(), compaction_end(willRetry=True)),
+            "will retry not said": stream(compaction_start(), line(**no_retry)),
+            "will retry a zero": stream(compaction_start(), compaction_end(willRetry=0)),
+            "no result": stream(compaction_start(), compaction_end(result=None)),
+            "usage that is a number": stream(
+                compaction_start(), compaction_end(result={"usage": 5})
+            ),
+            "no usage": stream(compaction_start(), compaction_end(result={})),
+            "a start after settled": [*stream(), compaction_start()],
+            "an end after settled": [*stream(compaction_start()), compaction_end()],
+            "a whole one after settled": [*stream(), compaction_start(), compaction_end()],
+            "a retry beside a whole one": stream(
+                compaction_start(), compaction_end(), line(type="auto_retry_start")
+            ),
+        }
+        for label, lines in rows.items():
+            with self.subTest(label):
+                self.assertEqual(self.tokens(lines), (UNKNOWN,) * 3)
+        bad = {"usage": {"input": 11, "output": "4", "cacheRead": 0, "cacheWrite": 0}}
+        self.assertEqual(
+            self.tokens(stream(compaction_start(), compaction_end(result=bad))),
+            (pairs.value(155), UNKNOWN, pairs.value(32)),
+        )
+
+
 class ARowThatFailsLeavesEveryCountCannotTell(Reading):
     def assert_cannot_tell(self, rows):
         for label, lines in rows.items():
@@ -362,8 +426,6 @@ class ARowThatFailsLeavesEveryCountCannotTell(Reading):
             {
                 label: stream(line(**event))
                 for label, event in {
-                    "a compaction": {"type": "compaction_start"},
-                    "the end of a compaction": {"type": "compaction_end"},
                     "a retry": {"type": "auto_retry_start"},
                     "the end of a retry": {"type": "auto_retry_end"},
                     "a summary retry": {"type": "summarization_retry_finished"},

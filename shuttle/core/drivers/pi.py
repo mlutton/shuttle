@@ -231,8 +231,9 @@ def session_record_path() -> None:
 
 # ---------------------------------------------------------------------------- observing
 
-# The events a one-call run is expected to print. Any other (a compaction, a retry, an extension's)
-# may stand for a model call whose usage the assistant messages do not hold.
+# The events a one-call run is expected to print. Any other (a retry, an extension's) may stand for
+# a model call whose usage the assistant messages do not hold. A compaction is such a call, but its
+# usage is on its end event, so it is listed and summed there.
 _EVENTS = frozenset(
     (
         "session",
@@ -250,6 +251,8 @@ _EVENTS = frozenset(
         "queue_update",
         "session_info_changed",
         "thinking_level_changed",
+        "compaction_start",
+        "compaction_end",
     )
 )
 _ROLES = ("system", "user", "assistant", "toolResult")
@@ -280,6 +283,8 @@ class _Events:
         self.broken = False  # something that is not as expected, so the sums may be short
         self.settled = 0
         self.assistants = 0
+        self.compactions = 0
+        self.compacting = False
         self.tools = 0
         self.sums: dict[str, int | None] = {name: 0 for name in _COUNTS}
 
@@ -300,6 +305,34 @@ class _Events:
             self.note_message(event.get("message"))
         elif kind == "tool_execution_end":
             self.tools += 1
+        elif kind == "compaction_start":
+            self.broken = self.broken or self.compacting or self.settled > 0
+            self.compacting = True
+        elif kind == "compaction_end":
+            self.note_compaction(event)
+
+    def note_compaction(self, event: dict[str, Any]) -> None:
+        """A compaction is a model call whose usage is on its end event and on no assistant message."""
+        whole = self.compacting and not self.settled
+        self.compacting = False
+        result = event.get("result")
+        usage = result.get("usage") if isinstance(result, dict) else None
+        if (
+            not whole
+            or event.get("aborted") is not False
+            or event.get("willRetry") is not False
+            or not isinstance(usage, dict)
+        ):
+            self.broken = True
+            return
+        self.compactions += 1
+        self.add_usage(usage)
+
+    def add_usage(self, usage: dict[str, Any]) -> None:
+        for name, keys in _COUNTS.items():
+            added, had = _summed(usage, keys), self.sums[name]
+            total = None if added is None or had is None else had + added
+            self.sums[name] = None if total is None or total > MOST else total
 
     def note_message(self, message: object) -> None:
         if self.settled:
@@ -316,17 +349,14 @@ class _Events:
             self.broken = True
             return
         self.assistants += 1
-        for name, keys in _COUNTS.items():
-            added, had = _summed(usage, keys), self.sums[name]
-            total = None if added is None or had is None else had + added
-            self.sums[name] = None if total is None or total > MOST else total
+        self.add_usage(usage)
 
     def tokens(self) -> dict[str, Pair]:
         """A count is a value only when the whole stream is as expected and every reply gave what
         it sums; it is never made up."""
-        if self.lost or self.broken or self.settled != 1:
+        if self.lost or self.broken or self.compacting or self.settled != 1:
             return {name: pairs.cannot_tell() for name in _COUNTS}
-        if self.assistants == 0:
+        if self.assistants == 0 and self.compactions == 0:
             return {name: pairs.none() for name in _COUNTS}
         return {
             name: pairs.cannot_tell() if held is None else pairs.value(held)
