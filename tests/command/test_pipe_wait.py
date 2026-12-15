@@ -31,7 +31,9 @@ def children():
             with open(f"/proc/self/task/{task}/children") as f:
                 found.update(int(pid) for pid in f.read().split())
         except FileNotFoundError:
-            continue  # the thread ended after the listing; its children moved to another thread
+            # The thread ended after the listing. Its children usually moved to the main thread,
+            # which may already have been read, so a child can be missed here.
+            continue
     return found
 
 
@@ -67,8 +69,6 @@ class WaitingOnAPipe(Watched):
         self.before = children()
 
     def write_in_background(self, *messages):
-        """A writer that opens the pipe once for each message, writes it and closes the pipe."""
-
         def write():
             for message in messages:
                 with open(self.pipe, "wb") as pipe:
@@ -79,7 +79,6 @@ class WaitingOnAPipe(Watched):
         self.addCleanup(writer.join, WATCHDOG)
 
     def hold_open(self, message):
-        """A writer that writes `message` and keeps the pipe open until the test ends."""
         descriptor = os.open(self.pipe, os.O_RDWR)
         self.addCleanup(os.close, descriptor)
         os.write(descriptor, message)

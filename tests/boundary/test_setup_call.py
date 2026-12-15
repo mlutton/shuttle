@@ -205,9 +205,8 @@ class TheSetupCallIsTheFirstCallOfTheSession(real_run.RealRun):
         proc = self.start_a_stand_in_tool(
             doc, session_tool.SCRIPT, {"HOME": self.home, "STAND_IN_SETUP": words}
         )
-        pipe_wait.read_until_closed(
-            up
-        )  # blocks until the setup call has left its files and is waiting
+        # Blocks until the setup call has left its files and is waiting.
+        pipe_wait.read_until_closed(up)
         proc.send_signal(signal.SIGTERM)
         stdout, stderr = proc.communicate(timeout=60)
         self.assertEqual((proc.returncode, stderr), (2, ""))

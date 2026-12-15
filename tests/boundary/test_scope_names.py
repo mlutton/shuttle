@@ -48,7 +48,8 @@ time.sleep(600)
 
 
 def read_bytes(path, count):
-    """Block until `count` bytes have come through the pipe at `path`, as the wait allows."""
+    """Block until `count` bytes have come through the pipe at `path`, or fail the test when the
+    wait's budget is spent."""
     return pipe_wait.read_count(path, count)
 
 
