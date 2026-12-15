@@ -168,6 +168,56 @@ class TheBoundItself(unittest.TestCase):
         world.release_abandoned()
         self.assertEqual(state["facts"], {})
 
+    def test_a_signal_that_arrives_while_a_phase_runs_is_not_undone_when_it_finishes(self):
+        state = a_state(scenes.scene())
+
+        def a_signal_arrives(copy):
+            state["signal"] = "SIGTERM"  # the handler writes into the run's own state
+            copy["facts"]["seen"] = "yes"
+
+        bounded.step("observe", a_signal_arrives)(state)
+        self.assertEqual((state["signal"], state["facts"]), ("SIGTERM", {"seen": "yes"}))
+
+    def test_a_phase_that_finishes_late_prints_nothing_and_changes_nothing_by_the_way(self):
+        import io
+
+        world = scenes.scene()
+        world.will_pass_limit(nth=1)
+        state = a_state(world)
+        state["out"], state["err"] = io.StringIO(), io.StringIO()
+        state["boxes_not_empty"] = []
+
+        def late(copy):
+            copy["out"].write("late\n")
+            copy["err"].write("late\n")
+            copy["boxes_not_empty"].append("instruction")
+            copy["facts"]["late"] = "yes"
+
+        with self.assertRaises(LimitPassed):
+            bounded.step("observe", late)(state)
+        world.release_abandoned()
+        self.assertEqual(
+            (
+                state["out"].getvalue(),
+                state["err"].getvalue(),
+                state["boxes_not_empty"],
+                state["facts"],
+            ),
+            ("", "", [], {}),
+        )
+
+    def test_what_a_phase_shares_between_two_parts_of_the_state_stays_shared_in_its_copy(self):
+        state = a_state(scenes.scene())
+        shared = {"n": 1}
+        state["one"], state["two"] = shared, shared
+
+        def changes_it(copy):
+            copy["one"]["n"] = 2
+            copy["seen_by_two"] = copy["two"]["n"]
+
+        bounded.step("observe", changes_it)(state)
+        self.assertEqual((state["one"]["n"], state["seen_by_two"]), (2, 2))
+
     def test_an_interrupt_or_exit_inside_a_phase_comes_out_of_the_bound_unchanged(self):
         for error in (KeyboardInterrupt(), SystemExit(2)):
             with self.subTest(error=repr(error)):
