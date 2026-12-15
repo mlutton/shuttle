@@ -1627,8 +1627,8 @@ class ContractCases:
         self.assertEqual(self.world.identity.home_folder(), home)
         self.assertEqual(self.world.identity.runtime_folder(), runtime)
 
-    def test_the_process_number_is_a_positive_whole_number_and_the_same_each_time(self):
-        number = self.world.identity.process_number()
-        self.assertIsInstance(number, int)
-        self.assertGreater(number, 0)
-        self.assertEqual(self.world.identity.process_number(), number)
+    def test_a_random_part_is_seven_lower_case_hex_digits_and_differs_from_the_next(self):
+        first, second = self.world.identity.random_part(), self.world.identity.random_part()
+        self.assertRegex(first, r"\A[0-9a-f]{7}\Z")
+        self.assertRegex(second, r"\A[0-9a-f]{7}\Z")
+        self.assertNotEqual(first, second)
