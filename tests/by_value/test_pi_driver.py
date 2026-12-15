@@ -360,8 +360,6 @@ class ACompactionIsAModelCall(Reading):
         self.assertEqual(self.tokens(lines), (pairs.value(11), pairs.value(4), pairs.value(0)))
 
     def test_a_compaction_that_is_not_whole_leaves_every_count_cannot_tell(self):
-        """Every row but the last pins what the base already said; the last, a key that is not a
-        number, is a compaction the base refused whole and now sums but for that count."""
         held = {"usage": usage(1, 1, 1, 1)}
         no_aborted = {"type": "compaction_end", "willRetry": False, "result": held}
         no_retry = {"type": "compaction_end", "aborted": False, "result": held}

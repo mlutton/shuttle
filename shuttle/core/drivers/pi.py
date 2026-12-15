@@ -283,8 +283,8 @@ class _Events:
         self.broken = False  # something that is not as expected, so the sums may be short
         self.settled = 0
         self.assistants = 0
-        self.compactions = 0  # whole compactions summed
-        self.compacting = False  # a compaction has started and not ended
+        self.compactions = 0
+        self.compacting = False
         self.tools = 0
         self.sums: dict[str, int | None] = {name: 0 for name in _COUNTS}
 
@@ -312,8 +312,7 @@ class _Events:
             self.note_compaction(event)
 
     def note_compaction(self, event: dict[str, Any]) -> None:
-        """A compaction is a model call whose usage is on its end event and on no assistant message.
-        Only a whole one that was not aborted and will not be retried is summed."""
+        """A compaction is a model call whose usage is on its end event and on no assistant message."""
         whole = self.compacting and not self.settled
         self.compacting = False
         result = event.get("result")
