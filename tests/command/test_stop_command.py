@@ -66,7 +66,8 @@ class TheStopCommandOverARecordsFolder(unittest.TestCase):
         self.assertEqual(self.read("inj-1.request.json"), request)
 
     def test_a_second_stop_leaves_the_first_record_byte_for_byte(self):
-        self.stop(self.records, "inj-1", "quota concern", "--wait", "0")
+        done = self.stop(self.records, "inj-1", "quota concern", "--wait", "0")
+        self.assertEqual((done.returncode, done.stdout), (3, "not_acknowledged\n"))
         first = self.read("inj-1.stop.json")
         done = self.stop(self.records, "inj-1", "another reason", "--wait", "0")
         self.assertEqual((done.returncode, done.stdout), (3, "not_acknowledged\n"))
@@ -193,8 +194,8 @@ class TheStopCommandAgainstARealRun(unittest.TestCase):
             timeout=60,
             env=self.environment(),
         )
-        proc.communicate(timeout=30)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "stopped\n", ""))
+        proc.communicate(timeout=30)
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
         self.assertEqual(
             (ending["ending"], ending["reason"]), ("stopped_from_outside", "stop_record")
@@ -207,6 +208,7 @@ class TheStopCommandAgainstARealRun(unittest.TestCase):
         sees a stop are by value in test_stop_record.py."""
         doc, ready = self.sleeping_document()
         proc = self.spawn(doc)
+        self.addCleanup(self.end_the_run, proc)
         with open(ready) as f:
             f.read()  # blocks until the script is running
         done = subprocess.run(
@@ -228,8 +230,8 @@ class TheStopCommandAgainstARealRun(unittest.TestCase):
             timeout=60,
             env=self.environment(),
         )
-        stdout, stderr = proc.communicate(timeout=30)
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "stopped\n", ""))
+        stdout, stderr = proc.communicate(timeout=30)
         self.assertEqual(proc.returncode, 2, stderr)
         self.assertEqual(stdout.splitlines()[-1], "stopped_from_outside")
         ending = flat(self.read("req-1.outcome.json")["receipt"])["ending"]
