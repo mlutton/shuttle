@@ -382,6 +382,7 @@ class ACompactionIsAModelCall(Reading):
             ),
             "no usage": stream(compaction_start(), compaction_end(result={})),
             "a start after settled": [*stream(), compaction_start()],
+            "an end after settled": [*stream(compaction_start()), compaction_end()],
             "a whole one after settled": [*stream(), compaction_start(), compaction_end()],
             "a retry beside a whole one": stream(
                 compaction_start(), compaction_end(), line(type="auto_retry_start")
