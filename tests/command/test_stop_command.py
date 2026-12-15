@@ -7,6 +7,7 @@ import importlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -153,14 +154,25 @@ class TheStopCommandAgainstARealRun(unittest.TestCase):
     sleeping_document = seam.CommandSeam.sleeping_document
     scope_is_gone = seam.CommandSeam.scope_is_gone
 
+    def end_the_run(self, proc):
+        """Whatever the test found, the sleeping run does not outlast it."""
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=30)
+
     def test_a_stop_record_of_another_id_does_not_end_the_run(self):
         doc, ready = self.sleeping_document()
         proc = self.spawn(doc)
         with open(ready) as f:
             f.read()  # blocks until the script is running
+        self.addCleanup(self.end_the_run, proc)
         for name in ("req.stop.json", "req-10.stop.json", "req-1x.stop.json", "REQ-1.stop.json"):
             with open(os.path.join(self.records, name), "w") as f:
                 f.write("{}")
+        # a run that took one of these for its own stop would end within a few polls (0.05 s each)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            proc.wait(timeout=1)
+        self.assertFalse(os.path.exists(os.path.join(self.records, "req-1.outcome.json")))
         # the run is still there: its own stop is the one that ends it, and the form says so
         done = subprocess.run(
             [
