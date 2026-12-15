@@ -7,7 +7,6 @@ call makes a helper that hangs a failed test and not a stuck suite. Nothing here
 executor or the command.
 """
 
-import concurrent.futures
 import importlib
 import json
 import os
@@ -33,18 +32,36 @@ def children():
     return found
 
 
-class WaitingOnAPipe(unittest.TestCase):
+class Watched(unittest.TestCase):
+    def watched(self, call, *arguments, **keywords):
+        """The call's result (or its exception). A call that outlasts the watchdog fails the test
+        and is left to its daemon thread: a stuck call must not hold the suite up."""
+        outcome = []
+
+        def run():
+            try:
+                outcome.append((True, call(*arguments, **keywords)))
+            except BaseException as caught:
+                outcome.append((False, caught))
+
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        worker.join(WATCHDOG)
+        if not outcome:
+            self.fail(f"the call was still waiting after {WATCHDOG} seconds: the helper hangs")
+        done, value = outcome[0]
+        if not done:
+            raise value
+        return value
+
+
+class WaitingOnAPipe(Watched):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.pipe = os.path.join(folder.name, "up")
         os.mkfifo(self.pipe)
         self.before = children()
-
-    def watched(self, call, *arguments, **keywords):
-        """The call's result, or the test fails if the call outlasts the watchdog."""
-        with concurrent.futures.ThreadPoolExecutor(1) as pool:
-            return pool.submit(call, *arguments, **keywords).result(timeout=WATCHDOG)
 
     def write_in_background(self, *messages):
         """A writer that opens the pipe once for each message, writes it and closes the pipe."""
@@ -180,7 +197,7 @@ class TheDecisionOfAReader(unittest.TestCase):
         self.assertEqual(pipe_wait.decide("anything else", 9, 2), pipe_wait.FAILED)
 
 
-class WaitingForAPipeOrAProcessToEnd(unittest.TestCase):
+class WaitingForAPipeOrAProcessToEnd(Watched):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -207,23 +224,29 @@ class WaitingForAPipeOrAProcessToEnd(unittest.TestCase):
     def test_a_pipe_that_was_written_to_is_ready_while_the_process_runs(self):
         process = self.process("import sys; sys.stdin.read()")
         self.written()
-        self.assertEqual(pipe_wait.ready_or_exited(self.pipe, process.pid), pipe_wait.READY)
+        self.assertEqual(
+            self.watched(pipe_wait.ready_or_exited, self.pipe, process.pid), pipe_wait.READY
+        )
 
     def test_a_process_that_ended_with_nothing_written_is_exited_and_not_a_failure(self):
         process = self.process("pass")
         self.ended(process)
-        self.assertEqual(pipe_wait.ready_or_exited(self.pipe, process.pid), pipe_wait.EXITED)
+        self.assertEqual(
+            self.watched(pipe_wait.ready_or_exited, self.pipe, process.pid), pipe_wait.EXITED
+        )
 
     def test_a_pipe_written_to_by_a_process_that_then_ended_is_ready(self):
         process = self.process("pass")
         self.ended(process)
         self.written()
-        self.assertEqual(pipe_wait.ready_or_exited(self.pipe, process.pid), pipe_wait.READY)
+        self.assertEqual(
+            self.watched(pipe_wait.ready_or_exited, self.pipe, process.pid), pipe_wait.READY
+        )
 
     def test_neither_a_write_nor_an_end_fails_naming_the_pipe_and_the_budget(self):
         process = self.process("import sys; sys.stdin.read()")
         with self.assertRaises(pipe_wait.PipeStalled) as caught:
-            pipe_wait.ready_or_exited(self.pipe, process.pid, budget=SHORT)
+            self.watched(pipe_wait.ready_or_exited, self.pipe, process.pid, budget=SHORT)
         self.assertIn("'up'", str(caught.exception))
         self.assertIn(f"{SHORT:g} seconds", str(caught.exception))
         self.assertIsNone(process.poll(), "the wait ended nothing it did not start")
