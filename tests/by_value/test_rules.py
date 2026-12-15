@@ -1075,15 +1075,14 @@ def process_scan(root, base, walk=os.walk, read=read_source):
         ]
         files += [os.path.join(folder, n) for n in names if n.endswith(".py")]
     for path in sorted(files):
+        relative = os.path.relpath(path, base).replace(os.sep, "/")
         try:
-            source = read(path)
-        except (OSError, UnicodeDecodeError, SyntaxError) as error:
+            problems += process_problems(read(path), relative)
+        except Exception as error:  # any failure of the rule is a failed scan
             reason = file_names.escape_name(
                 getattr(error, "strerror", None) or type(error).__name__
             )
-            problems.append(f"{shown(path)}: cannot be read ({reason}): the scan is incomplete")
-        else:
-            problems += process_problems(source, os.path.relpath(path, base).replace(os.sep, "/"))
+            problems.append(f"{shown(path)}: cannot be checked ({reason}): the scan is incomplete")
     return problems
 
 
@@ -2350,7 +2349,7 @@ class TestNoByValueProcessScan(unittest.TestCase):
         os.symlink(os.path.join(root, "nowhere"), os.path.join(root, "gone.py"))
         self.put(root, "test_ok.py", "x = 1\n")
         (problem,) = process_scan(root, base)
-        self.assertTrue(problem.startswith("tests/by_value/gone.py: cannot be read ("), problem)
+        self.assertTrue(problem.startswith("tests/by_value/gone.py: cannot be checked ("), problem)
         self.assertTrue(problem.endswith("the scan is incomplete"), problem)
 
         def reader(path):
@@ -2358,14 +2357,22 @@ class TestNoByValueProcessScan(unittest.TestCase):
 
         problems = process_scan(root, base, read=reader)
         self.assertEqual(len(problems), 2)
-        self.assertTrue(all(": cannot be read (" in p for p in problems), problems)
+        self.assertTrue(all(": cannot be checked (" in p for p in problems), problems)
 
     def test_a_file_that_is_not_text_python_can_read_fails_naming_it(self):
         base, root = self.scratch()
         self.put(root, "test_bytes.py", b"x = '\xff'\n", mode="wb")
         (problem,) = process_scan(root, base)
         self.assertTrue(
-            problem.startswith("tests/by_value/test_bytes.py: cannot be read ("), problem
+            problem.startswith("tests/by_value/test_bytes.py: cannot be checked ("), problem
+        )
+
+    def test_a_failure_of_the_rule_itself_is_a_failed_scan_naming_the_file(self):
+        base, root = self.scratch()
+        self.put(root, "test_a.py", "x = 1\n")
+        (problem,) = process_scan(root, base, read=lambda path: 5)
+        self.assertTrue(
+            problem.startswith("tests/by_value/test_a.py: cannot be checked (TypeError)")
         )
 
     def test_a_file_with_a_syntax_error_fails_naming_it_and_the_line(self):
