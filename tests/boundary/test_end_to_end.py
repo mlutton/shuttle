@@ -25,11 +25,11 @@ import ast
 import hashlib
 import importlib
 import os
-import select
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
+pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
 real_place = importlib.import_module("rehearsal.real_place")
 statements = importlib.import_module("rehearsal.statements")
@@ -115,14 +115,7 @@ class AScriptThatHangsEndsAsTimeLimit(real_run.RealRun):
         proc = self.start(doc, variables={"TMPDIR": temporary})
         # Block until the script says it is up or the command ends, whichever comes first: a run
         # that is refused never starts the script, and must fail here, not hang.
-        said = os.open(up, os.O_RDONLY | os.O_NONBLOCK)
-        ended = os.pidfd_open(proc.pid)
-        try:
-            ready, _, _ = select.select([said, ended], [], [])
-        finally:
-            os.close(said)
-            os.close(ended)
-        if said not in ready:
+        if pipe_wait.ready_or_exited(up, proc.pid) != pipe_wait.READY:
             stdout, stderr = proc.communicate(timeout=120)
             self.fail(f"the command ended before the script was up: {stdout!r} {stderr!r}")
         stdout, stderr = proc.communicate(timeout=120)

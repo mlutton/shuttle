@@ -17,6 +17,7 @@ from shuttle.core import boundary, scope_names
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
+pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
 
 LEAVES_A_CHILD = """
@@ -189,8 +190,7 @@ class TheCommandKilledHard(real_run.RealRun):
         up = self.pipe("up")
         script = self.script("sleeps.py", SAYS_IT_IS_UP_AND_SLEEPS)
         proc = self.start(self.document(script, [up]))
-        with open(up) as f:
-            f.read()  # blocks until the script is running in the boundary
+        pipe_wait.read_until_closed(up)  # blocks until the script is running in the boundary
         cgroup = self.cgroup_of("r-1")
         inside = self.processes_in(cgroup)
         self.assertTrue(inside, "nothing is in the boundary while the script runs")

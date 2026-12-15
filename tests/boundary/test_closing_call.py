@@ -16,6 +16,7 @@ import sys
 from shuttle.core import exit_codes
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
 session_tool = importlib.import_module("rehearsal.session_tool")
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -520,8 +521,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         up = self.pipe("up")
         doc = self.the_document(f"closing-up {up}", "closing-sleep 600")
         proc = self.start_a_stand_in_tool(doc, session_tool.SCRIPT, {"HOME": self.home})
-        with open(up) as f:
-            f.read()  # blocks until the second call is running in its box
+        pipe_wait.read_until_closed(up)  # blocks until the second call is running in its box
         proc.send_signal(signal.SIGTERM)
         stdout, stderr = proc.communicate(timeout=60)
         self.assertEqual((proc.returncode, stderr), (2, ""))
