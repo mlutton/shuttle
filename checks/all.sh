@@ -21,6 +21,9 @@
 #           tests/boundary did not run. The stage also runs under a file-size limit and an
 #           address-space limit (below), which every process it starts inherits; the harness
 #           of tests/rehearsal/real_run.py sets tighter ones for the command it starts.
+# The tests and real stages run unittest through checks/stage_tests.py, which behaves as
+# `python -m unittest` does and keeps the id of the running test in a private scratch file, so
+# a stage that its budget ends can name the test it was in (below).
 # The budgets, each written once below the header: TESTS_SECONDS keeps the logic tests fast;
 # REAL_SECONDS ends a real-process test that never returns, and does not police speed.
 # Every folder under tests/ that holds tests is in exactly one of the two (a test pins it);
@@ -55,6 +58,15 @@
 #   check: failed: tests (timed out after 45 seconds)
 #   check: failed: real (timed out after 300 seconds)
 #   check: failed: tests on 3.12 (timed out after 45 seconds)
+# and, once on standard error before that last line, the test the stage was in. The scratch file
+# holds one whole line while a test runs and is empty before the first test, between two tests
+# and while the tests are being found, and a line that is not whole (cut short, or holding a
+# control character) is not read as an id:
+#   active test: <the test's id, a control character shown as an escape>
+#   active test: unknown
+# Only a tests or real stage ended by its budget says either; a stage that passes, fails for another
+# reason (a failed test, a module that does not import) or has no budget (lint, format, types,
+# commits) adds nothing.
 #   check: could not run: <tool> is not installed (ruff, mypy or, for the tests, coverage); install the tools with: <command>
 #   check: could not run: Python 3.12 is not available for the second tests pass: <why>; <what would fix it>
 #   check: could not run: the real stage's <file-size|address-space> limit cannot be set, because this shell's own limit is lower; raise it (ulimit -f or -v) or start a shell without it
@@ -158,11 +170,38 @@ unsettable="the real stage's %s limit cannot be set, because this shell's own li
 }
 
 output=$(mktemp) || exit 2
+marker=
 ran=0
 skipped=0
 counted=no
 incomplete=no
-trap 'rm -f "$output"' EXIT
+trap 'rm -f "$output" "$marker"' EXIT
+
+# The descriptor the tests and real stages hold the marker on. It is written as 9 in the
+# redirection in stage() (the shell cannot take it from a variable there); a test holds that the
+# two agree.
+MARKER_FD=9
+
+# Prints the id the marker holds when the whole file is one line, ending in a newline and holding
+# no other control character; otherwise it prints nothing. A line cut short, or with a control
+# character or a NUL in it, is not read as the name of a test.
+current_test() {
+    [ -f "$1" ] || return 0
+    total=$(LC_ALL=C wc -c <"$1")
+    shown=$(LC_ALL=C tr -d '[:cntrl:]' <"$1" | LC_ALL=C wc -c)
+    [ "$shown" -gt 0 ] && [ "$((total - shown))" -eq 1 ] && [ "$(tail -c 1 "$1" | wc -l)" -eq 1 ] ||
+        return 0
+    head -n 1 "$1"
+}
+
+# The extra line a stage's failure gets on standard error, from its exit code, its name and the
+# id current_test printed (nothing when it printed none): the id for a tests or real stage ended
+# by its budget (exit code 124), "unknown" when there is no id, and nothing in any other case.
+active_test_line() {
+    [ "$1" -eq 124 ] || return 0
+    case "$2" in tests | real) ;; *) return 0 ;; esac
+    echo "active test: ${3:-unknown}"
+}
 
 # Adds this stage's unittest runs to the totals: "Ran 12 tests in 0.1s" and, after a run with
 # skips, "OK (skipped=3)" (one pair per unittest run; the real stage makes two).
@@ -186,8 +225,21 @@ stage() {
     shift 2
     # $on is empty for the first pass and " on 3.12" for the second, whose run is not counted.
     label="$name$on"
-    "$@" >"$output" 2>&1
-    code=$?
+    current=
+    case "$name" in
+        tests | real)
+            marker=$(mktemp) || exit 2
+            "$@" >"$output" 2>&1 9<>"$marker"
+            code=$?
+            [ "$code" -eq 124 ] && current=$(current_test "$marker")
+            rm -f "$marker"
+            marker=
+            ;;
+        *)
+            "$@" >"$output" 2>&1
+            code=$?
+            ;;
+    esac
     if [ "$code" -eq 0 ]; then
         echo "$label: passed"
         if [ -z "$on" ]; then
@@ -197,6 +249,7 @@ stage() {
     fi
     echo "$label: failed"
     cat "$output" >&2
+    active_test_line "$code" "$name" "$current" >&2
     case "$name" in
         format) echo "check: failed: format; fix it with: ./checks/all.sh --fix" ;;
         tests | real)
@@ -228,12 +281,12 @@ stage types 0 "$PYTHON" -m mypy
 # The two folders run in one command, so the one budget covers both.
 # A function so that the folder is named once (a test holds that each folder is in one stage).
 tests_stage() {
-    stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$1" -m unittest discover -s tests/by_value -t tests
+    stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$1" checks/stage_tests.py "$MARKER_FD" unittest discover -s tests/by_value -t tests
 }
 tests_stage "$PYTHON"
 stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c \
-    'ulimit -f "$1" && ulimit -v "$2" && "$0" -m unittest discover -s tests/command -t tests && "$0" -m unittest discover -s tests/boundary -t tests' \
-    "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB"
+    'ulimit -f "$1" && ulimit -v "$2" && "$0" checks/stage_tests.py "$3" unittest discover -s tests/command -t tests && "$0" checks/stage_tests.py "$3" unittest discover -s tests/boundary -t tests' \
+    "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB" "$MARKER_FD"
 
 # The second pass, on Python 3.12. Every failure to get 3.12 is a refusal, never a skip.
 no312() {
