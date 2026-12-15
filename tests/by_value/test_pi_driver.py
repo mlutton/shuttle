@@ -360,6 +360,8 @@ class ACompactionIsAModelCall(Reading):
         self.assertEqual(self.tokens(lines), (pairs.value(11), pairs.value(4), pairs.value(0)))
 
     def test_a_compaction_that_is_not_whole_leaves_every_count_cannot_tell(self):
+        """Every row of the loop pins the answer the driver gave before compactions were listed;
+        only the bad-number row after it is new behaviour."""
         held = {"usage": usage(1, 1, 1, 1)}
         no_aborted = {"type": "compaction_end", "willRetry": False, "result": held}
         no_retry = {"type": "compaction_end", "aborted": False, "result": held}
