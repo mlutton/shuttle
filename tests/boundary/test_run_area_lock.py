@@ -19,6 +19,7 @@ from shuttle.core import boundary, run_area, scope_names, sweep
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
+pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
 
 # Says what the executor sees of the area's surroundings (on the pipe in argument 1), then waits
@@ -65,8 +66,7 @@ class TheLockOfARun(RealRunInItsOwnTemporaryFolder):
         up, go = self.pipe("up"), self.pipe("go")
         script = self.script("reports.py", REPORTS_WHAT_IT_SEES_AND_WAITS)
         proc = self.start(self.document(script, [up, go]), variables=self.variables)
-        with open(up) as f:
-            seen = ast.literal_eval(f.read())
+        seen = ast.literal_eval(pipe_wait.read_until_closed(up).decode())
         area = run_area.area_name(self.run_part())
         self.assertEqual(self.names_in_the_temporary_folder(), [area, area + ".lock"])
         lock = os.path.join(self.temporary, area + ".lock")
@@ -89,8 +89,7 @@ class TheLockOfARun(RealRunInItsOwnTemporaryFolder):
         up, go = self.pipe("up"), self.pipe("go")
         script = self.script("reports.py", REPORTS_WHAT_IT_SEES_AND_WAITS)
         proc = self.start(self.document(script, [up, go]), variables=self.variables)
-        with open(up) as f:
-            f.read()
+        pipe_wait.read_until_closed(up)
         proc.kill()
         proc.communicate()
         area = run_area.area_name(self.run_part())
@@ -118,8 +117,7 @@ class ARunThatStartsAfterAShuttleWasKilled(RealRunInItsOwnTemporaryFolder):
         up, go = self.pipe(f"up-{request_id}"), self.pipe(f"go-{request_id}")
         script = self.script("reports.py", REPORTS_WHAT_IT_SEES_AND_WAITS)
         proc = self.start(self.document(script, [up, go], request_id), variables=self.variables)
-        with open(up) as f:
-            f.read()
+        pipe_wait.read_until_closed(up)
         proc.kill()
         proc.communicate()
         return run_area.area_name(self.run_part(request_id))
@@ -206,8 +204,7 @@ class ARunThatIsAliveWhileAnotherStarts(RealRunInItsOwnTemporaryFolder):
         up, go = self.pipe("up"), self.pipe("go")
         script = self.script("reports.py", REPORTS_WHAT_IT_SEES_AND_WAITS)
         first = self.start(self.document(script, [up, go], "r-1"), variables=self.variables)
-        with open(up) as f:
-            f.read()
+        pipe_wait.read_until_closed(up)
         area = run_area.area_name(self.run_part("r-1"))
         self.assertEqual(self.names_in_the_temporary_folder(), [area, area + ".lock"])
         quick = self.script("quick.py", QUICK)

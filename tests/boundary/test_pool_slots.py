@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
+pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
 
 # The second pipe is opened for reading and writing so that the stand-in never sees an end of file.
@@ -57,8 +58,7 @@ class APoolOfOneRun(real_run.RealRun):
         return self.start_a_stand_in_tool(doc, script, self.variables), up, go
 
     def is_up(self, up):
-        with open(up) as f:
-            return json.load(f)
+        return json.loads(pipe_wait.read_until_closed(up))
 
     def finish(self, proc):
         stdout, stderr = proc.communicate(timeout=120)

@@ -17,6 +17,7 @@ from shuttle.core import boundary, scope_names
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
+pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
 real_place = importlib.import_module("rehearsal.real_place")
 
@@ -47,12 +48,9 @@ time.sleep(600)
 
 
 def read_bytes(path, count):
-    """Block until `count` bytes have come through the pipe at `path`."""
-    got = b""
-    while len(got) < count:
-        with open(path, "rb") as f:
-            got += f.read()
-    return got
+    """Block until `count` bytes have come through the pipe at `path`, or fail the test when the
+    wait's budget is spent."""
+    return pipe_wait.read_count(path, count)
 
 
 def let_go(path, count):
@@ -132,8 +130,7 @@ class UnitsOfTheOldNamesHeldByAnotherUser(real_run.RealRun):
             + ["-p", "TimeoutStopSec=100ms", sys.executable, script, up]
         )
         self.addCleanup(self.let_go_of, name, holder)
-        with open(up) as f:
-            f.read()  # blocks until the holder is running
+        pipe_wait.read_until_closed(up)  # blocks until the holder is running
         if how == "failed":
             subprocess.run(["systemctl", "--user", "stop", f"{name}.scope"], check=True)
         return holder
