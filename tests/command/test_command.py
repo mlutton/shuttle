@@ -646,7 +646,10 @@ class CommandSeam(unittest.TestCase):
         printed = flat(json.loads("\n".join(lines[1:-1])))
         self.assertEqual(printed["ending"]["ending"], "ended_by_itself")
         self.assertIn("not written", stderr)
-        self.assertEqual(os.listdir(self.records), ["req-1.request.json"])
+        # the request record is unclosed and its liveness file stays, with its lock let go
+        self.assertEqual(
+            sorted(os.listdir(self.records)), ["req-1.liveness.json", "req-1.request.json"]
+        )
 
 
 if __name__ == "__main__":

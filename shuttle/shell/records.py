@@ -121,6 +121,10 @@ def write_stop_record(
     return _put_whole(world, stop_path(records_location, request_id), record, note)
 
 
+def liveness_path(records_location: str, request_id: str) -> str:
+    return decisions.join_path(records_location, decisions.record_name(request_id, "liveness"))
+
+
 def read_record(world: Operations, path: str) -> dict[str, Any]:
     data: dict[str, Any] = json.loads(world.files.read(path).decode("utf-8"))
     return data

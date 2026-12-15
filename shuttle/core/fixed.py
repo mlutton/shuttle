@@ -131,8 +131,7 @@ TICKET_CHARACTERS = ID_CHARACTERS + "./#:"
 TICKET_LENGTH = 128
 
 # The kinds of record that live beside each other under one request id. A run writes the request
-# and outcome records and the stop form writes the stop record; the liveness file has its name
-# reserved here and nothing more is defined for it.
+# and outcome records, the stop form writes the stop record, and a run holds the liveness file.
 RECORD_KINDS = ("request", "outcome", "stop", "liveness")
 
 ENDINGS = (

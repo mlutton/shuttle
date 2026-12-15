@@ -54,6 +54,7 @@ from shuttle.shell import (
     input_checks,
     inside_area,
     launch_executor,
+    liveness,
     move_kept_files,
     opening_fingerprint,
     own_commits,
@@ -157,6 +158,35 @@ def _note_on_standard_error(state: RunState) -> Callable[[str], None]:
     return note
 
 
+def _settle_what_is_stale(state: RunState, folder: str, request_id: str) -> None:
+    """Close a run of the same id that was killed, so its liveness file does not refuse this one.
+    Whatever goes wrong here is left to the retry, which then refuses as the claim does."""
+    world = state["world"]
+    try:
+        world.files.hold_walked_folder(folder)
+    except (ValueError, OSError):
+        return
+    try:
+        liveness.settle(world, folder, request_id)
+    except OSError:
+        pass  # the file stays; the second make is refused
+    finally:
+        world.files.release_held(folder)
+
+
+def _make_the_liveness_file(state: RunState, folder: str, request_id: str) -> None:
+    """Make and lock `<id>.liveness.json` just before the claim, the way the run area's lock is
+    made. A name that is taken is settled once (a run of this id that was killed leaves its file
+    with a free lock) and made again; a second refusal is the claim's `used`."""
+    world, path = state["world"], records.liveness_path(folder, request_id)
+    try:
+        world.files.create_lock(path)
+    except FileExistsError:
+        _settle_what_is_stale(state, folder, request_id)
+        world.files.create_lock(path)
+    state["liveness_made"] = True
+
+
 def step_claim_request_id(state: RunState) -> None:
     facts, source, world = state["facts"], header_source_of(state), state["world"]
     # The request record's id is the run's own part of every scope name it makes: the record
@@ -174,6 +204,7 @@ def step_claim_request_id(state: RunState) -> None:
         )
         return
     try:
+        _make_the_liveness_file(state, source["records_location"], source["request_id"])
         records.claim_request_record(
             state["world"],
             source["records_location"],
@@ -427,6 +458,7 @@ def conclude_run(state: RunState) -> Conclusion:
                 "receipt_text": json.dumps(receipt, indent=2, default=str),
             }
         )
+    state["outcome_written"] = True
     return decisions.conclude(
         {"kind": "written", "decision": decision, "path": path, "receipt": receipt}
     )
@@ -629,6 +661,25 @@ def _clean_up(state: RunState) -> None:
         state["stand_ins"]["teardown"] = tear_down.remove(state)
     if "conclusion" not in state:  # the last step did not run, or did not finish
         state["conclusion"] = conclude_run(state)
+    _let_go_of_the_liveness_file(state)
+
+
+def _let_go_of_the_liveness_file(state: RunState) -> None:
+    """After the outcome record is in place, remove the liveness file this run made, and let its
+    lock go. When no outcome record was written but a request record was, the file stays with its
+    lock released, so a later `status` closes the run as lost, which is true."""
+    if not state.get("liveness_made"):
+        return
+    remove = bool(state.get("outcome_written")) or state["facts"].get("id_claim") != "ok"
+    source = header_source_of(state)
+    folder, request_id = source["records_location"], source["request_id"]
+    try:
+        state["world"].files.release_lock(records.liveness_path(folder, request_id), remove)
+    except Exception as error:  # nothing here may change the ending or the exit code
+        state["err"].write(
+            f"shuttle: the liveness file could not be removed ({type(error).__name__}); a later "
+            "status or sweep will clear it\n"
+        )
 
 
 def _print_the_conclusion(state: RunState) -> int:

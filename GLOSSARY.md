@@ -73,8 +73,12 @@ _Avoid_: clean-up or tidy (the tear-down removes a run's own area)
 A file `<request id>.stop.json` that the stop form puts beside a request record. A run that finds it ends as it does for a signal, with reason `stop_record`. The form kills nothing and the run decides when it sees the file.
 _Avoid_: stop file or kill (a stop record asks, the run ends itself)
 
+**Liveness file**:
+A file `<request id>.liveness.json` that a run makes in the records folder just before it claims its request id and keeps locked until its outcome record is in place. It holds nothing that is read; only the lock says the run's Shuttle is alive. One left with a free lock and no outcome record is a run that was killed: the status form closes it with a late outcome record, ending `execution_failed`, reason `lost`. It is not the lock beside a run area, which the sweep reads.
+_Avoid_: heartbeat or pid file (nothing is written to it or read from it)
+
 **Record**:
-A file Shuttle writes about one run: a request record, an outcome record, or the stop record the stop form adds.
+A file Shuttle writes about one run: a request record, an outcome record, the stop record the stop form adds, or the late outcome record the status form writes for a run that was killed.
 
 **Kept file**:
 A file Shuttle copies out of the run area into the records folder, unedited (as the file stands when it is copied), before the tear-down removes the area, named `<request id>.<what>.kept`: the executor's statement, its standard output, its standard error, the final message its tool left and the session record its tool wrote (when there is exactly one). The receipt says where each was kept and its hash. Nothing is removed from a kept file, so it can hold anything the executor printed.

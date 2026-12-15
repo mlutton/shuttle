@@ -17,6 +17,7 @@ from shuttle.core import (
     pools,
     refusals,
     statement_shape,
+    status,
     stop,
     tokens,
 )
@@ -34,6 +35,7 @@ from shuttle.core.shapes import (
     Facts,
     HeaderSource,
     Outcome,
+    OutcomeRecord,
     Pair,
     ProgramLook,
     Receipt,
@@ -759,10 +761,7 @@ def parse_command_line(argv: Sequence[str]) -> dict[str, str]:
     if argv and argv[0] == "stop":
         return stop.parse_form(argv[1:])
     if argv and argv[0] == "status":
-        return {
-            "refusal": "shuttle: the status form is not built yet; only 'run', 'check', 'usage' "
-            "and 'stop' exist"
-        }
+        return status.parse_form(argv[1:])
     return {"refusal": _USAGE_LINE}
 
 
@@ -1415,6 +1414,28 @@ def minimal_receipt(decision: Mapping[str, object]) -> Receipt:
         "executor_driver": _driver_group_of(unknown),
         "executor": _executor_group_all(unknown),
     }
+
+
+def late_outcome_record(request_header: RecordHeader, record_id: str, time: str) -> OutcomeRecord:
+    """The outcome record a status form or a sweep writes for a run that was killed: the request
+    record's header with the outcome type, a new id, the time and the current record version, the
+    ending `execution_failed` with reason `lost`, the failed step and every other field `cannot
+    tell`. It is an ordinary outcome record and it ends nothing."""
+    receipt = minimal_receipt(
+        {
+            "ending": "execution_failed",
+            "reason": "lost",
+            "failed_step": fixed.CANNOT_TELL,
+        }
+    )
+    header: RecordHeader = {
+        **request_header,
+        "record_type": "outcome",
+        "record_id": record_id,
+        "time": time,
+        "record_version": fixed.RECORD_VERSION,
+    }
+    return {"header": header, "receipt": receipt}
 
 
 # The ending group's own "nothing" and "cannot tell" are states, never the word held as a value.
