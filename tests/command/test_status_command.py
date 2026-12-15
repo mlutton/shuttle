@@ -101,7 +101,8 @@ class TheStatusCommandOverARecordsFolder(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "running\n", ""))
         self.assertEqual(self.listing(), ["inj-1.liveness.json", "inj-1.request.json"])
 
-    def test_it_removes_nothing_in_the_temporary_folder(self):
+    def test_unchanged_it_removes_nothing_in_the_temporary_folder(self):
+        """Pins behaviour that does not change: the status form is no sweep of run areas."""
         with open(self.path("inj-1.liveness.json"), "wb"):
             pass
         area = os.path.join(self.temporary, "shuttle-stale-area")
@@ -140,7 +141,7 @@ class TheStatusCommandOverARecordsFolder(unittest.TestCase):
                 before = self.listing()
                 done = self.status(*arguments)
                 self.assertEqual((done.returncode, done.stdout), (1, ""))
-                self.assertTrue(done.stderr.startswith("shuttle: "), done.stderr)
+                self.assertRegex(done.stderr, r"^shuttle: (status|usage): ")
                 self.assertEqual(len(done.stderr.splitlines()), 1, done.stderr)
                 self.assertEqual(self.listing(), before)
 
