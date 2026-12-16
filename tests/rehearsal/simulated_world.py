@@ -1294,10 +1294,11 @@ class SimulatedWorld:
             raise OSError("git cannot say whether the reference is there")
         return any(name == reference or name.startswith(f"{reference}/") for name in self.refs)
 
-    def _branch_tips(self, place, environment):
+    def _branch_tips(self, place, environment, seconds):
         """Each branch of the place and its commit: the place's `refs`, as the scene set them. A
-        place marked `refs_unreadable` is one git cannot answer for."""
-        self._enter("git.branch_tips", place, dict(environment))
+        place marked `refs_unreadable` is one git cannot answer for. `seconds` is recorded in the
+        call and nothing more: the world keeps no time for git, a test makes it raise."""
+        self._enter("git.branch_tips", place, dict(environment), seconds)
         held = self.places.get(place)
         if held is None or held.get("refs_unreadable"):
             raise OSError("git cannot list the branches")
@@ -1321,12 +1322,13 @@ class SimulatedWorld:
             raise OSError("git cannot list the branches")
         return [name for name in names if name in held.get("symbolic", [])]
 
-    def _update_ref(self, place, environment, reference, new, old):
+    def _update_ref(self, place, environment, reference, new, old, seconds):
         """The one write of delivery: the place's `refs`, with the old value checked as git checks
         it (the empty value means the branch must not be there). A branch that cannot be made
         beside one that is there (`shuttle` and `shuttle/r-1`) is refused, as git refuses it; the
-        place may be marked `write_fails`, as a repository git cannot write to."""
-        self._enter("git.update_ref", place, dict(environment), reference, new, old)
+        place may be marked `write_fails`, as a repository git cannot write to. `seconds` is
+        recorded in the call and nothing more."""
+        self._enter("git.update_ref", place, dict(environment), reference, new, old, seconds)
         if not reference.startswith("refs/heads/") or not re.fullmatch(
             r"[0-9a-f]{40}|[0-9a-f]{64}", new
         ):

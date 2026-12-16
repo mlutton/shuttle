@@ -96,10 +96,10 @@ CALLS = {
     "git.commits_beyond": ("/place", {}, ["a" * 40]),
     "git.commit_paths": ("/place", {}, "a" * 40),
     "git.freeze_reference_there": ("/place", {}, "refs/shuttle/freeze/r-1"),
-    "git.branch_tips": ("/place", {}),
+    "git.branch_tips": ("/place", {}, None),
     "git.checked_out_branches": ("/place", {}),
     "git.symbolic_branches": ("/place", {}, ["work"]),
-    "git.update_ref": ("/place", {}, "refs/heads/work", "a" * 40, ""),
+    "git.update_ref": ("/place", {}, "refs/heads/work", "a" * 40, "", None),
     "git.freeze": (
         [
             "systemd-run",

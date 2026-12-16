@@ -395,6 +395,24 @@ class TheWritesToTry(unittest.TestCase):
                 self.assertEqual(delivery.old_value("shuttle/r-1", reason, tips, OPENING), "")
 
 
+class TheTimeOfTheStep(unittest.TestCase):
+    def test_time_left_is_the_limit_less_the_time_taken_and_never_below_zero(self):
+        limit = fixed.DELIVERY_LIMIT_SECONDS
+        self.assertEqual(delivery.time_left(0.0), limit)
+        self.assertEqual(delivery.time_left(limit / 4), limit - limit / 4)
+        self.assertEqual(delivery.time_left(limit), 0.0)
+        self.assertEqual(delivery.time_left(limit * 3), 0.0)
+
+    def test_a_delivery_not_confirmed_is_not_ok_names_its_limit_and_carries_no_branch(self):
+        result = delivery.not_confirmed(3.5)
+        self.assertIs(result["ok"], False)
+        self.assertEqual(result["duration_seconds"], 3.5)
+        self.assertIn(f"within {fixed.DELIVERY_LIMIT_SECONDS:g} seconds", result["problem"])
+        self.assertIn("may or may not", result["problem"])
+        for key in ("delivered", "branch", "branch_reason"):
+            self.assertNotIn(key, result)
+
+
 class TheStepResults(unittest.TestCase):
     def test_nothing_delivered_is_empty_values_and_ok(self):
         self.assertEqual(

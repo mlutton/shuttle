@@ -870,7 +870,9 @@ class EnvironmentOperations:
 
 
 class LimitPassed(Exception):
-    """What an operation of a world made for a bounded phase raises once the phase's limit has passed."""
+    """What an operation of a world raises once its limit has passed: an operation of a world made
+    for a bounded phase, and a git operation given seconds that ran out (it has tried to stop git's
+    process group by then)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -996,8 +998,8 @@ class GitOperations:
         [str, Mapping[str, str], str], bool
     ]  # (place, environment, reference under `refs/shuttle/freeze/`): whether the repository holds that exact reference or one below its name. Looks only; OSError when git cannot answer, ValueError for a name not under that prefix
     branch_tips: Callable[
-        [str, Mapping[str, str]], dict[str, str]
-    ]  # (place, environment): each branch of the repository (its name without `refs/heads/`) and the commit it leads to. Looks only; OSError when git cannot answer or answers in a shape not asked for
+        [str, Mapping[str, str], float | None], dict[str, str]
+    ]  # (place, environment, seconds): each branch of the repository (its name without `refs/heads/`) and the commit it leads to. Looks only; OSError when git cannot answer or answers in a shape not asked for. `seconds` bounds the call (None: no bound): git is stopped when it passes and LimitPassed is raised
     symbolic_branches: Callable[
         [str, Mapping[str, str], Sequence[str]], list[str]
     ]  # (place, environment, branch names): which of them are links to another branch (`git symbolic-ref`), a link that leads nowhere included, which a listing leaves out. Looks only; ValueError for a name that is not a branch name to ask about, OSError when git cannot answer
@@ -1005,8 +1007,8 @@ class GitOperations:
         [str, Mapping[str, str]], list[str]
     ]  # (place, environment): the branches checked out in any working copy of the place's repository, the place itself included, without those git marks prunable (a working copy gone from disk). Looks only; OSError when git cannot answer
     update_ref: Callable[
-        [str, Mapping[str, str], str, str, str], None
-    ]  # (place, environment, reference, new commit, old value): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a branch that is a link to another is refused, so it is neither written through nor replaced. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
+        [str, Mapping[str, str], str, str, str, float | None], None
+    ]  # (place, environment, reference, new commit, old value, seconds): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a branch that is a link to another is refused, so it is neither written through nor replaced. `seconds` bounds both git calls together (None: no bound): past it git's process group is stopped (the stop signal, a grace, the kill) and LimitPassed is raised, and the branch is then untouched or at the new commit, never half written. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
 
 
 class LimitsFacts(TypedDict):
