@@ -159,6 +159,9 @@ class Observed(TypedDict):
     # The tool left a final message file with at least one line, blank ones included.
     reply_given: bool
     session_ids: SessionIdFacts
+    # How many assistant replies in the event stream stopped at the output cap; 0 for a driver
+    # whose tool reports no stop reason.
+    length_stops: int
 
 
 # How a driver's tool hands over its statement: it writes a file at the statement path in the run area, or its
@@ -542,6 +545,7 @@ class RunState(TypedDict, total=False):
     # what the observing step found in the first call's event stream about its session id, the
     # calls after which the box was not seen empty, in the order they were made
     session_ids: SessionIdFacts
+    length_stops: int
     boxes_not_empty: list[str]
     statement_flow: str  # how the statement is asked for (shuttle.core.parts), once decided
     # the private folders in the records folder that hold the files of a call Shuttle itself

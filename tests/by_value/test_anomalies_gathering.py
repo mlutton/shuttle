@@ -130,6 +130,19 @@ class AStopThatCouldNotSeeTheBoxEmpty(unittest.TestCase):
         self.assertEqual(held["value"], [{"kind": "box_not_seen_empty", "call": "instruction"}])
 
 
+class TheLengthStopsFact(unittest.TestCase):
+    def gathered(self, **state):
+        base = {"world": SimpleNamespace(), "run_area": None}
+        return anomalies.gather({**base, **state}, False)["anomalies"]
+
+    def test_the_count_the_run_kept_is_carried_into_the_entry(self):
+        self.assertEqual(
+            self.gathered(length_stops=2), [{"kind": "reply_stopped_at_length", "count": 2}]
+        )
+        self.assertEqual(self.gathered(length_stops=0), [])
+        self.assertEqual(self.gathered(), [])
+
+
 class TheCommandDriver(unittest.TestCase):
     def test_names_no_session(self):
         from shuttle.core.drivers import command

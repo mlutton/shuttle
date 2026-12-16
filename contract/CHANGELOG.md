@@ -4,6 +4,17 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 20, exit codes 1
+
+A new kind of entry in the receipt's `anomalies` list: `reply_stopped_at_length`, with the fact
+`count`, how many assistant replies in the instruction call's event stream stopped at the output
+cap. Only the pi driver makes it. It records and does not judge: no ending, reason, statement, exit
+code or other field changes because of it. What a caller must do:
+
+- **Accept record version 20.** The request document is unchanged.
+- **Accept the new kind** in `anomalies` (the schema lists it); a reader that took the list for the
+  seven earlier kinds must not reject an eighth.
+
 ## input 5, record 19, exit codes 1: a reused request id is refused
 
 No shape changed and no version rose. A request whose id already has its closing reference,

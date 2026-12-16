@@ -17,7 +17,7 @@ OLDEST_INPUT_VERSION = 2
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 19
+RECORD_VERSION = 20
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -90,6 +90,7 @@ ANOMALY_KINDS = {
     "statement_file_left_by_first_call": "path",  # likewise
     "two_session_ids": "count",  # how many `thread.started` lines the stream holds
     "session_id_not_shaped_like_one": "count",  # likewise
+    "reply_stopped_at_length": "count",  # assistant replies of the instruction call that hit the cap
     "box_not_seen_empty": "call",  # one of ANOMALY_CALLS
     "child_not_started_by_the_scope_module": "command",  # its command line, cut at a fixed length
     # Said once for a kind that has more entries than ANOMALY_LIMIT: `count` is how many of that

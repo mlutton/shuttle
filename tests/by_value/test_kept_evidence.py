@@ -72,8 +72,8 @@ class TheNamesAndTheReading(unittest.TestCase):
             with self.subTest(kind=kind, named=named, found=found):
                 self.assertEqual(evidence.what_to_do(kind, named, found), done)
 
-    def test_the_record_version_is_nineteen(self):
-        self.assertEqual(fixed.RECORD_VERSION, 19)
+    def test_the_record_version_is_twenty(self):
+        self.assertEqual(fixed.RECORD_VERSION, 20)
 
 
 class TheRunKeepsWhatTheExecutorPrinted(unittest.TestCase):

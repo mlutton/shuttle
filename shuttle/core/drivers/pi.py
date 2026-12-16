@@ -285,6 +285,9 @@ class _Events:
         self.assistants = 0
         self.compactions = 0
         self.compacting = False
+        self.length_stops = (
+            0  # assistant replies that stopped at the output cap, among the lines read
+        )
         self.tools = 0
         self.sums: dict[str, int | None] = {name: 0 for name in _COUNTS}
 
@@ -344,6 +347,8 @@ class _Events:
             self.broken = True  # model work done inside a tool, which the sums leave out
         if message["role"] != "assistant":
             return
+        if message.get("stopReason") == "length":
+            self.length_stops += 1
         usage = message.get("usage")
         if message.get("stopReason") not in _FINISHED or not isinstance(usage, dict):
             self.broken = True
@@ -375,11 +380,13 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
     unknown = pairs.cannot_tell()
     tokens: dict[str, Pair] = {name: unknown for name in _COUNTS}
     activity = unknown
+    length_stops = 0
     if saved["events"] is not None:
         events = _Events()
         for line, cut in saved["events"]:
             events.add(line, cut)
         tokens, activity = events.tokens(), events.activity()
+        length_stops = events.length_stops
     group: ExecutorDriverGroup = {
         "executor_driver_name": pairs.value(NAME),
         "executor_driver_version": pairs.value(VERSION),
@@ -407,4 +414,5 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "group": group,
         "reply_given": False,
         "session_ids": {"named": 0, "differ": False, "unshaped": False},
+        "length_stops": length_stops,
     }

@@ -373,6 +373,7 @@ def step_observe(state: RunState) -> None:
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)
     state["executor_driver_observations"] = observed["group"]
     state["session_ids"] = observed["session_ids"]
+    state["length_stops"] = observed["length_stops"]
     setup_id = state.get("setup_session_id")
     if setup_id is not None:  # the calls of one session: the stream of each says what it says
         named = observed["group"]["session_id"]

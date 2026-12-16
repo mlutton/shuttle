@@ -398,6 +398,33 @@ class ACompactionIsAModelCall(Reading):
         )
 
 
+class TheRepliesThatStoppedAtTheOutputCap(Reading):
+    def length_stops(self, lines):
+        return self.observe(lines)["length_stops"]
+
+    def test_every_assistant_reply_that_stopped_at_length_is_counted(self):
+        self.assertEqual(self.length_stops(stream()), 1)  # the helper's stream holds one
+        others = [ended(reply(stop)) for stop in ("stop", "toolUse", "error")]
+        no_cap = [line(type="agent_start"), *others, SETTLED]
+        self.assertEqual(self.length_stops(no_cap), 0)
+        self.assertEqual(self.length_stops(stream(ended(reply("length")))), 2)
+        not_assistant = [
+            ended({"role": "toolResult", "stopReason": "length"}),
+            ended({"role": "user", "stopReason": "length"}),
+        ]
+        self.assertEqual(self.length_stops(stream(*not_assistant)), 1)
+
+    def test_a_stream_with_a_line_that_is_not_whole_still_counts_the_length_stops_it_read(self):
+        lines = [(b"[1, 2]\n", False), ended(reply("length")), SETTLED]
+        got = self.observe(lines)
+        self.assertEqual(got["length_stops"], 1)
+        self.assertEqual(tuple(got["group"][name] for name in COUNTS), (UNKNOWN,) * 3)
+
+    def test_no_stream_counts_zero(self):
+        saved = {"events": None, "last_message": None, "session_record": None}
+        self.assertEqual(self.driver.observe(SETTINGS, saved)["length_stops"], 0)
+
+
 class ARowThatFailsLeavesEveryCountCannotTell(Reading):
     def assert_cannot_tell(self, rows):
         for label, lines in rows.items():
