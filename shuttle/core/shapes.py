@@ -871,8 +871,8 @@ class EnvironmentOperations:
 
 class LimitPassed(Exception):
     """What an operation of a world raises once its limit has passed: an operation of a world made
-    for a bounded phase, and a git operation given seconds that ran out (it has stopped what it
-    started by then)."""
+    for a bounded phase, and a git operation given seconds that ran out (it has tried to stop git's
+    process group by then)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1008,7 +1008,7 @@ class GitOperations:
     ]  # (place, environment): the branches checked out in any working copy of the place's repository, the place itself included, without those git marks prunable (a working copy gone from disk). Looks only; OSError when git cannot answer
     update_ref: Callable[
         [str, Mapping[str, str], str, str, str, float | None], None
-    ]  # (place, environment, reference, new commit, old value, seconds): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a branch that is a link to another is refused, so it is neither written through nor replaced. `seconds` bounds both git calls together (None: no bound): past it git and what it started are stopped and LimitPassed is raised, and the branch is then untouched or at the new commit, never half written. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
+    ]  # (place, environment, reference, new commit, old value, seconds): the one write of delivery, `git update-ref --no-deref`, which makes the reference lead to the new commit only when it leads to the old value now (the empty value means that it must not exist); a branch that is a link to another is refused, so it is neither written through nor replaced. `seconds` bounds both git calls together (None: no bound): past it git's process group is stopped (the stop signal, a grace, the kill) and LimitPassed is raised, and the branch is then untouched or at the new commit, never half written. ValueError for a reference not under `refs/heads/` or a value that is not a commit id (or empty, for the old value); OSError when git cannot be run or refuses the write
 
 
 class LimitsFacts(TypedDict):
