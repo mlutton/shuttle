@@ -8,9 +8,11 @@ the script go on. The choice of branch is a table in tests/by_value/test_deliver
 the simulated world is in tests/by_value/test_delivery_step.py.
 """
 
+import contextlib
 import importlib
 import os
 import select
+import signal
 import stat
 import sys
 import tempfile
@@ -458,15 +460,15 @@ echo $$ >> "{pids}"
 {before}
 {ignore}
 {hold}
-sleep 5 &
+sleep 20 &
 echo $! >> "{pids}"
 {after}
 """
 
 
 class TheGitCallsWithALimit(unittest.TestCase):
-    """The real operations given seconds, against a `git` that does not answer. The script waits
-    5 seconds, so a bound that does nothing ends each test and does not hang it."""
+    """The real operations given seconds, against a `git` that does not answer. The script's
+    child waits 20 seconds, longer than any stop here takes, so a stop that misses it is seen."""
 
     LIMIT_SECONDS = 0.5
 
@@ -476,6 +478,7 @@ class TheGitCallsWithALimit(unittest.TestCase):
         self.folder = os.path.join(os.path.realpath(self._tmp.name), "bin")
         os.mkdir(self.folder)
         self.pids = os.path.join(os.path.realpath(self._tmp.name), "pids")
+        self.addCleanup(self.end_what_is_left)
         self.environment = git_place.git_environment(self.folder + os.pathsep + os.environ["PATH"])
         self.first = "a" * 40
 
@@ -488,6 +491,13 @@ class TheGitCallsWithALimit(unittest.TestCase):
                 )
             )
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+    def end_what_is_left(self):
+        """A bound that does nothing leaves the script's processes; they are ended here by id."""
+        if os.path.exists(self.pids):
+            for process in self.recorded():
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(process, signal.SIGKILL)
 
     def recorded(self):
         with open(self.pids) as lines:
