@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 flat = importlib.import_module("rehearsal.receipts").flat
 pipe_wait = importlib.import_module("rehearsal.pipe_wait")
 real_run = importlib.import_module("rehearsal.real_run")
+caller_environment = importlib.import_module("rehearsal.caller_environment")
 
 # Says what the executor sees of the area's surroundings (on the pipe in argument 1), then waits
 # for one byte on the pipe in argument 2, which it opens for reading and writing so that it never
@@ -40,6 +41,19 @@ except OSError:
 go = os.open(sys.argv[2], os.O_RDWR)  # before it says it is up, so the byte let through stays
 with open(sys.argv[1], "w") as up:
     up.write(repr(seen))
+os.read(go, 1)
+"""
+
+
+PRINTS_TO_BOTH_AND_WAITS = r"""
+import os, sys
+sys.stdout.write("OUT-MARKER\n")
+sys.stdout.flush()
+sys.stderr.write("ERR-MARKER\n")
+sys.stderr.flush()
+go = os.open(sys.argv[2], os.O_RDWR)
+with open(sys.argv[1], "w") as up:
+    up.write("up")
 os.read(go, 1)
 """
 
@@ -154,6 +168,56 @@ class ARunThatStartsAfterAShuttleWasKilled(RealRunInItsOwnTemporaryFolder):
         self.assertEqual(
             (ending["ending"], ending["reason"], ending["failed_step"]),
             ("ended_by_itself", "none", "none"),
+        )
+
+    def test_keeps_nothing_of_what_the_killed_run_printed_and_its_late_record_cannot_tell(self):
+        # The files are moved after the executor, so a Shuttle killed before that has moved none.
+        # What the executor printed is in the run area until the next real run in the same
+        # temporary folder removes it, and the late `lost` record reads "cannot tell" for every
+        # kept-file field, never "none".
+        up, go = self.pipe("up"), self.pipe("go")
+        script = self.script("prints.py", PRINTS_TO_BOTH_AND_WAITS)
+        proc = self.start(self.document(script, [up, go]), variables=self.variables)
+        pipe_wait.read_until_closed(up)
+        proc.kill()
+        proc.communicate()
+        area = os.path.join(self.temporary, run_area.area_name(self.run_part()))
+        self.wait_until_the_scope_is_gone()
+        self.assertEqual(
+            sorted(os.listdir(self.records)), ["r-1.liveness.json", "r-1.request.json"]
+        )
+        for path, marker in (
+            (run_area.standard_output_path(area), "OUT-MARKER\n"),
+            (run_area.standard_error_path(area), "ERR-MARKER\n"),
+        ):
+            with open(path) as f:
+                self.assertEqual(f.read(), marker)
+        status = subprocess.run(
+            [sys.executable, "-B", "-m", "shuttle", "status", self.records, "r-1"],
+            cwd=real_run.REPO,
+            env=caller_environment.caller_environment(
+                os.environ, self.caller_home, self.temporary, None, self.variables
+            ),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            preexec_fn=self.limited,
+        )
+        self.assertEqual((status.returncode, status.stdout, status.stderr), (0, "lost\n", ""))
+        execution = self.outcome("r-1")["receipt"]["execution"]  # the pairs, not `flat`
+        kept = {name: value for name, value in execution.items() if "kept" in name}
+        for name in ("standard_output_kept", "standard_error_kept", "session_file_kept_at"):
+            self.assertIn(name, kept)
+        self.assertEqual(
+            {name: value["state"] for name, value in kept.items()},
+            {name: "cannot tell" for name in kept},
+        )
+        code, lines, err = self.run_a_quick_one_here("r-2")
+        self.assertEqual((code, lines[-1]), (0, "ended_by_itself"))
+        self.assertEqual(self.names_in_the_temporary_folder(), [])
+        self.assertEqual(
+            [n for n in os.listdir(self.records) if n.startswith("r-1.") and n.endswith(".kept")],
+            [],
         )
 
     def test_leaves_a_stale_looking_area_whose_scope_is_still_active_and_says_so(self):

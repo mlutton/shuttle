@@ -81,5 +81,5 @@ _Avoid_: heartbeat or pid file (nothing is written to it or read from it)
 A file Shuttle writes about one run: a request record, an outcome record, the stop record the stop form adds, or the late outcome record the status form writes for a run that was killed.
 
 **Kept file**:
-A file Shuttle copies out of the run area into the records folder, unedited (as the file stands when it is copied), before the tear-down removes the area, named `<request id>.<what>.kept`: the executor's statement, its standard output, its standard error, the final message its tool left and the session record its tool wrote (when there is exactly one). The receipt says where each was kept and its hash. Nothing is removed from a kept file, so it can hold anything the executor printed.
+A file Shuttle copies out of the run area into the records folder, unedited (as the file stands when it is copied), before the tear-down removes the area, named `<request id>.<what>.kept`: the executor's statement, its standard output, its standard error, the final message its tool left and the session record its tool wrote (when there is exactly one). The receipt says where each was kept and its hash. Nothing is removed from a kept file, so it can hold anything the executor printed. A run whose Shuttle was killed hard before the move has none from the run area.
 _Avoid_: log or artifact
