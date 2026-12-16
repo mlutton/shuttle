@@ -71,8 +71,9 @@ def _run(
 ) -> subprocess.CompletedProcess[bytes]:
     """Run git. With a deadline (a `time.monotonic` value) the process starts in a session of its
     own and is waited for, its output pipe included, until the deadline; past it the group is
-    stopped and LimitPassed is raised, and git's process group is gone when this returns or
-    raises. Any other error while waiting stops the group too and goes up as it is. With no deadline git is run without a bound."""
+    stopped (the stop signal, a grace, the kill, then a wait of one more grace for it to end) and
+    LimitPassed is raised. Any other error while waiting stops the group too and goes up as it
+    is. With no deadline git is run without a bound."""
     if deadline is None:
         return subprocess.run(
             list(command),
@@ -97,8 +98,9 @@ def _run(
         try:
             out, err = process.communicate(given, timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
+            ended = _stop_group(process)
             stopped = True
-            if not _stop_group(process):
+            if not ended:
                 raise LimitPassed("git passed its limit and was not stopped") from None
             raise LimitPassed("git passed its limit and was stopped") from None
         return subprocess.CompletedProcess(list(command), process.returncode, out, err)
