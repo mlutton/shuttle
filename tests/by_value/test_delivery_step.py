@@ -267,6 +267,7 @@ class ADeliveryThatRanOutOfTime(unittest.TestCase):
             ("execution_failed", "delivery_failed", "delivery"),
         )
         self.assertEqual(code[0], the_exit_code_of_an_ordinary_delivery_failure())
+        self.assertEqual(code[0], 2)
         self.assertEqual(decisions.check_receipt(whole), [])
         saw = receipt["execution"]
         for field in ("delivered", "delivery_branch", "delivery_branch_reason"):

@@ -52,8 +52,7 @@ def _wait_for_group(process: subprocess.Popen[bytes]) -> bool:
 
 def _stop_group(process: subprocess.Popen[bytes]) -> bool:
     """Stop git and whatever it started in its group: the stop signal, a grace, then the kill.
-    True when nothing of the group is left; False for one that even the kill did not end (stuck in
-    the kernel)."""
+    True when nothing of the group is left; False when it is still there after the kill."""
     if not _group_alive(process):
         return True
     _signal_group(process, signal.SIGTERM)
@@ -72,9 +71,8 @@ def _run(
 ) -> subprocess.CompletedProcess[bytes]:
     """Run git. With a deadline (a `time.monotonic` value) the process starts in a session of its
     own and is waited for, its output pipe included, until the deadline; past it the group is
-    stopped and LimitPassed is raised, and nothing the call started is running when this returns
-    or raises (except what left the group, or what the system cannot stop). Any other error while
-    waiting stops the group too and goes up as it is. With no deadline git is run without a bound."""
+    stopped and LimitPassed is raised, and git's process group is gone when this returns or
+    raises. Any other error while waiting stops the group too and goes up as it is. With no deadline git is run without a bound."""
     if deadline is None:
         return subprocess.run(
             list(command),
@@ -94,16 +92,19 @@ def _run(
         stderr=stderr,
         start_new_session=True,
     )
+    stopped = False
     try:
         try:
             out, err = process.communicate(given, timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
+            stopped = True
             if not _stop_group(process):
-                raise LimitPassed("git passed its limit and could not be stopped") from None
+                raise LimitPassed("git passed its limit and was not stopped") from None
             raise LimitPassed("git passed its limit and was stopped") from None
         return subprocess.CompletedProcess(list(command), process.returncode, out, err)
     finally:
-        _stop_group(process)
+        if not stopped:  # a group that was stopped once is not waited for twice
+            _stop_group(process)
         for pipe in (process.stdin, process.stdout, process.stderr):
             if pipe is not None:
                 pipe.close()
