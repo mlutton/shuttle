@@ -86,7 +86,7 @@ class TheTable(unittest.TestCase):
         self.assertEqual(command.launch(settings, context)["argv"], ["/usr/bin/tool", "a"])
         nothing = {"events": None, "last_message": None, "session_record": None}
         self.assertFalse(command.observe(settings, nothing)["reply_given"])
-        self.assertEqual(command.observe(settings, nothing)["length_stops"], 0)
+        self.assertEqual(command.observe(settings, nothing).get("length_stops"), 0)
 
 
 def sources_outside_the_drivers():

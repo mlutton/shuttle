@@ -469,7 +469,9 @@ class Observing(unittest.TestCase):
 
     def test_it_reads_no_stop_reason_so_no_reply_is_counted_as_cut_off(self):
         for name in ("last-message-done.txt", "last-message-question.txt"):
-            self.assertEqual(codex.observe(SETTINGS, saved(last_message=name))["length_stops"], 0)
+            self.assertEqual(
+                codex.observe(SETTINGS, saved(last_message=name)).get("length_stops"), 0
+            )
 
     def test_the_waiting_question_is_the_last_line_that_is_not_blank_and_asks(self):
         def question(text):
