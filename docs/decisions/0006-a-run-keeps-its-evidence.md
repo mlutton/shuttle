@@ -43,7 +43,7 @@ A run of three parts (see [0003](0003-one-run-is-one-session-and-a-fix-is-a-new-
 
 ## Amendment: a run killed hard keeps nothing of its run area
 
-Decided and written 2026-12-16; no code changed. A new reason, which the maintainers are to carry back to their notes.
+Decided and written 2026-12-16; no code under `shuttle/` changed. A new reason, which the maintainers are to carry back to their notes.
 
 The files are moved by one step (`move_kept_files`), after the executor has ended and before the tear-down. A Shuttle killed hard (`kill -9`, an out-of-memory kill) before that step never reaches it, so the files being kept for every ending, as the bullet above says, holds only for a run that gets that far. A kill during or after the step may find some copies already made.
 

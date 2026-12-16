@@ -45,8 +45,6 @@ os.read(go, 1)
 """
 
 
-# Prints a marker line to standard output and another to standard error, then says it is up (on the
-# pipe in argument 1) and waits for one byte on the pipe in argument 2.
 PRINTS_TO_BOTH_AND_WAITS = r"""
 import os, sys
 sys.stdout.write("OUT-MARKER\n")
@@ -173,10 +171,10 @@ class ARunThatStartsAfterAShuttleWasKilled(RealRunInItsOwnTemporaryFolder):
         )
 
     def test_keeps_nothing_of_what_the_killed_run_printed_and_its_late_record_cannot_tell(self):
-        # Pins behaviour that is unchanged: the files are moved after the executor, so a Shuttle
-        # killed before that has moved none. What the executor printed is in the run area until
-        # the next real run in the same temporary folder removes it, and the late `lost` record
-        # reads "cannot tell" for every kept-file field, never "none".
+        # The files are moved after the executor, so a Shuttle killed before that has moved none.
+        # What the executor printed is in the run area until the next real run in the same
+        # temporary folder removes it, and the late `lost` record reads "cannot tell" for every
+        # kept-file field, never "none".
         up, go = self.pipe("up"), self.pipe("go")
         script = self.script("prints.py", PRINTS_TO_BOTH_AND_WAITS)
         proc = self.start(self.document(script, [up, go]), variables=self.variables)
