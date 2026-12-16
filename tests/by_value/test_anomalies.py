@@ -145,6 +145,7 @@ class AReplyStoppedAtLength(unittest.TestCase):
         )
 
     def test_no_stop_or_no_fact_makes_no_entry(self):
+        """Pins what the base already says (no entry for 0 or a missing fact), so it is green there."""
         self.assertEqual(entries(length_stops=0), [])
         self.assertEqual(entries(), [])
 
