@@ -379,7 +379,9 @@ def freeze_reference_there(place: str, environment: Mapping[str, str], reference
     reference that is there, loose or packed, even one naming an object that is not (`show-ref`
     errors on that one), and 1 for one that is not; `for-each-ref` adds what is below the name
     and never matches a longer name (`r-10` for `r-1`). Any other exit is no answer. A reference
-    git cannot read (garbage, a symbolic one) reads absent here and is stopped by the freeze."""
+    git cannot read (garbage), and a link to a branch that is not there, read absent here and
+    are stopped by the freeze; a link to a branch that is there reads as there and is refused at
+    the start."""
     if not reference.startswith("refs/shuttle/freeze/") or any(c < " " for c in reference):
         raise ValueError("not a closing reference to ask about")
     found = _git(place, environment, "rev-parse", "--verify", "--quiet", reference)
