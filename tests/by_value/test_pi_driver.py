@@ -403,7 +403,7 @@ class TheRepliesThatStoppedAtTheOutputCap(Reading):
         return self.observe(lines).get("length_stops")
 
     def test_every_assistant_reply_that_stopped_at_length_is_counted(self):
-        self.assertEqual(self.length_stops(stream()), 1)  # the helper's stream holds one
+        self.assertEqual(self.length_stops(stream()), 1)
         others = [ended(reply(stop)) for stop in ("stop", "toolUse", "error")]
         no_cap = [line(type="agent_start"), *others, SETTLED]
         self.assertEqual(self.length_stops(no_cap), 0)

@@ -285,9 +285,7 @@ class _Events:
         self.assistants = 0
         self.compactions = 0
         self.compacting = False
-        self.length_stops = (
-            0  # assistant replies that stopped at the output cap, among the lines read
-        )
+        self.length_stops = 0
         self.tools = 0
         self.sums: dict[str, int | None] = {name: 0 for name in _COUNTS}
 
