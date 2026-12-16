@@ -3,11 +3,14 @@
 the value the branch must have, so the check and the write are one step in git; a branch that was
 moved after the run began is never overwritten. The write goes through the repository recorded
 before any executor ran, with the environment that names it, never the place's own `.git` found
-again after the executor ran.
+again after the executor ran. The whole step is bounded (`fixed.DELIVERY_LIMIT_SECONDS`): each git
+call is given the time left and stops git when it passes, so a hang cannot stop the outcome record.
 """
 
+from collections.abc import Mapping
+
 from shuttle.core import decisions, delivery, parts, place
-from shuttle.core.shapes import RunState, StepResult
+from shuttle.core.shapes import LimitPassed, Operations, RunState, StepResult
 from shuttle.shell import launch_executor, stop_record
 
 
@@ -37,11 +40,44 @@ def deliver(state: RunState) -> StepResult:
     )
     where = state["repository"]["work_tree"]
     try:
-        tips: dict[str, str] | None = world.git.branch_tips(where, environment)
+        written = _write(world, where, environment, chosen, request_id, (opening, closing), started)
+    except LimitPassed:
+        return delivery.not_confirmed(world.clock.now() - started)
+    if written is None:
+        tried = delivery.attempts(chosen, request_id)
+        return delivery.not_delivered([name for name, _ in tried], world.clock.now() - started)
+    return delivery.delivered(closing, *written, world.clock.now() - started)
+
+
+def _seconds_left(world: Operations, started: float) -> float:
+    """The time the step has left, for the next git call. With none left the call is not made:
+    the step is as if the call had passed its limit."""
+    left = delivery.time_left(world.clock.now() - started)
+    if left <= 0.0:
+        raise LimitPassed("the delivery has no time left")
+    return left
+
+
+def _write(
+    world: Operations,
+    where: str,
+    environment: Mapping[str, str],
+    chosen: tuple[str, str],
+    request_id: str,
+    commits: tuple[str, str],
+    started: float,
+) -> tuple[str, str] | None:
+    """The branch and reason of the write that went through, or None when every attempt failed.
+    A call that passes the step's limit raises LimitPassed, and no other attempt follows: the time
+    is spent, and the earlier write may or may not have gone through."""
+    opening, closing = commits
+    try:
+        tips: dict[str, str] | None = world.git.branch_tips(
+            where, environment, _seconds_left(world, started)
+        )
     except OSError:
         tips = None  # the named branch is not tried: what it must be now is not known
-    tried = delivery.attempts(chosen, request_id)
-    for branch, reason in tried:
+    for branch, reason in delivery.attempts(chosen, request_id):
         if reason == delivery.ASKED_BRANCH and tips is None:
             continue
         try:
@@ -51,11 +87,12 @@ def deliver(state: RunState) -> StepResult:
                 f"refs/heads/{branch}",
                 closing,
                 delivery.old_value(branch, reason, tips or {}, opening),
+                _seconds_left(world, started),
             )
         except (OSError, ValueError):
             continue
-        return delivery.delivered(closing, branch, reason, world.clock.now() - started)
-    return delivery.not_delivered([branch for branch, _ in tried], world.clock.now() - started)
+        return branch, reason
+    return None
 
 
 def step(state: RunState) -> None:

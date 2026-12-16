@@ -4,27 +4,123 @@ Every call is made with exactly the environment it is given and nothing from the
 shell builds it (shuttle.core.place.git_environment).
 """
 
+import contextlib
 import os
 import re
+import signal
 import subprocess
+import time
 from collections.abc import Mapping, Sequence
 
-from shuttle.core.shapes import FreezeAnswer, GitOperations, PackageFacts, PlaceFacts
+from shuttle.core.shapes import FreezeAnswer, GitOperations, LimitPassed, PackageFacts, PlaceFacts
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
+# How long git is given to end after the stop signal before it is killed, and how long the group
+# is waited for after the kill. Git removes its own lock file when it is stopped by the signal, and
+# leaves it when it is killed; under the reftable backend a lock left behind blocks every later
+# write of the repository, so the signal comes first.
+_STOP_GRACE_SECONDS = 2.0
+_POLL_SECONDS = 0.02
+
+
+def _group_alive(process: subprocess.Popen[bytes]) -> bool:
+    """Whether any process of the group the call started is still there. The leader is reaped
+    first, so it does not count once it has ended; a member that cannot be signalled is not one
+    this can stop, and reads as gone."""
+    process.poll()
+    try:
+        os.killpg(process.pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
+def _signal_group(process: subprocess.Popen[bytes], number: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, number)  # an error: the group is gone, or holds nothing to signal
+
+
+def _wait_for_group(process: subprocess.Popen[bytes]) -> bool:
+    end = time.monotonic() + _STOP_GRACE_SECONDS
+    while _group_alive(process):
+        if time.monotonic() >= end:
+            return False
+        time.sleep(_POLL_SECONDS)
+    return True
+
+
+def _stop_group(process: subprocess.Popen[bytes]) -> bool:
+    """Stop git and whatever it started in its group: the stop signal, a grace, then the kill.
+    True when nothing of the group is left; False for one that even the kill did not end (stuck in
+    the kernel)."""
+    if not _group_alive(process):
+        return True
+    _signal_group(process, signal.SIGTERM)
+    if _wait_for_group(process):
+        return True
+    _signal_group(process, signal.SIGKILL)
+    return _wait_for_group(process)
+
+
+def _run(
+    command: Sequence[str],
+    environment: Mapping[str, str],
+    deadline: float | None,
+    given: bytes | None,
+    stderr: int,
+) -> subprocess.CompletedProcess[bytes]:
+    """Run git. With a deadline (a `time.monotonic` value) the process starts in a session of its
+    own and is waited for, its output pipe included, until the deadline; past it the group is
+    stopped and LimitPassed is raised, and nothing the call started is running when this returns
+    or raises (except what left the group, or what the system cannot stop). Any other error while
+    waiting stops the group too and goes up as it is. With no deadline git is run without a bound."""
+    if deadline is None:
+        return subprocess.run(
+            list(command),
+            env=dict(environment),
+            input=given,
+            stdin=None if given is not None else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+        )
+    if deadline - time.monotonic() <= 0:
+        raise LimitPassed("no time left to start git")
+    process = subprocess.Popen(
+        list(command),
+        env=dict(environment),
+        stdin=subprocess.PIPE if given is not None else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        start_new_session=True,
+    )
+    try:
+        try:
+            out, err = process.communicate(given, timeout=max(0.0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            if not _stop_group(process):
+                raise LimitPassed("git passed its limit and could not be stopped") from None
+            raise LimitPassed("git passed its limit and was stopped") from None
+        return subprocess.CompletedProcess(list(command), process.returncode, out, err)
+    finally:
+        _stop_group(process)
+        for pipe in (process.stdin, process.stdout, process.stderr):
+            if pipe is not None:
+                pipe.close()
+
+
+def _deadline(seconds: float | None) -> float | None:
+    return None if seconds is None else time.monotonic() + seconds
+
 
 def _git(
-    place: str, environment: Mapping[str, str], *arguments: str, given: bytes | None = None
+    place: str,
+    environment: Mapping[str, str],
+    *arguments: str,
+    given: bytes | None = None,
+    deadline: float | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
-        ["git", "-C", place, *arguments],
-        env=dict(environment),
-        input=given,
-        stdin=None if given is not None else subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
+    return _run(["git", "-C", place, *arguments], environment, deadline, given, subprocess.DEVNULL)
 
 
 def _nested_repositories(place: str) -> list[str]:
@@ -275,13 +371,15 @@ def commits_beyond(place: str, environment: Mapping[str, str], tips: Sequence[st
     return int(text)
 
 
-def _branch_lines(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str]]:
+def _branch_lines(
+    place: str, environment: Mapping[str, str], deadline: float | None
+) -> list[tuple[str, str, str]]:
     """Each branch with the commit it leads to and the branch it is a link to (empty for an
     ordinary one). A tab ends a name, which cannot hold a control character. Git skips a broken
     reference with a warning and still exits 0, so any word on standard error is an error: a
     list that may be missing a branch is not one to decide on. Any other shape of answer is an
     error, never a guess."""
-    listed = subprocess.run(
+    listed = _run(
         [
             "git",
             "-C",
@@ -290,9 +388,10 @@ def _branch_lines(place: str, environment: Mapping[str, str]) -> list[tuple[str,
             "--format=%(refname)%09%(objecttype)%09%(objectname)%09%(symref)",
             "refs/heads/",
         ],
-        env=dict(environment),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
+        environment,
+        deadline,
+        None,
+        subprocess.PIPE,
     )
     if listed.returncode != 0:
         raise OSError(f"git for-each-ref failed with status {listed.returncode}")
@@ -310,8 +409,11 @@ def _branch_lines(place: str, environment: Mapping[str, str]) -> list[tuple[str,
     return found
 
 
-def branch_tips(place: str, environment: Mapping[str, str]) -> dict[str, str]:
-    return {name: commit for name, commit, _ in _branch_lines(place, environment)}
+def branch_tips(
+    place: str, environment: Mapping[str, str], seconds: float | None
+) -> dict[str, str]:
+    lines = _branch_lines(place, environment, _deadline(seconds))
+    return {name: commit for name, commit, _ in lines}
 
 
 def symbolic_branches(
@@ -357,7 +459,12 @@ def checked_out_branches(place: str, environment: Mapping[str, str]) -> list[str
 
 
 def update_ref(
-    place: str, environment: Mapping[str, str], reference: str, new: str, old: str
+    place: str,
+    environment: Mapping[str, str],
+    reference: str,
+    new: str,
+    old: str,
+    seconds: float | None,
 ) -> None:
     if not reference.startswith("refs/heads/") or not _COMMIT_ID.fullmatch(new):
         raise ValueError("not a branch reference and a commit id")
@@ -365,10 +472,13 @@ def update_ref(
         raise ValueError("the old value is neither a commit id nor empty")
     # `update-ref --no-deref` never writes through a link, but it replaces one with a plain
     # branch when the old value matches what the link leads to; a link is refused instead.
-    link = _git(place, environment, "symbolic-ref", "-q", reference)
+    deadline = _deadline(seconds)  # one deadline for both git calls
+    link = _git(place, environment, "symbolic-ref", "-q", reference, deadline=deadline)
     if link.returncode != 1:
         raise OSError(f"{reference[:80]!r} is a link to another branch, or git could not say")
-    done = _git(place, environment, "update-ref", "--no-deref", reference, new, old)
+    done = _git(
+        place, environment, "update-ref", "--no-deref", reference, new, old, deadline=deadline
+    )
     if done.returncode != 0:
         raise OSError(f"git did not write {reference[:80]!r} (status {done.returncode})")
 

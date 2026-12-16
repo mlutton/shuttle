@@ -11,10 +11,13 @@ the simulated world is in tests/by_value/test_delivery_step.py.
 import importlib
 import os
 import select
+import stat
 import sys
+import tempfile
 import unittest
 
 from shuttle.core import place as git_place
+from shuttle.core.shapes import LimitPassed
 from shuttle.world import git as world_git
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -340,6 +343,8 @@ class ABranchThatBecameALinkAfterTheStart(DeliveryCase):
 class TheWriteOperation(unittest.TestCase):
     """`shuttle.world.git.update_ref` on a real repository: the one write of delivery."""
 
+    SECONDS: float | None = None
+
     def setUp(self):
         import tempfile
 
@@ -357,7 +362,7 @@ class TheWriteOperation(unittest.TestCase):
         )
 
     def write(self, reference, new, old):
-        world_git.update_ref(self.folder, self.environment, reference, new, old)
+        world_git.update_ref(self.folder, self.environment, reference, new, old, self.SECONDS)
 
     def test_the_empty_old_value_makes_a_branch_that_is_not_there(self):
         self.write("refs/heads/fresh", self.first, "")
@@ -411,6 +416,136 @@ class TheWriteOperation(unittest.TestCase):
         for name in ("refs/heads/a..b", "refs/heads/x.lock", "refs/heads/" + "x" * 300):
             with self.subTest(name[:40]), self.assertRaises(OSError):
                 self.write(name, self.first, "")
+
+
+class TheWriteOperationGivenTime(TheWriteOperation):
+    """The same cases with time given: a call that answers in time does what it did without."""
+
+    SECONDS = 30.0
+
+    def test_a_write_given_time_and_a_write_given_none_do_the_same_as_before(self):
+        real_place.git(self.folder, "branch", "there", self.first)
+        for seconds in (30.0, None):
+            with self.subTest(seconds):
+                world_git.update_ref(
+                    self.folder,
+                    self.environment,
+                    "refs/heads/there",
+                    self.second,
+                    self.first,
+                    seconds,
+                )
+                self.assertEqual(self.tip("there"), self.second)
+                world_git.update_ref(
+                    self.folder,
+                    self.environment,
+                    "refs/heads/there",
+                    self.first,
+                    self.second,
+                    seconds,
+                )
+                self.assertEqual(self.tip("there"), self.first)
+                self.assertEqual(
+                    world_git.branch_tips(self.folder, self.environment, seconds),
+                    world_git.branch_tips(self.folder, self.environment, None),
+                )
+
+
+# A `git` that records its own process id and its child's in a file, and waits. A script can tell
+# which git it was asked to be by the third argument (`git -C <place> <subcommand> ...`).
+WAITING_GIT = """#!/bin/sh
+echo $$ >> "{pids}"
+{before}
+{ignore}
+{hold}
+sleep 5 &
+echo $! >> "{pids}"
+{after}
+"""
+
+
+class TheGitCallsWithALimit(unittest.TestCase):
+    """The real operations given seconds, against a `git` that does not answer. The script waits
+    5 seconds, so a bound that does nothing ends each test and does not hang it."""
+
+    LIMIT_SECONDS = 0.5
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.folder = os.path.join(os.path.realpath(self._tmp.name), "bin")
+        os.mkdir(self.folder)
+        self.pids = os.path.join(os.path.realpath(self._tmp.name), "pids")
+        self.environment = git_place.git_environment(self.folder + os.pathsep + os.environ["PATH"])
+        self.first = "a" * 40
+
+    def stand_in(self, before="", ignore="", hold="", after="wait"):
+        path = os.path.join(self.folder, "git")
+        with open(path, "w") as script:
+            script.write(
+                WAITING_GIT.format(
+                    pids=self.pids, before=before, ignore=ignore, hold=hold, after=after
+                )
+            )
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+    def recorded(self):
+        with open(self.pids) as lines:
+            return [int(line) for line in lines.read().split()]
+
+    def assert_gone(self, processes):
+        """Each process is gone when the call has returned: the call waits for the group to be
+        gone, a process that ended included, so nothing is waited for here."""
+        for process in processes:
+            with self.assertRaises(ProcessLookupError, msg=f"process {process} is still there"):
+                os.kill(process, 0)
+
+    def update(self, seconds):
+        world_git.update_ref(self.folder, self.environment, "refs/heads/x", self.first, "", seconds)
+
+    def test_an_update_ref_that_passes_its_limit_raises_and_leaves_no_process(self):
+        self.stand_in()
+        with self.assertRaises(LimitPassed):
+            self.update(self.LIMIT_SECONDS)
+        self.assertEqual(len(self.recorded()), 2)
+        self.assert_gone(self.recorded())
+
+    def test_a_second_call_that_hangs_is_stopped_inside_the_one_deadline(self):
+        self.stand_in(before='[ "$3" = symbolic-ref ] && exit 1')
+        with self.assertRaises(LimitPassed):
+            self.update(self.LIMIT_SECONDS)
+        self.assert_gone(self.recorded())
+
+    def test_a_second_call_is_given_what_the_first_left_and_not_the_whole_limit(self):
+        """The first call takes 0.3 seconds and the second would end by itself in 0.4: inside the
+        0.5 of the whole it is stopped, inside 0.5 of its own it would have ended and written."""
+        done = os.path.join(os.path.dirname(self.pids), "second-call-ended")
+        self.stand_in(
+            before='if [ "$3" = symbolic-ref ]; then sleep 0.3; exit 1; fi; '
+            f'sleep 0.4; echo ended > "{done}"; exit 0'
+        )
+        with self.assertRaises(LimitPassed):
+            self.update(self.LIMIT_SECONDS)
+        self.assertFalse(os.path.exists(done))
+
+    def test_a_git_that_ignores_the_stop_signal_is_killed_after_the_grace(self):
+        self.stand_in(ignore="trap '' TERM")
+        with self.assertRaises(LimitPassed):
+            self.update(self.LIMIT_SECONDS)
+        self.assertEqual(len(self.recorded()), 2)
+        self.assert_gone(self.recorded())
+
+    def test_a_git_that_ends_while_a_child_keeps_its_output_open_is_stopped_too(self):
+        self.stand_in(after="exit 0")
+        with self.assertRaises(LimitPassed):
+            self.update(self.LIMIT_SECONDS)
+        self.assert_gone(self.recorded())
+
+    def test_a_listing_that_passes_its_limit_raises_and_leaves_no_process(self):
+        self.stand_in()
+        with self.assertRaises(LimitPassed):
+            world_git.branch_tips(self.folder, self.environment, self.LIMIT_SECONDS)
+        self.assert_gone(self.recorded())
 
 
 if __name__ == "__main__":

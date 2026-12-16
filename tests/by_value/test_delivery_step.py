@@ -10,6 +10,9 @@ import os
 import sys
 import unittest
 
+from shuttle.core import decisions, fixed
+from shuttle.core.shapes import LimitPassed
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
@@ -55,7 +58,7 @@ class WhatTheStepWrites(unittest.TestCase):
         self.assertNotEqual(opening, closing)
         writes = world.calls("git.update_ref")
         self.assertEqual(len(writes), 1)
-        (place, _, reference, new, old), _ = writes[0]
+        (place, _, reference, new, old, _), _ = writes[0]
         self.assertEqual((place, reference, new, old), (PLACE, "refs/heads/work", closing, opening))
         self.assertEqual(world.places[PLACE]["refs"]["work"], closing)
         self.assertEqual(
@@ -69,7 +72,7 @@ class WhatTheStepWrites(unittest.TestCase):
     ):
         world = a_world(NAMED, at_opening=())
         scenes.run_in(world)
-        (((_, _, reference, _, old), _),) = world.calls("git.update_ref")
+        (((_, _, reference, _, old, _), _),) = world.calls("git.update_ref")
         self.assertEqual((reference, old), ("refs/heads/work", ""))
         self.assertEqual(receipt_of(world)["execution"]["delivery_branch"], "work")
 
@@ -79,7 +82,7 @@ class WhatTheStepWrites(unittest.TestCase):
         world = a_world(NAMED, times_out=True)
         scenes.run_in(world)
         saw = receipt_of(world)["execution"]
-        (((_, _, reference, new, old), _),) = world.calls("git.update_ref")
+        (((_, _, reference, new, old, _), _),) = world.calls("git.update_ref")
         self.assertEqual(
             (reference, new, old), ("refs/heads/shuttle/inj-1", saw["fingerprint_after"], "")
         )
@@ -242,6 +245,73 @@ class AWriteThatCannotBeMade(unittest.TestCase):
             ("shuttle/inj-1", "asked_branch_write_failed"),
         )
         self.assertEqual(len(world.calls("git.update_ref")), 1)
+
+
+def the_exit_code_of_an_ordinary_delivery_failure():
+    world = a_world(NAMED)
+    moved_away(world)
+    world.on_call("processes.wait", lambda: world.places[PLACE].update(write_fails=True), nth=1)
+    return scenes.run_in(world)[0]
+
+
+class ADeliveryThatRanOutOfTime(unittest.TestCase):
+    """`git.branch_tips` call 1 is the start check's, call 2 is delivery's."""
+
+    def assert_the_run_is_not_confirmed(self, world):
+        code = scenes.run_in(world)
+        whole = scenes.outcome(world)["receipt"]
+        receipt = flat(whole)
+        ending = receipt["ending"]
+        self.assertEqual(
+            (ending["ending"], ending["reason"], ending["failed_step"]),
+            ("execution_failed", "delivery_failed", "delivery"),
+        )
+        self.assertEqual(code[0], the_exit_code_of_an_ordinary_delivery_failure())
+        self.assertEqual(decisions.check_receipt(whole), [])
+        saw = receipt["execution"]
+        for field in ("delivered", "delivery_branch", "delivery_branch_reason"):
+            self.assertEqual(saw[field], "cannot tell", field)
+        self.assertIsInstance(saw["duration_delivery_seconds"], float)
+        self.assertIn(f"within {fixed.DELIVERY_LIMIT_SECONDS:g} seconds", ending["reason_text"])
+        self.assertIn("may or may not", ending["reason_text"])
+        self.assertEqual(
+            world.refs[f"refs/shuttle/freeze/{scenes.REQUEST_ID}"], saw["fingerprint_after"]
+        )
+
+    def test_a_write_that_passes_its_limit_is_not_confirmed_and_no_other_branch_is_tried(self):
+        world = a_world(NAMED)
+        world.will_raise("git.update_ref", LimitPassed("injected"), nth=1)
+        self.assert_the_run_is_not_confirmed(world)
+        self.assertEqual(len(world.calls("git.update_ref")), 1)
+
+    def test_a_listing_that_passes_its_limit_is_not_confirmed_and_nothing_is_written(self):
+        world = a_world(NAMED)
+        world.will_raise("git.branch_tips", LimitPassed("injected"), nth=2)
+        self.assert_the_run_is_not_confirmed(world)
+        self.assertEqual(world.calls("git.update_ref"), [])
+
+    def test_a_delivery_with_no_time_left_makes_no_write(self):
+        world = a_world(NAMED)
+        world.on_call("git.branch_tips", lambda: setattr(world, "t", world.t + 1000.0), nth=2)
+        self.assert_the_run_is_not_confirmed(world)
+        self.assertEqual(world.calls("git.update_ref"), [])
+
+
+class WhatEachGitCallOfDeliveryIsGiven(unittest.TestCase):
+    def test_each_git_call_of_delivery_is_given_the_time_left_and_the_start_check_is_given_none(
+        self,
+    ):
+        world = a_world(NAMED)
+        scenes.run_in(world)
+        listings = world.calls("git.branch_tips")
+        self.assertIsNone(listings[0][0][-1])
+        self.assertEqual(listings[1][0][-1], fixed.DELIVERY_LIMIT_SECONDS)
+        taken = fixed.DELIVERY_LIMIT_SECONDS / 4
+        world = a_world(NAMED)
+        world.on_call("git.branch_tips", lambda: setattr(world, "t", world.t + taken), nth=2)
+        scenes.run_in(world)
+        ((write, _),) = world.calls("git.update_ref")
+        self.assertEqual(write[-1], fixed.DELIVERY_LIMIT_SECONDS - taken)
 
 
 if __name__ == "__main__":

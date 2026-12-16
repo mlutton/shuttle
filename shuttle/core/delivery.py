@@ -257,6 +257,25 @@ def delivered(commit: str, branch: str, reason: str, seconds: float) -> StepResu
     }
 
 
+def time_left(elapsed_seconds: float) -> float:
+    """The seconds the delivery step may still take: its limit less the time taken, never below
+    zero. A call given zero seconds is not made."""
+    return max(0.0, fixed.DELIVERY_LIMIT_SECONDS - elapsed_seconds)
+
+
+def not_confirmed(elapsed_seconds: float) -> StepResult:
+    """The result of a delivery that ran out of time. The branch may or may not have been written
+    (it is untouched, or at the closing commit), so the result carries no `delivered`, `branch` or
+    `branch_reason`: the receipt reads `cannot tell` for each."""
+    return {
+        "ok": False,
+        "duration_seconds": elapsed_seconds,
+        "problem": f"the delivery did not finish within {fixed.DELIVERY_LIMIT_SECONDS:g} seconds "
+        "(git did not answer in time); the branch may or may not have been written, and the "
+        "closing commit is kept at its freeze reference, which still leads to the work",
+    }
+
+
 def not_delivered(wanted: Sequence[str], seconds: float) -> StepResult:
     names = ", ".join(repr(name[:80]) for name in wanted)
     return {

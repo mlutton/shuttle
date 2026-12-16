@@ -36,6 +36,13 @@ OBSERVE_LIMIT_SECONDS = 30.0
 KEPT_FILES_LIMIT_SECONDS = 120.0
 TEAR_DOWN_LIMIT_SECONDS = 60.0
 
+# How long the delivery step may take in all: a listing of the branches and one write, which take
+# milliseconds on a repository that answers. A repository that stops answering (a mount that hangs,
+# a hook that does not return) would otherwise stop the run before its outcome record is written.
+# The figure is a guess, three orders above the normal time and equal to the observing limit; one
+# value for every run, a caller cannot set it.
+DELIVERY_LIMIT_SECONDS = 30.0
+
 # Bounds on one call of the sweep over records, so a folder of many dead runs cannot hold a run's
 # start; the clock is checked between requests, never inside one.
 SWEEP_MOST_REQUESTS = 25

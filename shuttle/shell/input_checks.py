@@ -129,7 +129,7 @@ def _destination_check(
         destination,
         raw["request_id"],
         looked["head"],
-        world.git.branch_tips(looked["at"], environment),
+        world.git.branch_tips(looked["at"], environment, None),
         world.git.checked_out_branches(looked["at"], environment),
         world.git.symbolic_branches(
             looked["at"], environment, delivery.names_to_ask(destination, raw["request_id"])
