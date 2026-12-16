@@ -16,29 +16,12 @@ from typing import TextIO
 
 from shuttle.core import status
 from shuttle.core.shapes import Operations
-from shuttle.shell import liveness, records
+from shuttle.shell import liveness
 
 
 def _refuse(err: TextIO, line: str) -> int:
     err.write(line + "\n")
     return 1
-
-
-def _look_at_liveness(world: Operations, folder: str, request_id: str) -> str:
-    kind, owned = world.files.look_at(records.liveness_path(folder, request_id))
-    if kind == "missing":
-        return status.LIVENESS_NONE
-    return status.LIVENESS_FILE if kind == "file" and owned else status.LIVENESS_OTHER
-
-
-def _try_the_lock(world: Operations, folder: str, request_id: str) -> str:
-    try:
-        taken = world.files.try_lock(records.liveness_path(folder, request_id))
-    except FileNotFoundError:
-        return status.LOCK_VANISHED
-    except OSError:
-        return status.LOCK_CANNOT
-    return status.LOCK_TAKEN if taken else status.LOCK_HELD
 
 
 def _the_status(folder: str, request_id: str, out: TextIO, err: TextIO, world: Operations) -> int:
@@ -47,9 +30,9 @@ def _the_status(folder: str, request_id: str, out: TextIO, err: TextIO, world: O
     kind = status.LIVENESS_NONE
     lock = status.LOCK_NOT_TRIED
     if outcome == status.OUTCOME_NONE and request == status.REQUEST_OK:
-        kind = _look_at_liveness(world, folder, request_id)
+        kind = liveness.look_at_liveness(world, folder, request_id)
         if kind == status.LIVENESS_FILE:
-            lock = _try_the_lock(world, folder, request_id)
+            lock = liveness.try_the_lock(world, folder, request_id)
     answer = status.status_answer(outcome, request, kind, lock, False)
     if answer == status.SETTLE:
         liveness.settle_held(world, folder, request_id)

@@ -8,6 +8,7 @@ from shuttle.shell import run
 
 ORDER = [
     "read_and_validate_document",
+    "sweep_records",
     "claim_request_id",
     "run_input_checks_and_executor_driver_check",
     "take_a_pool_slot",
@@ -41,7 +42,7 @@ def runs(facts):
 
 
 class StepsRun(unittest.TestCase):
-    def test_the_eighteen_steps_are_in_the_order_of_a_run(self):
+    def test_the_nineteen_steps_are_in_the_order_of_a_run(self):
         self.assertEqual(list(core.STEP_ORDER), ORDER)
         self.assertEqual([name for name, _ in run.STEPS], ORDER)
 
@@ -68,14 +69,17 @@ class StepsRun(unittest.TestCase):
             {"header_source": {}, "id_claim": "ok", "launch": "stopped_before"},
         ):
             with self.subTest(facts):
-                self.assertEqual(runs(facts), ["claim_request_id", "write_outcome_record"])
+                self.assertEqual(
+                    runs(facts), ["sweep_records", "claim_request_id", "write_outcome_record"]
+                )
 
     def test_the_run_area_is_removed_after_any_refusal_that_came_after_its_set_up(self):
         for fact in ({"setup": "failed"}, {"setup": "ok", "opening_freeze": "failed"}):
             with self.subTest(fact):
                 facts = {"header_source": {}, "id_claim": "ok", **fact}
                 self.assertEqual(
-                    runs(facts), ["claim_request_id", "tear_down", "write_outcome_record"]
+                    runs(facts),
+                    ["sweep_records", "claim_request_id", "tear_down", "write_outcome_record"],
                 )
         self.assertNotIn(
             "tear_down", runs({"header_source": {}, "id_claim": "ok", "gates": "failed"})

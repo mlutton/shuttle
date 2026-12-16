@@ -66,7 +66,7 @@ One file of a pool in the slot folder, held by the lock a run's Shuttle keeps on
 _Avoid_: slot file, for the hold
 
 **Sweep**:
-What a real run does just before it makes its own run area: it removes the run areas of runs whose Shuttle is gone (their lock is free and no scope of the run is active), with their lock files, and a lock file with no area beside it and a free lock; nothing else. The check form does not sweep.
+There are two. The run-area sweep is what a real run does just before it makes its own run area: it removes the run areas of runs whose Shuttle is gone (their lock is free and no scope of the run is active), with their lock files, and a lock file with no area beside it and a free lock; nothing else. The sweep over records closes the runs a killed Shuttle left open in a records folder: for each liveness file whose lock it can take it writes a late outcome record (when a request record has none) and removes the file; nothing else. A run does the second once before it makes its liveness file and once after its outcome record is in place, and the sweep form does it by itself. The check form does neither.
 _Avoid_: clean-up or tidy (the tear-down removes a run's own area)
 
 **Stop record**:
@@ -74,7 +74,7 @@ A file `<request id>.stop.json` that the stop form puts beside a request record.
 _Avoid_: stop file or kill (a stop record asks, the run ends itself)
 
 **Liveness file**:
-A file `<request id>.liveness.json` that a run makes in the records folder just before it claims its request id and keeps locked until its outcome record is in place. It holds nothing that is read; only the lock says the run's Shuttle is alive. One left with a free lock and no outcome record is a run that was killed: the status form closes it with a late outcome record, ending `execution_failed`, reason `lost`. It is not the lock beside a run area, which the sweep reads.
+A file `<request id>.liveness.json` that a run makes in the records folder just before it claims its request id and keeps locked until its outcome record is in place. It holds nothing that is read; only the lock says the run's Shuttle is alive. One left with a free lock and no outcome record is a run that was killed: the status form or the sweep over records closes it with a late outcome record, ending `execution_failed`, reason `lost`. It is not the lock beside a run area, which the run-area sweep reads.
 _Avoid_: heartbeat or pid file (nothing is written to it or read from it)
 
 **Record**:

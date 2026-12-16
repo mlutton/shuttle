@@ -36,6 +36,11 @@ OBSERVE_LIMIT_SECONDS = 30.0
 KEPT_FILES_LIMIT_SECONDS = 120.0
 TEAR_DOWN_LIMIT_SECONDS = 60.0
 
+# Bounds on one call of the sweep over records, so a folder of many dead runs cannot hold a run's
+# start; the clock is checked between requests, never inside one.
+SWEEP_MOST_REQUESTS = 25
+SWEEP_SECONDS = 2.0
+
 # The version of the setup text a run of three calls opens with (`shuttle.core.setup`, and the
 # driver's wording file). It changes whenever the words or the checks change.
 SETUP_VERSION = 1

@@ -116,7 +116,8 @@ class ThePaceGate(unittest.TestCase):
         closed, unlistable = paced(limit=0), paced()
         for world in (closed, unlistable):
             world.put_file(PATH, "bad quota\n")
-        unlistable.will_raise("files.names_in_held", PermissionError(SLOTS_FOLDER))
+        # the run's own sweep of its records folder lists first
+        unlistable.will_raise("files.names_in_held", PermissionError(SLOTS_FOLDER), nth=2)
         for world, reason in ((closed, "pool_full"), (unlistable, "slots_not_usable")):
             with self.subTest(reason=reason):
                 code, ending = pool_flow.ran(world)
