@@ -118,7 +118,12 @@ for _ in range({FAILED_REPLIES}):
 say(type="agent_end", messages=[], willRetry=False)
 """
 
+# The same stream with its last reply cut off at the output cap: pi then settled and exited well.
+_WORKS_CUT = _WORKS.replace('last = reply("stop"', 'last = reply("length"')
+assert _WORKS_CUT != _WORKS
+
 SETTLED = _READS + _WORKS + _SETTLES
+LAST_REPLY_STOPPED_AT_LENGTH = _READS + _WORKS_CUT + _SETTLES
 ENDS_UNSETTLED = _READS + _WORKS
 PRINTS_THE_ADDRESS = _READS + _WORKS + _SETTLES + _SHOWS
 FAILS_TO_REACH_THE_MODEL = _READS + _FAILS + _SETTLES

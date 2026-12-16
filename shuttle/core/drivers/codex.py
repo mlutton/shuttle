@@ -666,4 +666,4 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
     ids: SessionIdFacts = (
         events.session_ids() if events else {"named": 0, "differ": False, "unshaped": False}
     )
-    return {"group": group, "reply_given": given, "session_ids": ids}
+    return {"group": group, "reply_given": given, "session_ids": ids, "length_stops": 0}

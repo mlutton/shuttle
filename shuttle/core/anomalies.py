@@ -54,6 +54,8 @@ def entries(facts: Mapping[str, Any]) -> list[Entry]:
       statement_left: whether the first call left a file at the statement's path in a run where the
         closing call gives the statement.
       session_ids: `SessionIdFacts` of the first call's event stream, or missing.
+      length_stops: how many assistant replies in the instruction call's event stream stopped at
+        the output cap, as far as the reader could read the stream.
       boxes_not_empty: the calls after which the box was not seen empty.
       unscoped_children: the command line of each running child of the process that the scope
         module did not start, as the world gives them.
@@ -78,6 +80,8 @@ def entries(facts: Mapping[str, Any]) -> list[Entry]:
         found.append(_entry("two_session_ids", session["named"]))
     if session.get("unshaped"):
         found.append(_entry("session_id_not_shaped_like_one", session["named"]))
+    if facts.get("length_stops", 0) > 0:
+        found.append(_entry("reply_stopped_at_length", facts["length_stops"]))
     for call in fixed.ANOMALY_CALLS:
         if call in facts.get("boxes_not_empty", ()):
             found.append(_entry("box_not_seen_empty", call))

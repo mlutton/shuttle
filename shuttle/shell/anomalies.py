@@ -80,6 +80,7 @@ def gather(state: RunState, statement_left: bool) -> StepResult:
         "unlooked": unlooked,
         "statement_left": statement_left,
         "session_ids": state.get("session_ids"),
+        "length_stops": state.get("length_stops", 0),
         "boxes_not_empty": state.get("boxes_not_empty", []),
         "unscoped_children": unscoped,
     }

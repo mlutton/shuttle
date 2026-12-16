@@ -172,4 +172,5 @@ def observe(settings: Settings, saved: SavedOutput) -> Observed:
         "group": group,
         "reply_given": False,
         "session_ids": {"named": 0, "differ": False, "unshaped": False},
+        "length_stops": 0,
     }

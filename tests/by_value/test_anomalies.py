@@ -22,6 +22,7 @@ class TheFixedListOfKinds(unittest.TestCase):
                 "statement_file_left_by_first_call": "path",
                 "two_session_ids": "count",
                 "session_id_not_shaped_like_one": "count",
+                "reply_stopped_at_length": "count",
                 "box_not_seen_empty": "call",
                 "child_not_started_by_the_scope_module": "command",
                 "entries_left_out": "count",
@@ -38,6 +39,7 @@ class TheFixedListOfKinds(unittest.TestCase):
             unlooked=["x"],
             statement_left=True,
             session_ids={"named": 2, "differ": True, "unshaped": True},
+            length_stops=3,
             boxes_not_empty=["instruction", "closing"],
             unscoped_children=["sleep 30"],
         )
@@ -125,6 +127,27 @@ class TheSessionIdsOfTheFirstCallsStream(unittest.TestCase):
                 got = entries(session_ids={"named": named, "differ": differ, "unshaped": unshaped})
                 self.assertEqual([e["kind"] for e in got], kinds)
                 self.assertTrue(all(e["count"] == named for e in got))
+
+
+class AReplyStoppedAtLength(unittest.TestCase):
+    def test_a_reply_stopped_at_length_makes_an_entry_with_its_count(self):
+        self.assertEqual(
+            entries(
+                session_ids={"named": 1, "differ": False, "unshaped": True},
+                length_stops=2,
+                boxes_not_empty=["closing"],
+            ),
+            [
+                {"kind": "session_id_not_shaped_like_one", "count": 1},
+                {"kind": "reply_stopped_at_length", "count": 2},
+                {"kind": "box_not_seen_empty", "call": "closing"},
+            ],
+        )
+
+    def test_no_stop_or_no_fact_makes_no_entry(self):
+        """Pins what the base already says (no entry for 0 or a missing fact), so it is green there."""
+        self.assertEqual(entries(length_stops=0), [])
+        self.assertEqual(entries(), [])
 
 
 class ABoxNotSeenEmpty(unittest.TestCase):

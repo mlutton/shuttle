@@ -90,6 +90,25 @@ class ARunOnTheStandIn(real_run.RealRun):
         self.assertEqual(saw["settings"], {"cacheWarming": "off"})
         self.assertEqual(saw["tool_folder"], ["models.json", "settings.json"])
 
+    def test_a_run_whose_last_reply_stopped_at_length_ends_by_itself_with_the_anomaly(self):
+        code, lines, err = self.run_it(pi_tool.LAST_REPLY_STOPPED_AT_LENGTH)
+        self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
+        receipt = self.outcome()["receipt"]
+        flat_receipt = flat(receipt)
+        self.assertEqual(flat_receipt["ending"]["reason"], "none")
+        execution = receipt["execution"]
+        self.assertEqual(execution["exit_code"], {"state": "value", "value": 0})
+        self.assertEqual(execution["instruction_part"]["value"]["ended"], "by_itself")
+        self.assertEqual(
+            execution["anomalies"]["value"], [{"kind": "reply_stopped_at_length", "count": 1}]
+        )
+        group = flat_receipt["executor_driver"]
+        # the counts a run of the same stream that stopped on `stop` gives (the test above)
+        self.assertEqual(
+            (group["tokens_in"], group["tokens_out"], group["tokens_cached"]),
+            (pi_tool.TOKENS_IN, pi_tool.TOKENS_OUT, pi_tool.TOKENS_CACHED),
+        )
+
     def test_a_stand_in_that_ends_without_settling_leaves_the_counts_cannot_tell(self):
         code, lines, err = self.run_it(pi_tool.ENDS_UNSETTLED)
         self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))
