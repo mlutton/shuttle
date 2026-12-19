@@ -311,8 +311,10 @@ def own_commits(
 # or the user's and the system's configuration say (those are not read: see `git_environment`),
 # so an attribute naming a driver does nothing and a file is stored as the bytes on disk.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
-# place's as before. Only `update-ref` and, afterwards, the listing of the commit's paths
-# (`ls-tree`, which runs no filter) work in the place's own repository.
+# place's as before. Only `symbolic-ref`, `update-ref` and, afterwards, the listing of the
+# commit's paths (`ls-tree`, which runs no filter) work in the place's own repository.
+# `symbolic-ref` asks whether a link is at the reference's name, because a git may read a link to
+# a missing branch as absent and replace it, which `update-ref` alone would not refuse.
 # The script is given the repository recorded before any executor in `GIT_DIR`,
 # `GIT_COMMON_DIR` and `GIT_WORK_TREE`. Everything it takes from that repository is read while
 # they are set; they are unset before the scratch repository is made, since `git init` would
@@ -348,7 +350,14 @@ tree=$(git write-tree)
 commit=$2
 if [ "$tree" != "$(git rev-parse "$2^{tree}")" ]; then
     commit=$(git commit-tree "$tree" -p "$2" -m "$4")
-    (unset GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_INDEX_FILE; GIT_DIR=$common git update-ref --no-deref "$3" "$commit" "")
+    (
+        unset GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_INDEX_FILE
+        export GIT_DIR=$common
+        status=0
+        git symbolic-ref -q "$3" > /dev/null || status=$?
+        [ "$status" = 1 ] || exit 1
+        git update-ref --no-deref "$3" "$commit" ""
+    )
 fi
 git diff-tree -r -z --no-renames --name-only --diff-filter=A "$2" "$tree" > "$scratch/added"
 git diff-tree -r -z --no-renames --name-only --diff-filter=MT "$2" "$tree" > "$scratch/changed"
