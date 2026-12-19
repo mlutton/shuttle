@@ -79,16 +79,29 @@ class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = os.path.realpath(tmp.name)
+        self.root = root = os.path.realpath(tmp.name)
         self.caller = os.path.join(root, "caller")
         self.place = os.path.join(root, "place")
         real_place.make_checkout(self.caller)
         self.opening = real_place.make_linked_checkout(self.caller, self.place)
         self.common = os.path.join(self.caller, ".git")
 
-    def freeze(self):
+    def git_that_replaces_a_link(self):
+        folder = os.path.join(self.root, "replacing-git")
+        os.mkdir(folder)
+        real = shutil.which("git")
+        with open(os.path.join(folder, "git"), "w", opener=lambda p, f: os.open(p, f, 0o755)) as f:
+            f.write(
+                '#!/bin/sh\nif [ "$1" = update-ref ] && [ "$2" = --no-deref ]; then\n'
+                f"    '{real}' symbolic-ref --delete \"$3\" 2> /dev/null\nfi\n"
+                f"exec '{real}' \"$@\"\n"
+            )
+        return folder
+
+    def freeze(self, path_first=None):
+        path = os.environ["PATH"] if path_first is None else f"{path_first}:{os.environ['PATH']}"
         environment = {
-            **git_place.git_environment(os.environ["PATH"]),
+            **git_place.git_environment(path),
             "GIT_DIR": os.path.realpath(git(self.place, "rev-parse", "--absolute-git-dir")),
             "GIT_COMMON_DIR": self.common,
             "GIT_WORK_TREE": self.place,
@@ -137,6 +150,37 @@ class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
             ),
             "",
         )
+
+    def test_a_link_to_a_missing_branch_is_refused_even_by_a_git_that_would_replace_it(self):
+        git(self.caller, "symbolic-ref", self.REFERENCE, "refs/heads/not-made")
+        real_place.write(self.place, "one.txt", "1\n")
+        done = self.freeze(self.git_that_replaces_a_link())
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(git(self.caller, "symbolic-ref", self.REFERENCE), "refs/heads/not-made")
+        self.assertEqual(
+            git(
+                self.caller, "rev-parse", "--verify", "--quiet", "refs/heads/not-made", check=False
+            ),
+            "",
+        )
+
+    def test_a_link_to_a_branch_that_is_there_is_refused_even_by_a_git_that_would_replace_it(self):
+        git(self.caller, "branch", "other")
+        other = git(self.caller, "rev-parse", "refs/heads/other")
+        git(self.caller, "symbolic-ref", self.REFERENCE, "refs/heads/other")
+        real_place.write(self.place, "one.txt", "1\n")
+        done = self.freeze(self.git_that_replaces_a_link())
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(git(self.caller, "symbolic-ref", self.REFERENCE), "refs/heads/other")
+        self.assertEqual(git(self.caller, "rev-parse", "refs/heads/other"), other)
+
+    def test_a_link_at_the_name_and_nothing_changed_makes_no_reference_and_succeeds(self):
+        """Pins unchanged behaviour: a freeze that makes no commit reads no link."""
+        git(self.caller, "symbolic-ref", self.REFERENCE, "refs/heads/not-made")
+        done = self.freeze()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"commit {self.opening}\n".encode(), done.stdout)
+        self.assertEqual(git(self.caller, "symbolic-ref", self.REFERENCE), "refs/heads/not-made")
 
     def test_a_reference_file_git_cannot_read_is_not_replaced_and_the_freeze_fails(self):
         for text in ("garbage\n", ""):
