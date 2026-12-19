@@ -87,7 +87,6 @@ class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
         self.common = os.path.join(self.caller, ".git")
 
     def git_that_replaces_a_link(self):
-        """A folder with a `git` that first deletes a link at the name `update-ref` is given."""
         folder = os.path.join(self.root, "replacing-git")
         os.mkdir(folder)
         real = shutil.which("git")
@@ -176,7 +175,6 @@ class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
         self.assertEqual(git(self.caller, "rev-parse", "refs/heads/other"), other)
 
     def test_a_link_at_the_name_and_nothing_changed_makes_no_reference_and_succeeds(self):
-        """Pins behaviour that did not change: the link check is only made when a commit is."""
         git(self.caller, "symbolic-ref", self.REFERENCE, "refs/heads/not-made")
         done = self.freeze()
         self.assertEqual(done.returncode, 0, done.stderr)
