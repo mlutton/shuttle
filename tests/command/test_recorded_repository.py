@@ -175,6 +175,7 @@ class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
         self.assertEqual(git(self.caller, "rev-parse", "refs/heads/other"), other)
 
     def test_a_link_at_the_name_and_nothing_changed_makes_no_reference_and_succeeds(self):
+        """Pins unchanged behaviour: a freeze that makes no commit reads no link."""
         git(self.caller, "symbolic-ref", self.REFERENCE, "refs/heads/not-made")
         done = self.freeze()
         self.assertEqual(done.returncode, 0, done.stderr)
