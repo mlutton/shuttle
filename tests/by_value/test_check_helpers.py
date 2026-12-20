@@ -88,6 +88,7 @@ class GuardChangesTest(unittest.TestCase):
             "tests/by_value/test_statement_shape.py",
             "tests/by_value/test_caller_statement_shape.py",
             "tests/by_value/test_injection.py",
+            "tests/by_value/test_unchanged_what_a_failing_step_leaves_in_a_whole_run.py",
             "tests/boundary/test_reach.py",
             "tests/boundary/test_planted_files.py",
             "tests/boundary/sub/a_new_one.py",
