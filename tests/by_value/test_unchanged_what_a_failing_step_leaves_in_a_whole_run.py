@@ -33,8 +33,7 @@ CLAIM_SAYS = (
 NEEDS_A_LIVE_PROCESS = ("launch_executor", "wait_for_the_end")
 
 # step replaced by one that raises -> (exit code, standard output lines, standard error,
-# (ending, reason, failed step), reason_text). Standard error is "" for every row with a record.
-# A row with no record holds None for the last two.
+# (ending, reason, failed step), reason_text).
 ROWS = {
     "read_and_validate_document": (1, ["none"], UNREADABLE_SAYS, None, None),
     "sweep_records": (
