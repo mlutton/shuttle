@@ -27,7 +27,10 @@ from names import escape_name, fenced
 # the sweep the receipt guarantee is tested on: weakening either passes a check it should fail).
 # A file in a guard folder is not also named below. The files named below are
 # the tests that are themselves rules, or that loop a table: a test file that imports from
-# `hostile` must be named here (tests/by_value/test_check_helpers.py pins that).
+# `hostile` must be named here (tests/by_value/test_check_helpers.py pins that). The test in
+# tests/by_value/ named for what a failing step leaves in a whole run is named here too: it
+# pins, through a whole run, what each failing step leaves and when each step runs, so a change
+# to how steps are written down cannot weaken it unlisted.
 GUARD_FOLDERS = (
     "checks/",
     ".githooks/",
@@ -60,6 +63,7 @@ GUARD_FILES = (
     "tests/by_value/test_a_box_seen_empty_is_not_recorded_as_unseen.py",
     "tests/by_value/test_executor_drivers.py",
     "tests/by_value/test_injection.py",
+    "tests/by_value/test_unchanged_what_a_failing_step_leaves_in_a_whole_run.py",
     "tests/command/test_hostile_tables.py",
     "tests/command/test_fix_mode.py",
     "tests/command/test_base_check.py",
