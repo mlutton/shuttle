@@ -3,7 +3,7 @@
 import unittest
 
 from shuttle.core import decisions as core
-from shuttle.core import pairs
+from shuttle.core import pairs, steps
 from shuttle.shell import run
 
 ORDER = [
@@ -43,7 +43,7 @@ def runs(facts):
 
 class StepsRun(unittest.TestCase):
     def test_the_nineteen_steps_are_in_the_order_of_a_run(self):
-        self.assertEqual(list(core.STEP_ORDER), ORDER)
+        self.assertEqual(list(steps.names()), ORDER)
         self.assertEqual([name for name, _ in run.STEPS], ORDER)
 
     def test_a_good_run_runs_every_step_once_the_document_is_read(self):

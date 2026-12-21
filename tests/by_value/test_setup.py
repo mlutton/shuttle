@@ -10,7 +10,7 @@ import os
 import sys
 import unittest
 
-from shuttle.core import decisions, fixed, notice, parts, run_area, setup
+from shuttle.core import decisions, fixed, notice, parts, run_area, setup, steps
 from shuttle.core.drivers import codex, command
 from shuttle.shell import kinds
 
@@ -539,7 +539,7 @@ class TheEndingsOfTheSetupCall(unittest.TestCase):
             "setup_call": "setup_limit_passed",
             "setup_call_made": True,
         }
-        ran = [name for name in decisions.STEP_ORDER if decisions.step_runs(name, ended)]
+        ran = [name for name in steps.names() if decisions.step_runs(name, ended)]
         # the instruction is never sent; the call's files are kept; the area is removed; the record
         self.assertEqual(
             ran,
@@ -553,7 +553,7 @@ class TheEndingsOfTheSetupCall(unittest.TestCase):
         )
         not_made = {**ended, "setup_call_made": False}
         self.assertNotIn(
-            "move_kept_files", [n for n in decisions.STEP_ORDER if decisions.step_runs(n, not_made)]
+            "move_kept_files", [n for n in steps.names() if decisions.step_runs(n, not_made)]
         )
 
     def test_the_new_reasons_each_sit_beside_the_one_step(self):

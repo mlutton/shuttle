@@ -19,6 +19,7 @@ from shuttle.core import (
     refusals,
     statement_shape,
     status,
+    steps,
     stop,
     tokens,
 )
@@ -44,6 +45,7 @@ from shuttle.core.shapes import (
     RecordHeader,
     StepResult,
 )
+from shuttle.core.steps import stop_is_confirmed as stop_is_confirmed
 
 # ---------------------------------------------------------------- the ending
 
@@ -267,57 +269,15 @@ def reason_text(decision: Decision, problems: Mapping[str, str]) -> str:
 
 # ------------------------------------------------------------ the order of a run
 
-STEP_ORDER = (
-    "read_and_validate_document",
-    "sweep_records",
-    "claim_request_id",
-    "run_input_checks_and_executor_driver_check",
-    "take_a_pool_slot",
-    "run_gates",
-    "set_up_run_area",
-    "take_opening_fingerprint",
-    "ask_the_setup_call",
-    "launch_executor",
-    "wait_for_the_end",
-    "stop_everything_and_confirm_empty",
-    "observe",
-    "take_closing_freeze",
-    "deliver",
-    "ask_the_closing_call",
-    "move_kept_files",
-    "tear_down",
-    "write_outcome_record",
-)
-
-# For a step that fails: the failed step it stands for and the facts it leaves.
-_STEP_FAILURES: dict[str, tuple[str | None, Facts]] = {
-    "read_and_validate_document": (None, {"unreadable": True}),
-    "claim_request_id": ("id_claim", {"id_claim": "unusable"}),
-    "run_input_checks_and_executor_driver_check": (
-        "executor_driver_check",
-        {"executor_driver_check": "execution_error"},
-    ),
-    "take_a_pool_slot": ("pool", {"pool": "execution_error"}),
-    "run_gates": ("gates", {"gates": "failed"}),
-    "set_up_run_area": ("setup", {"setup": "failed"}),
-    "take_opening_fingerprint": ("opening_freeze", {"opening_freeze": "failed"}),
-    "ask_the_setup_call": ("setup_call", {"setup_call": "failed"}),
-    "launch_executor": ("launch", {"launch": "failed"}),
-    "wait_for_the_end": ("stop_not_confirmed", {"wait": "error"}),
-    "stop_everything_and_confirm_empty": ("stop_not_confirmed", {"stop": "not_confirmed"}),
-    "take_closing_freeze": ("closing_freeze", {"closing_freeze": "failed"}),
-    "deliver": ("delivery", {"delivery": "failed"}),
-}
-
 
 def facts_after_error(step: str) -> Facts:
     """The facts a step leaves when it raises an error. Observing, kept files and teardown leave none."""
-    return _STEP_FAILURES.get(step, (None, {}))[1].copy()
+    return steps.facts_after_error(step)
 
 
 def failed_step_after_error(step: str) -> str | None:
     """The failed step an error in this step stands for, or None."""
-    return _STEP_FAILURES.get(step, (None, {}))[0]
+    return steps.failed_step_after_error(step)
 
 
 def exit_facts(returncode: int | None, signal_name: str | None) -> tuple[int | None, str | None]:
@@ -342,61 +302,9 @@ def facts_after_signal(facts: Facts, stop_cause: str | None) -> Facts:
     return {}
 
 
-def _failed_before_launch(f: Mapping[str, object]) -> bool:
-    return bool(
-        f.get("input_check")
-        or f.get("executor_driver_check")
-        or f.get("pool")
-        or f.get("gates") in ("no", "failed")
-        or f.get("setup") == "failed"
-        or f.get("opening_freeze") == "failed"
-        or f.get("setup_call") not in (None, "ok")
-        or f.get("launch")
-        in ("failed", "program_not_started", "program_not_confirmed", "stopped_before")
-    )
-
-
-def stop_is_confirmed(facts: Mapping[str, object]) -> bool:
-    """Whether everything the executor started was seen to have ended, so nothing is writing the
-    place."""
-    return facts.get("stop") == "confirmed" and facts.get("wait") != "error"
-
-
 def step_runs(step: str, facts: Mapping[str, object]) -> bool:
-    """Whether a step runs, given the facts so far.
-
-    The last step always runs. The first runs once, until a header is formed. After a refusal only the claim of the request id
-    (when a header exists), the tear-down (once set-up was tried) and the last step run; after
-    `program_not_started` the step that moves kept files runs too, since the box was started and its
-    own output is in the executor's files. A stop that is not confirmed
-    takes no closing freeze and delivers nothing.
-    """
-    if step == "write_outcome_record":
-        return True
-    if facts.get("unreadable") or facts.get("id_claim") in ("used", "unusable"):
-        return False
-    if step == "read_and_validate_document":
-        return "header_source" not in facts
-    if step in ("sweep_records", "claim_request_id"):
-        return facts.get("header_source") is not None
-    if step == "tear_down":  # the run area is removed whatever the ending, once set-up was tried
-        return facts.get("header_source") is not None and "setup" in facts
-    if step == "move_kept_files" and (
-        facts.get("launch") == "program_not_started" or facts.get("setup_call_made")
-    ):
-        # The box was started, and what it printed in complaint is in the executor's files; the
-        # setup call of a run of three calls was made, and its files are kept whatever became of it.
-        return facts.get("header_source") is not None and facts.get("setup") == "ok"
-    if facts.get("header_source") is None or _failed_before_launch(facts):
-        return False
-    # Nothing is frozen or delivered unless the stop is confirmed: until then something may still
-    # be writing the place.
-    stop_confirmed = stop_is_confirmed(facts)
-    if step == "take_closing_freeze":
-        return stop_confirmed
-    if step == "deliver":
-        return stop_confirmed and facts.get("closing_freeze") != "failed"
-    return True
+    """Whether a step runs, given the facts so far; the rule of each step is its row in `steps`."""
+    return steps.step_runs(step, facts)
 
 
 def outcome_kind(facts: Mapping[str, object]) -> str:
