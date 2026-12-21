@@ -11,8 +11,11 @@ class BindSteps(unittest.TestCase):
         self.bind = bind
 
     def test_missing_names_are_reported(self):
-        with self.assertRaises(ValueError) as caught:
+        with self.assertRaises(
+            Exception
+        ) as caught:  # a KeyError must fail the next line, not escape
             self.bind(("tear_down",), {})
+        self.assertIsInstance(caught.exception, ValueError)
         self.assertIn("tear_down", str(caught.exception))
 
     def test_extra_names_are_reported(self):

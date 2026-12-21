@@ -267,7 +267,7 @@ def reason_text(decision: Decision, problems: Mapping[str, str]) -> str:
     return problems.get(decision["failed_step"]) or fixed.CANNOT_TELL
 
 
-# ------------------------------------------------------------ the order of a run
+# ------------------------------------------------- the lookups over the table of steps
 
 
 def facts_after_error(step: str) -> Facts:

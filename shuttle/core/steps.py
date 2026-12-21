@@ -2,8 +2,10 @@
 
 The order is the order of the rows of `_TABLE` and is written nowhere else in the core. The
 shell binds a function to each name (`bind`), so a step missing from either side fails at import.
-After a refusal only the claim of the request id (when a header exists), the tear-down (once
-set-up was tried) and the last step run; the last step always runs.
+After a refusal only the sweep and the claim of the request id (when a header exists), the
+tear-down (once set-up was tried) and the last step run; after `program_not_started`, or once the
+setup call was made, the step that moves kept files runs too, since the executor's own files are
+there. The last step always runs.
 """
 
 from collections.abc import Callable, Mapping, Sequence
