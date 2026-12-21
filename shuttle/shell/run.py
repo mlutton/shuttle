@@ -3,8 +3,7 @@
 Each step gathers facts from the world (files, the clock, a process) into one
 facts dictionary and hands every decision to shuttle.core.decisions. The world is
 reached only through the operations `run` is handed (shuttle.core.shapes.Operations):
-this module imports nothing that touches it. Steps marked "stand-in" call a function in
-shuttle.shell.stand_ins that returns a marked value.
+this module imports nothing that touches it.
 
 One guarantee: a claimed run always ends with an outcome record, and a run that claimed nothing
 ends with a one-line refusal. `_the_run` is the one outermost guard that owes it: installing the
@@ -35,6 +34,7 @@ from shuttle.core import (
     run_area,
     statement,
     statement_shape,
+    steps,
 )
 from shuttle.core.shapes import (
     Conclusion,
@@ -526,29 +526,30 @@ def step_write_outcome_record(state: RunState) -> None:
     state["conclusion"] = conclude_run(state)
 
 
-# The ordered steps of a run are the design. That `run_steps` takes the table as an argument is a test
-# seam only for the placeholder steps, which touch nothing; as each becomes a real step that uses the
-# operations, its failures are made through them and the argument goes.
-STEPS = (
-    ("read_and_validate_document", step_read_and_validate_document),
-    ("sweep_records", step_sweep_records),
-    ("claim_request_id", step_claim_request_id),
-    ("run_input_checks_and_executor_driver_check", step_run_input_checks_and_executor_driver_check),
-    ("take_a_pool_slot", pool_slot.step),
-    ("run_gates", step_run_gates),
-    ("set_up_run_area", set_up_run_area.step),
-    ("take_opening_fingerprint", opening_fingerprint.step),
-    ("ask_the_setup_call", setup_call.step),
-    ("launch_executor", launch_executor.step),
-    ("wait_for_the_end", wait_for_the_end.step),
-    ("stop_everything_and_confirm_empty", stop_and_confirm_empty.step),
-    ("observe", bounded.step("observe", step_observe)),
-    ("take_closing_freeze", closing_freeze.step),
-    ("deliver", delivery.step),
-    ("ask_the_closing_call", closing_call.step),
-    ("move_kept_files", bounded.step("move_kept_files", move_kept_files.step)),
-    ("tear_down", tear_down.step),
-    ("write_outcome_record", step_write_outcome_record),
+# Check the bindings at import so a missing function cannot silently skip a step.
+STEPS = steps.bind(
+    steps.names(),
+    {
+        "read_and_validate_document": step_read_and_validate_document,
+        "sweep_records": step_sweep_records,
+        "claim_request_id": step_claim_request_id,
+        "run_input_checks_and_executor_driver_check": step_run_input_checks_and_executor_driver_check,
+        "take_a_pool_slot": pool_slot.step,
+        "run_gates": step_run_gates,
+        "set_up_run_area": set_up_run_area.step,
+        "take_opening_fingerprint": opening_fingerprint.step,
+        "ask_the_setup_call": setup_call.step,
+        "launch_executor": launch_executor.step,
+        "wait_for_the_end": wait_for_the_end.step,
+        "stop_everything_and_confirm_empty": stop_and_confirm_empty.step,
+        "observe": bounded.step("observe", step_observe),
+        "take_closing_freeze": closing_freeze.step,
+        "deliver": delivery.step,
+        "ask_the_closing_call": closing_call.step,
+        "move_kept_files": bounded.step("move_kept_files", move_kept_files.step),
+        "tear_down": tear_down.step,
+        "write_outcome_record": step_write_outcome_record,
+    },
 )
 
 
@@ -648,13 +649,7 @@ def run_steps(
     world: Operations,
     scopes_for: scoped_run.ScopesFor,
 ) -> int:
-    """`run` over any ordered table of steps; `run` passes the real one (STEPS).
-
-    The table is plain data: the order of a run and the function each step is. It is an
-    argument so a by-value test can put a step that fails where one of the placeholder steps
-    (gates, set-up, fingerprints, stop confirmation, closing, tidying, tear-down)
-    stands: they touch nothing, so no operation can be made to fail inside them.
-    """
+    """Accept a table so by-value tests can inject a failure at a particular step."""
     state: RunState = {
         "document_path": document_path,
         "out": out,

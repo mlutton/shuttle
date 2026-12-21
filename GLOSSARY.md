@@ -24,6 +24,10 @@ _Avoid_: scope or box, for the two together
 
 ### What a run is made of
 
+**Step**:
+One of the ordered actions of a run. It runs or is skipped according to what earlier steps found,
+and its failure becomes a fact of the run.
+
 **Executor**:
 The program a run exists to run: an AI coding agent or a plain command.
 
