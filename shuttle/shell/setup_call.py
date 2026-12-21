@@ -34,6 +34,7 @@ from shuttle.shell import (
     kinds,
     move_kept_files,
     part_call,
+    step_failure,
     the_driver,
 )
 
@@ -312,3 +313,11 @@ def step(state: RunState) -> None:
     finally:
         world.files.release_held(prepared["place"])
         state.pop("held_place", None)
+
+
+def failed(name: str, error: BaseException, state: RunState) -> None:
+    step_failure.file_the_sentence(name, error, state)
+    if {"setup", "setup_freeze"} & set(state.get("boxes_not_empty", ())):
+        # a box of the setup call or its freeze was not seen empty before the step failed:
+        # the run ends as that, as it does when the step does not fail
+        state["facts"]["setup_call"] = "stop_not_confirmed"

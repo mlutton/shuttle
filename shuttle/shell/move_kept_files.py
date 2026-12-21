@@ -358,3 +358,9 @@ def step(state: RunState) -> None:
         state["stand_ins"]["anomalies"] = anomalies.gather(state, statement_left)
     except Exception:  # a list that could not be made reads "cannot tell"; nothing else changes
         state["stand_ins"]["anomalies"] = {}
+
+
+def failed(name: str, error: BaseException, state: RunState) -> None:
+    # the step that gathers the anomalies did not finish: the list could not be gathered,
+    # which is not "looked, and none" (a step that never ran leaves no entry at all)
+    state["stand_ins"].setdefault("anomalies", {})

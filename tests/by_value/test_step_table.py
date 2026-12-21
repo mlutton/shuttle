@@ -139,3 +139,166 @@ class StepDecisions(unittest.TestCase):
         self.assertFalse(decisions.stop_is_confirmed({"stop": "confirmed", "wait": "error"}))
         self.assertFalse(decisions.stop_is_confirmed({"stop": "not_confirmed"}))
         self.assertFalse(decisions.stop_is_confirmed({}))
+
+
+class FailureDecisions(unittest.TestCase):
+    def test_default_failure_sentences_and_keys(self):
+        self.assertTrue(hasattr(steps, "problem_after_error"))
+        for name, expected in (
+            (
+                "claim_request_id",
+                (
+                    "id_claim",
+                    "the step claim request id failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "run_input_checks_and_executor_driver_check",
+                (
+                    "executor_driver_check",
+                    "the step run input checks and executor driver check failed (OSError); "
+                    "nothing more can be said",
+                ),
+            ),
+            (
+                "take_a_pool_slot",
+                (
+                    "pool",
+                    "the step take a pool slot failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "run_gates",
+                (
+                    "gates",
+                    "the step run gates failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "set_up_run_area",
+                (
+                    "setup",
+                    "the step set up run area failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "take_opening_fingerprint",
+                (
+                    "opening_freeze",
+                    "the step take opening fingerprint failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "ask_the_setup_call",
+                (
+                    "setup_call",
+                    "the step ask the setup call failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "launch_executor",
+                (
+                    "launch",
+                    "the step launch executor failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "wait_for_the_end",
+                (
+                    "stop_not_confirmed",
+                    "the step wait for the end failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "stop_everything_and_confirm_empty",
+                (
+                    "stop_not_confirmed",
+                    "the step stop everything and confirm empty failed (OSError); "
+                    "nothing more can be said",
+                ),
+            ),
+            (
+                "take_closing_freeze",
+                (
+                    "closing_freeze",
+                    "the step take closing freeze failed (OSError); nothing more can be said",
+                ),
+            ),
+            (
+                "deliver",
+                (
+                    "delivery",
+                    "the step deliver failed (OSError); nothing more can be said",
+                ),
+            ),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(steps.problem_after_error(name, "OSError"), expected)
+
+    def test_document_failure_sentence_goes_to_the_whole_run(self):
+        self.assertTrue(hasattr(steps, "problem_after_error"))
+        self.assertEqual(
+            steps.problem_after_error("read_and_validate_document", "ValueError"),
+            (None, "the input document could not be checked (ValueError); nothing was done"),
+        )
+
+    def test_steps_without_a_failure_sentence(self):
+        self.assertTrue(hasattr(steps, "problem_after_error"))
+        for name in ("observe", "sweep_records", "move_kept_files", "tear_down", "not_a_step"):
+            with self.subTest(name=name):
+                self.assertIsNone(steps.problem_after_error(name, "OSError"))
+
+    def test_handler_names_are_in_run_order(self):
+        self.assertTrue(hasattr(steps, "names_with_a_handler"))
+        self.assertEqual(
+            steps.names_with_a_handler(),
+            (
+                "read_and_validate_document",
+                "run_gates",
+                "ask_the_setup_call",
+                "stop_everything_and_confirm_empty",
+                "move_kept_files",
+            ),
+        )
+
+
+class BindHandlers(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(hasattr(steps, "bind_handlers"))
+        self.handlers = {
+            "read_and_validate_document": self.test_missing_handler_is_reported,
+            "run_gates": self.test_extra_handler_is_reported,
+            "ask_the_setup_call": self.test_missing_and_extra_handlers_are_reported_together,
+            "stop_everything_and_confirm_empty": self.test_bind_returns_the_given_handlers,
+            "move_kept_files": self.setUp,
+        }
+
+    def test_missing_handler_is_reported(self):
+        del self.handlers["move_kept_files"]
+        with self.assertRaises(Exception) as caught:
+            steps.bind_handlers(self.handlers)
+        self.assertIsInstance(caught.exception, ValueError)
+        self.assertIn("move_kept_files", str(caught.exception))
+
+    def test_extra_handler_is_reported(self):
+        self.handlers["observe"] = self.test_extra_handler_is_reported
+        with self.assertRaises(Exception) as caught:
+            steps.bind_handlers(self.handlers)
+        self.assertIsInstance(caught.exception, ValueError)
+        self.assertIn("observe", str(caught.exception))
+
+    def test_missing_and_extra_handlers_are_reported_together(self):
+        del self.handlers["move_kept_files"]
+        self.handlers["observe"] = self.test_missing_and_extra_handlers_are_reported_together
+        with self.assertRaises(Exception) as caught:
+            steps.bind_handlers(self.handlers)
+        self.assertIsInstance(caught.exception, ValueError)
+        self.assertIn("move_kept_files", str(caught.exception))
+        self.assertIn("observe", str(caught.exception))
+
+    def test_bind_returns_the_given_handlers(self):
+        bound = steps.bind_handlers(self.handlers)
+        self.assertEqual(bound.keys(), self.handlers.keys())
+        for name, handler in self.handlers.items():
+            with self.subTest(name=name):
+                self.assertIs(bound[name], handler)
