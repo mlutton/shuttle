@@ -1,5 +1,3 @@
-"""What a failed step leaves by default: the core says the sentence and where it goes; this writes it."""
-
 from collections.abc import Callable
 
 from shuttle.core import steps

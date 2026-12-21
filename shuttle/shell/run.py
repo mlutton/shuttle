@@ -104,8 +104,6 @@ def step_read_and_validate_document(state: RunState) -> None:
 
 
 def read_and_validate_document_failed(name: str, error: BaseException, state: RunState) -> None:
-    """The default does it: this step's row in the core has no failed-step key, so its sentence is
-    the whole run's problem, not one under a step's name."""
     step_failure.file_the_sentence(name, error, state)
 
 
