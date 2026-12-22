@@ -86,11 +86,11 @@ def decide_ending(facts: Facts) -> Decision:
         "stopped_before".
       wait: "exited", "time_limit", "memory_limit", "stop_record", "signal" or "error".
       stop: "confirmed" or "not_confirmed". closing_freeze, delivery: "ok" or "failed".
-      closing_wait: only in a run that made a closing call or was stopped before it could be
-        made: "stop_record" or "signal" is a stop from outside, and the ending is that, whatever
-        the instruction did; any other value changes nothing (a closing call that failed, passed
-        its own limit or answered in the wrong shape leaves the work standing, so the ending is
-        the instruction's).
+      closing_wait: only in a run that asks by closing call: "stop_record" or "signal", a stop
+        from outside that kept the call from being made (whatever the instruction's wait) or that
+        stopped the call. The ending is that stop only when the wait was "exited". Any other
+        value changes nothing (a closing call that failed, passed its own limit or answered in
+        the wrong shape leaves the work standing, so the ending is the instruction's).
 
     The executor's exit code and signal, and anything that happens after delivery
     (observing, kept files, teardown, the record write), are not read.
@@ -179,6 +179,22 @@ _ENDING_OF_WAIT = {
 }
 
 
+def _ending_of(wait: str, stop_while_asking: object) -> tuple[str, str]:
+    """(ending, reason) from what the instruction's wait ended on and the stop from outside seen
+    while the session was to be asked. A call that had already ended for another reason keeps
+    that reason."""
+    cause = wait
+    if wait == "exited" and stop_while_asking in ("stop_record", "signal"):
+        cause = str(stop_while_asking)
+    return _ENDING_OF_WAIT.get(cause, ("ended_by_itself", fixed.NONE))
+
+
+def stop_while_to_be_asked(stop_cause: str | None, by_closing_call: bool) -> str | None:
+    """The stop seen while the session was to be asked, else None: only a run whose statement
+    is asked for by a closing call has a session still to ask."""
+    return stop_cause if by_closing_call else None
+
+
 def _decide_after_launch(f: Mapping[str, object]) -> Decision:
     wait = f.get("wait")
     if wait == "error" or f.get("stop") == "not_confirmed":
@@ -195,25 +211,19 @@ def _decide_after_launch(f: Mapping[str, object]) -> Decision:
             return _decision(_EF, failed_reason, step)
         if f.get(step) != "ok":
             return _after_launch_error()
-    cause = str(wait)
-    if wait == "exited" and f.get("closing_wait") in ("stop_record", "signal"):
-        cause = str(f.get("closing_wait"))  # stopped from outside while the session was asked
-    ending, reason = _ENDING_OF_WAIT.get(cause, ("ended_by_itself", fixed.NONE))
+    ending, reason = _ending_of(str(wait), f.get("closing_wait"))
     return _decision(ending, reason)
 
 
 def ending_at_delivery(
     facts: Mapping[str, object], stop_signal_seen: bool, statement_by_closing_call: bool
 ) -> str:
-    """The ending the run has when delivery runs. It is what the wait ended on, and a run whose
-    statement is asked for by a closing call that was stopped by a signal seen before that call
-    would be made is `stopped_from_outside`, as `_decide_after_launch` says once the closing call
-    step has looked. A stop that arrives during delivery or the closing call comes later and is
-    not known here."""
-    wait = str(facts.get("wait"))
-    if wait == "exited" and stop_signal_seen and statement_by_closing_call:
-        return "stopped_from_outside"
-    return _ENDING_OF_WAIT.get(wait, ("ended_by_itself", fixed.NONE))[0]
+    """The ending the run has when delivery runs, from what is known then. A stop that arrives
+    during delivery or the closing call comes later and is not known here."""
+    # only the ending is read, so either cause stands for a stop that was seen
+    stop_seen = "signal" if stop_signal_seen else None
+    asking = stop_while_to_be_asked(stop_seen, statement_by_closing_call)
+    return _ending_of(str(facts.get("wait")), asking)[0]
 
 
 def check_decision(decision: Mapping[str, object]) -> list[str]:
