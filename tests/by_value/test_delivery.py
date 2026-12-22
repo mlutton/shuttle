@@ -1,6 +1,7 @@
 """By value: where a changeset is to go. The destination's shape, the branch-name check and the
 refusals at the start, as tables of cases (`shuttle.core.delivery`)."""
 
+import itertools
 import unittest
 
 from shuttle.core import decisions as core
@@ -360,6 +361,58 @@ class TheEndingWhenDeliveryRuns(unittest.TestCase):
         self.assertEqual(
             core.ending_at_delivery({"wait": "exited"}, False, True), "ended_by_itself"
         )
+
+
+class TheStopWhileTheSessionWasToBeAsked(unittest.TestCase):
+    def test_a_stop_counts_only_for_a_run_asked_by_a_closing_call(self):
+        for stop_cause, by_closing_call, expected in (
+            (None, True, None),
+            (None, False, None),
+            ("signal", True, "signal"),
+            ("signal", False, None),
+            ("stop_record", True, "stop_record"),
+            ("stop_record", False, None),
+        ):
+            with self.subTest(stop_cause=stop_cause, by_closing_call=by_closing_call):
+                self.assertEqual(core.stop_while_to_be_asked(stop_cause, by_closing_call), expected)
+
+
+BY_ITSELF = ("ended_by_itself", "none")
+TIME = ("time_limit", "time_limit")
+MEMORY = ("memory_limit", "memory_limit")
+RECORD = ("stopped_from_outside", "stop_record")
+SIGNAL = ("stopped_from_outside", "signal")
+
+STOPS = (None, "signal", "stop_record")
+
+# What the wait ended on: the (ending, reason) for each of STOPS, in that order, in a run that
+# asks by closing call, and then in one that does not.
+ENDINGS = (
+    ("exited", (BY_ITSELF, SIGNAL, RECORD), (BY_ITSELF, BY_ITSELF, BY_ITSELF)),
+    ("time_limit", (TIME, TIME, TIME), (TIME, TIME, TIME)),
+    ("memory_limit", (MEMORY, MEMORY, MEMORY), (MEMORY, MEMORY, MEMORY)),
+    ("stop_record", (RECORD, RECORD, RECORD), (RECORD, RECORD, RECORD)),
+    ("signal", (SIGNAL, SIGNAL, SIGNAL), (SIGNAL, SIGNAL, SIGNAL)),
+)
+
+
+class TheEndingAtDeliveryAndAtTheEnd(unittest.TestCase):
+    def test_unchanged_for_every_wait_stop_and_way_of_asking(self):
+        for (wait, asked, not_asked), (column, stop_cause), by_closing_call in itertools.product(
+            ENDINGS, enumerate(STOPS), (True, False)
+        ):
+            ending, reason = (asked if by_closing_call else not_asked)[column]
+            facts = {"launch": "ok", "wait": wait, "stop": "confirmed"}
+            facts |= {"closing_freeze": "ok", "delivery": "ok"}
+            if by_closing_call and stop_cause is not None:
+                facts["closing_wait"] = stop_cause
+            with self.subTest(wait=wait, stop_cause=stop_cause, by_closing_call=by_closing_call):
+                at_delivery = core.ending_at_delivery(
+                    {"wait": wait}, stop_cause is not None, by_closing_call
+                )
+                self.assertEqual(at_delivery, ending)
+                decision = core.decide_ending(facts)
+                self.assertEqual((decision["ending"], decision["reason"]), (ending, reason))
 
 
 class TheWritesToTry(unittest.TestCase):

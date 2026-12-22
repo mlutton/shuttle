@@ -289,8 +289,9 @@ class Facts(TypedDict, total=False):
     delivery: str
     exit_code: int | None
     child_signal: str | None
-    # How the closing call, when one was made, was ended by the wait: "stop_record" or "signal"
-    # are a stop from outside (the ending), anything else changes no ending.
+    # In a run that asks by closing call: a stop from outside ("stop_record" or "signal") that
+    # kept the call from being made (whatever the instruction's wait) or that stopped the call.
+    # It is the ending only when the wait was "exited".
     closing_wait: str
 
 

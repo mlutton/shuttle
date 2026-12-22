@@ -33,7 +33,7 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 from shuttle.core import decisions, fixed, notice, pairs, parts, tokens
-from shuttle.core.shapes import Pair, RunState, StepResult
+from shuttle.core.shapes import Facts, Pair, RunState, StepResult
 from shuttle.shell import (
     inside_area,
     kinds,
@@ -101,6 +101,12 @@ def _instruction_part(state: RunState) -> dict[str, object]:
     )
 
 
+def _record_closing_wait(facts: Facts, stop_cause: str | None) -> None:
+    """The one writer of `closing_wait`: a stop from outside seen around the closing call."""
+    if stop_cause is not None:
+        facts["closing_wait"] = stop_cause
+
+
 class NotMade(Exception):
     """The folder the closing call's files go in could not be made: the call is not made."""
 
@@ -146,7 +152,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     )
     ended, seconds = made.ended, made.seconds
     if ended == "stopped":
-        facts["closing_wait"] = made.cause
+        _record_closing_wait(facts, made.cause)
     reply = "none"
     if ended == "by_itself":  # the box is seen empty: nothing else is writing anything
         reply = _read_the_reply(state, work, files.get("events"))
@@ -207,14 +213,11 @@ def step(state: RunState) -> None:
     }
     state["stand_ins"]["closing_call"] = result
     stopped_by = stop_record.cause(state)
-    if (
-        reason == "stopped"
-        and flow == parts.CLOSING_CALL
-        and state["facts"].get("wait") == "exited"
-        and stopped_by is not None
-    ):
-        # the stop came while the session was to be asked: a signal or a stop record, as seen first
-        state["facts"]["closing_wait"] = stopped_by
+    if reason == "stopped":
+        by_closing_call = flow == parts.CLOSING_CALL
+        _record_closing_wait(
+            state["facts"], decisions.stop_while_to_be_asked(stopped_by, by_closing_call)
+        )
     if not asked:
         result["closing_part"] = parts.part_record(False, reason, None, "no_answer", None)
         return
