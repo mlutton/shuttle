@@ -10,6 +10,7 @@ from typing import NamedTuple
 from shuttle.core.shapes import Facts
 
 _FactsView = Mapping[str, object]
+_DEFAULT_SENTENCE = "the step {step} failed ({error}); nothing more can be said"
 
 
 def _failed_before_launch(f: Mapping[str, object]) -> bool:
@@ -80,10 +81,18 @@ class _Step(NamedTuple):
     runs: Callable[[_FactsView], bool]
     failed_step: str | None = None
     failure_facts: Facts | None = None
+    has_handler: bool = False
+    sentence: str | None = None
 
 
 _TABLE = (
-    _Step("read_and_validate_document", _needs_document, None, {"unreadable": True}),
+    _Step(
+        "read_and_validate_document",
+        _needs_document,
+        failure_facts={"unreadable": True},
+        has_handler=True,
+        sentence="the input document could not be checked ({error}); nothing was done",
+    ),
     _Step("sweep_records", _has_header),
     _Step("claim_request_id", _has_header, "id_claim", {"id_claim": "unusable"}),
     _Step(
@@ -93,10 +102,12 @@ _TABLE = (
         {"executor_driver_check": "execution_error"},
     ),
     _Step("take_a_pool_slot", _normal_step, "pool", {"pool": "execution_error"}),
-    _Step("run_gates", _normal_step, "gates", {"gates": "failed"}),
+    _Step("run_gates", _normal_step, "gates", {"gates": "failed"}, has_handler=True),
     _Step("set_up_run_area", _normal_step, "setup", {"setup": "failed"}),
     _Step("take_opening_fingerprint", _normal_step, "opening_freeze", {"opening_freeze": "failed"}),
-    _Step("ask_the_setup_call", _normal_step, "setup_call", {"setup_call": "failed"}),
+    _Step(
+        "ask_the_setup_call", _normal_step, "setup_call", {"setup_call": "failed"}, has_handler=True
+    ),
     _Step("launch_executor", _normal_step, "launch", {"launch": "failed"}),
     _Step("wait_for_the_end", _normal_step, "stop_not_confirmed", {"wait": "error"}),
     _Step(
@@ -104,6 +115,7 @@ _TABLE = (
         _normal_step,
         "stop_not_confirmed",
         {"stop": "not_confirmed"},
+        has_handler=True,
     ),
     _Step("observe", _normal_step),
     _Step(
@@ -111,7 +123,7 @@ _TABLE = (
     ),
     _Step("deliver", _deliver, "delivery", {"delivery": "failed"}),
     _Step("ask_the_closing_call", _normal_step),
-    _Step("move_kept_files", _move_kept_files),
+    _Step("move_kept_files", _move_kept_files, has_handler=True),
     _Step("tear_down", _tear_down),
     _Step("write_outcome_record", _always_runs),
 )
@@ -120,6 +132,10 @@ _BY_NAME = {row.name: row for row in _TABLE}
 
 def names() -> tuple[str, ...]:
     return tuple(row.name for row in _TABLE)
+
+
+def names_with_a_handler() -> tuple[str, ...]:
+    return tuple(row.name for row in _TABLE if row.has_handler)
 
 
 def step_runs(step: str, facts: Mapping[str, object]) -> bool:
@@ -137,6 +153,14 @@ def failed_step_after_error(step: str) -> str | None:
     return None if row is None else row.failed_step
 
 
+def problem_after_error(step: str, error_name: str) -> tuple[str | None, str] | None:
+    row = _BY_NAME.get(step)
+    if row is None or (row.sentence is None and row.failed_step is None):
+        return None
+    sentence = row.sentence or _DEFAULT_SENTENCE
+    return row.failed_step, sentence.format(step=step.replace("_", " "), error=error_name)
+
+
 def bind[Function: Callable[..., object]](
     names: Sequence[str], functions: Mapping[str, Function]
 ) -> tuple[tuple[str, Function], ...]:
@@ -147,3 +171,9 @@ def bind[Function: Callable[..., object]](
             f"Step bindings do not match: missing {sorted(missing)}, extra {sorted(extra)}"
         )
     return tuple((name, functions[name]) for name in names)
+
+
+def bind_handlers[Function: Callable[..., object]](
+    functions: Mapping[str, Function],
+) -> dict[str, Function]:
+    return dict(bind(names_with_a_handler(), functions))

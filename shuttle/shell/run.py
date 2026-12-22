@@ -66,6 +66,7 @@ from shuttle.shell import (
     session_record,
     set_up_run_area,
     setup_call,
+    step_failure,
     stop_and_confirm_empty,
     stop_record,
     sweep_records,
@@ -100,6 +101,10 @@ def step_read_and_validate_document(state: RunState) -> None:
         state["problem"] = refusal["problem"]
         return
     print_request_id(state)
+
+
+def read_and_validate_document_failed(name: str, error: BaseException, state: RunState) -> None:
+    step_failure.file_the_sentence(name, error, state)
 
 
 def read_and_validate_document(state: RunState) -> None:
@@ -352,6 +357,12 @@ def step_run_gates(state: RunState) -> None:
         state["problems"]["gates"] = refusal["problem"]
 
 
+def run_gates_failed(name: str, error: BaseException, state: RunState) -> None:
+    step_failure.file_the_sentence(name, error, state)
+    if "gate" in state.get("boxes_not_empty", ()):
+        state["problems"]["gates"] += "; " + boundary.not_seen_empty_line("gate")
+
+
 def step_observe(state: RunState) -> None:
     """Ask the driver what the tool left. A final message the tool gave is copied to the statement
     path in the run area (when nothing is there), for the step that keeps it."""
@@ -553,60 +564,24 @@ STEPS = steps.bind(
 )
 
 
-def _instruction_box_not_seen_empty(state: RunState) -> bool:
-    """Whether the instruction call's scope was started and nothing showed it empty: the scope
-    module's fact, which a step that fails after the stop read the box settled does not change."""
-    scope = state.get("boundary_scope")
-    try:
-        return scope is not None and bool(state["scopes"].not_seen_empty(scope))
-    except scoped_run.ScopeMisuse:  # an identifier the run did not issue: nothing was stopped
-        return True
-
-
-def _list_the_instruction_box(state: RunState) -> None:
-    """List the instruction call's box as not seen empty, with no error named, unless the stop step
-    already listed it (naming the error when the stop or the look raised)."""
-    if "instruction" not in state.get("boxes_not_empty", ()):
-        box_not_empty.end_the_run(state, "instruction")
+_HANDLERS: dict[str, step_failure.FailureHandler] = steps.bind_handlers(
+    {
+        "read_and_validate_document": read_and_validate_document_failed,
+        "run_gates": run_gates_failed,
+        "ask_the_setup_call": setup_call.failed,
+        "stop_everything_and_confirm_empty": stop_and_confirm_empty.failed,
+        "move_kept_files": move_kept_files.failed,
+    }
+)
 
 
 def guarded(name: str, step: Callable[[RunState], None], state: RunState) -> None:
     """Run one step. An error becomes a fact; it never escapes."""
-    facts = state["facts"]
     try:
         step(state)
     except BaseException as error:
-        facts.update(decisions.facts_after_error(name))
-        failed = decisions.failed_step_after_error(name)
-        if name == "stop_everything_and_confirm_empty" and _instruction_box_not_seen_empty(state):
-            # the stop step names an error itself when the stop or the look raised; an error that
-            # came after (a clock, a read) is not why the box was not seen empty
-            _list_the_instruction_box(state)
-        elif failed:
-            state["problems"][failed] = "the step {} failed ({}); nothing more can be said".format(
-                name.replace("_", " "),
-                type(error).__name__,
-            )
-        elif name == "read_and_validate_document":
-            state["problem"] = (
-                f"the input document could not be checked ({type(error).__name__}); nothing was done"
-            )
-        if name == "stop_everything_and_confirm_empty":
-            # the step failed with the box not said to be unseen: it was seen empty first, so the
-            # run's record of the box is what it always was (listed, and the step's own line)
-            box_not_empty.list_it(state, "instruction")
-        if name == "move_kept_files":
-            # the step that gathers the anomalies did not finish: the list could not be gathered,
-            # which is not "looked, and none" (a step that never ran leaves no entry at all)
-            state["stand_ins"].setdefault("anomalies", {})
-        if name == "run_gates" and "gate" in state.get("boxes_not_empty", ()):
-            state["problems"]["gates"] += "; " + boundary.not_seen_empty_line("gate")
-        if name == "ask_the_setup_call" and {"setup", "setup_freeze"} & set(
-            state.get("boxes_not_empty", ())
-        ):
-            # a box of the setup call or its freeze was not seen empty before the step failed:
-            # the run ends as that, as it does when the step does not fail
-            facts["setup_call"] = "stop_not_confirmed"
+        state["facts"].update(decisions.facts_after_error(name))
+        _HANDLERS.get(name, step_failure.file_the_sentence)(name, error, state)
 
 
 def _install_handlers(state: RunState) -> Callable[[], None]:
@@ -704,8 +679,8 @@ def _clean_up(state: RunState) -> None:
             if ended.empty:
                 state["facts"]["stop"] = "confirmed"
         except BaseException as error:  # the last look at the scope failed
-            if _instruction_box_not_seen_empty(state):
-                _list_the_instruction_box(state)
+            if stop_and_confirm_empty.instruction_box_not_seen_empty(state):
+                stop_and_confirm_empty.list_the_instruction_box(state)
             else:  # the box was read settled and an interrupt came after: not confirmed, as ever
                 state["facts"]["stop"] = "not_confirmed"
                 state["problems"].setdefault(

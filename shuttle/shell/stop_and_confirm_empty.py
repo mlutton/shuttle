@@ -9,7 +9,7 @@ kernel ended a process in it (`boundary.why_ended`).
 
 from shuttle.core import boundary, decisions, fixed
 from shuttle.core.shapes import RunState
-from shuttle.shell import box_not_empty
+from shuttle.shell import box_not_empty, scoped_run, step_failure
 
 
 def _executor_status(state: RunState, returncode: int | None) -> None:
@@ -65,3 +65,32 @@ def step(state: RunState) -> None:
         "stop_asker": "",
     }
     _executor_status(state, returncode)
+
+
+def instruction_box_not_seen_empty(state: RunState) -> bool:
+    """Whether the instruction call's scope was started and nothing showed it empty: the scope
+    module's fact, which a step that fails after the stop read the box settled does not change."""
+    scope = state.get("boundary_scope")
+    try:
+        return scope is not None and bool(state["scopes"].not_seen_empty(scope))
+    except scoped_run.ScopeMisuse:  # an identifier the run did not issue: nothing was stopped
+        return True
+
+
+def list_the_instruction_box(state: RunState) -> None:
+    """List the instruction call's box as not seen empty, with no error named, unless the stop step
+    already listed it (naming the error when the stop or the look raised)."""
+    if "instruction" not in state.get("boxes_not_empty", ()):
+        box_not_empty.end_the_run(state, "instruction")
+
+
+def failed(name: str, error: BaseException, state: RunState) -> None:
+    if instruction_box_not_seen_empty(state):
+        # the stop step names an error itself when the stop or the look raised; an error that
+        # came after (a clock, a read) is not why the box was not seen empty
+        list_the_instruction_box(state)
+    else:
+        step_failure.file_the_sentence(name, error, state)
+    # the step failed with the box not said to be unseen: it was seen empty first, so the
+    # run's record of the box is what it always was (listed, and the step's own line)
+    box_not_empty.list_it(state, "instruction")
