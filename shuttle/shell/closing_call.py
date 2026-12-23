@@ -32,7 +32,7 @@ statement path): the call's box has the run area writable.
 from collections.abc import Mapping
 from typing import Any, cast
 
-from shuttle.core import decisions, fixed, notice, pairs, parts, tokens
+from shuttle.core import decisions, fixed, notice, pairs, parts, stop, tokens
 from shuttle.core.shapes import Facts, Pair, RunState, StepResult
 from shuttle.shell import (
     inside_area,
@@ -201,6 +201,14 @@ def _read_the_reply(state: RunState, work: str, events: str | None) -> str:
 
 def step(state: RunState) -> None:
     flow = launch_executor.statement_flow(state)
+    # Recorded first, so the ending is decided with a stop already held, whatever the rest does.
+    _record_closing_wait(
+        state["facts"],
+        decisions.stop_while_to_be_asked(
+            stop.cause(state.get("stop_cause"), state.get("signal"), False),
+            flow == parts.CLOSING_CALL,
+        ),
+    )
     takes = state["raw"]["kind"] in kinds.read_closing_call_kinds(state["world"])
     facts_so_far = _decision_facts(state, takes)
     asked, reason = parts.closing_decision({**facts_so_far, "program_confirmed": True})
