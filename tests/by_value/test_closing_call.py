@@ -1207,5 +1207,75 @@ class WhenTheSetupCallEndsTheRun(unittest.TestCase):
         self.assertEqual(got["execution"]["statement_asked_by"], "single_call")
 
 
+class TheClosingCallStepRecordsTheStopItHolds(unittest.TestCase):
+    """A stop the run holds when the closing call step begins is recorded for the ending,
+    whatever the rest of that step does; here the instruction ended by itself, so that stop is
+    the ending. Where the work went is delivery's choice and does not change."""
+
+    def run_stopped(self, stop, op, nth, destination=None, changes=True, at="git.freeze"):
+        """`stop` arrives at `at`, the freeze before delivery or delivery's write; `op` and `nth`
+        pick a call inside the closing call step."""
+        destination = destination or {"kind": "branch", "branch": "work"}
+        world = asked_thrice(doc=document(destination=destination))
+        head = world.make_place(scenes.PLACE, {"README": "x\n"})
+        world.point_branch_at(scenes.PLACE, "work", head)
+        if changes:
+            world.on_call(
+                "git.freeze", lambda: world.put_file(f"{scenes.PLACE}/made.txt", "m"), nth=2
+            )
+        arrives = {
+            "signal": lambda: world.deliver("SIGTERM"),
+            "stop_record": lambda: world.put_file("/records/inj-1.stop.json", "{}"),
+        }[stop]
+        world.on_call(at, arrives, nth=2 if at == "git.freeze" else 1)
+
+        def hook():
+            raise RuntimeError("injected")
+
+        world.on_call(op, hook, nth=nth)
+        code, _, _ = scenes.run_in(world)
+        receipt = scenes.outcome(world)["receipt"]
+        got = flat(receipt)
+        self.assertEqual(
+            (code, got["ending"]["ending"], got["ending"]["reason"]),
+            (2, "stopped_from_outside", stop),
+        )
+        # holds the chosen call inside the closing call step, before its part is recorded
+        self.assertEqual(receipt["execution"]["closing_part"]["state"], "none")
+        return got["execution"]
+
+    def test_a_stop_before_delivery_is_the_ending(self):
+        for stop, op, nth in (
+            ("signal", "files.read", 11),
+            ("signal", "files.look_at", 20),
+            ("stop_record", "files.read", 11),
+            ("stop_record", "files.look_at", 21),
+        ):
+            with self.subTest(stop=stop, op=op, nth=nth):
+                execution = self.run_stopped(stop, op, nth)
+                self.assertEqual(
+                    (execution["delivery_branch"], execution["delivery_branch_reason"]),
+                    ("shuttle/inj-1", "ending_not_ended_by_itself"),
+                )
+
+    def test_a_stop_is_the_ending_of_a_run_that_delivers_to_the_repository_alone(self):
+        execution = self.run_stopped("signal", "files.read", 11, destination={"kind": "repository"})
+        self.assertEqual(execution["delivery_branch_reason"], "repository_destination")
+
+    def test_a_stop_is_the_ending_of_a_run_that_changed_nothing(self):
+        execution = self.run_stopped("signal", "files.read", 11, changes=False)
+        self.assertEqual(execution["changed_nothing"], True)
+        self.assertEqual((execution["delivered"], execution["delivery_branch"]), ("none", "none"))
+
+    def test_a_stop_during_the_delivery_write_is_the_ending_and_the_work_stays_where_it_went(self):
+        for stop in ("signal", "stop_record"):
+            with self.subTest(stop=stop):
+                execution = self.run_stopped(stop, "files.read", 11, at="git.update_ref")
+                self.assertEqual(
+                    (execution["delivery_branch"], execution["delivery_branch_reason"]),
+                    ("work", "asked_branch"),
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
