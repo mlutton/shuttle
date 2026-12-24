@@ -285,8 +285,8 @@ def keep_parts(
 
 
 def _keep_a_part(state: RunState, source: HeaderSource, prefix: str) -> StepResult:
-    """A part's kept files. Its reply is taken only from a box seen empty, so while the part's
-    own box is not, no reply file is not a reply not given."""
+    """A part's kept files. Its reply is read only when its box was seen empty, so when it was
+    not, a missing reply file reads "cannot tell"."""
     result = keep_parts(state["world"], source, state, prefix)
     unseen = prefix in state.get("boxes_not_empty", ())
     reply = evidence.field_name(f"{prefix}_final_message")

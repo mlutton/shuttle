@@ -188,7 +188,7 @@ class TheDriverGroup(unittest.TestCase):
         self.assertIn("box_not_seen_empty", anomaly_kinds(got))
         self.assertIn("statement_file_left_by_first_call", anomaly_kinds(got))
 
-    def test_another_session_id_from_the_instruction_call_is_still_listed(self):
+    def test_unchanged_another_session_id_from_the_instruction_call_is_still_listed(self):
         other = tcc.SESSION[:-1] + "c"
         world = tcc.asked_thrice(first={"output": stream(session=other)})
         _, got = ran(box_not_seen_empty(world, 2))
@@ -267,9 +267,12 @@ class TheSetupBox(unittest.TestCase):
         ):
             with self.subTest(name):
                 self.assertEqual(got["execution"][name], NONE)
-        driver = got["executor_driver"]
-        self.assertEqual([driver[n] for n in ("tokens_in", "model")], [UNKNOWN, NONE])
-        self.assertEqual([got["executor"][n] for n in STATEMENT_FIELDS], [NONE] * 3)
+        expected = dict.fromkeys(got["executor_driver"], NONE)
+        expected.update(dict.fromkeys(("tokens_in", "tokens_out", "tokens_cached"), UNKNOWN))
+        self.assertEqual(got["executor_driver"], expected)
+        self.assertEqual(
+            got["executor"], dict.fromkeys((*STATEMENT_FIELDS, "statement_shape_hash"), NONE)
+        )
 
 
 class AWaitThatFailed(unittest.TestCase):
