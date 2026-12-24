@@ -34,13 +34,24 @@ read at the observing step. Several files or an odd thing on the way, or a failu
 read "cannot tell" for that field alone.
 
 A result key left out reads as "cannot tell" in the receipt; an empty text reads as "none".
+
+While a call may still be writing, what reads "cannot tell" in place of "none" or a shape is
+`shuttle.core.unconfirmed`'s to say, and this step asks it at each look.
 """
 
 import contextlib
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
-from shuttle.core import decisions, evidence, parts, run_area, statement, statement_shape
+from shuttle.core import (
+    decisions,
+    evidence,
+    parts,
+    run_area,
+    statement,
+    statement_shape,
+    unconfirmed,
+)
 from shuttle.core.shapes import (
     HeaderSource,
     NotARegularFile,
@@ -184,12 +195,13 @@ def keep_instruction_files(
     left: str | None = None,
     area: str | None = None,
     reply_unknown: bool = False,
+    writing: bool = False,
 ) -> StepResult:
     """The instruction call's three output files, and the text it was sent when `sent` names it
     (None: the run asked once and has no such file, so the field reads "none"), and what it left
     at the statement's path when `left` names it (a run that asks more than once: not the statement, and
     kept so it is not lost). When `reply_unknown`, the final message is not kept and reads
-    "cannot tell"."""
+    "cannot tell". While `writing`, a look that found nothing reads "cannot tell" too."""
     kept: dict[str, dict[str, str] | str] = {}
     unread = ("final_message",) if reply_unknown else ()
     kept.update(
@@ -197,7 +209,17 @@ def keep_instruction_files(
     )
     kept.update(keep_output_file(world, source, "instruction_sent", sent, area))
     kept.update(keep_output_file(world, source, evidence.LEFT_STATEMENT, left, area))
-    return cast(StepResult, kept)
+    looked = []
+    if area is not None and files.get("last_message") is not None:
+        looked.append(evidence.field_name("final_message"))
+    if left is not None:
+        looked.append(evidence.field_name(evidence.LEFT_STATEMENT))
+    return cast(StepResult, unconfirmed.kept(kept, writing, looked))
+
+
+def may_still_be_writing(state: RunState) -> bool:
+    """The rule of `shuttle.core.unconfirmed` for the run as it stands now."""
+    return unconfirmed.may_still_be_writing(state["facts"], state.get("boxes_not_empty", ()))
 
 
 def keep_instruction_call(state: RunState) -> StepResult:
@@ -219,6 +241,7 @@ def keep_instruction_call(state: RunState) -> StepResult:
         run_area.statement_path(area),
         area if in_area else None,
         the_driver.instruction_reply_unknown(state),
+        may_still_be_writing(state),
     )
     kept.update(cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""})))
     return kept
@@ -259,6 +282,17 @@ def keep_parts(
     for kind, name in named.items():
         kept.update(keep_output_file(world, source, kind, name))
     return cast(StepResult, kept)
+
+
+def _keep_a_part(state: RunState, source: HeaderSource, prefix: str) -> StepResult:
+    """A part's kept files. Its reply is taken only from a box seen empty, so while the part's
+    own box is not, no reply file is not a reply not given."""
+    result = keep_parts(state["world"], source, state, prefix)
+    unseen = prefix in state.get("boxes_not_empty", ())
+    reply = evidence.field_name(f"{prefix}_final_message")
+    return cast(
+        StepResult, unconfirmed.kept(cast("Mapping[str, object]", result), unseen, (reply,))
+    )
 
 
 def keep_session_record(
@@ -321,6 +355,12 @@ def step(state: RunState) -> None:
             None if twice else area,
         )
     )
+    boxes = state.get("boxes_not_empty", ())
+    writing = may_still_be_writing(state)
+    if not (never_sent or shape is None or location is None):
+        # a closing call's reply is read only from its own box, seen empty
+        unsure = "closing" in boxes if twice else writing
+        statement_result = cast(StepResult, unconfirmed.statement(statement_result, unsure))
     # known from the request alone, so it is there for every run that was launched
     statement_result["statement_shape_hash"] = (
         "" if shape is None else statement_shape.shape_hash(shape)
@@ -329,6 +369,8 @@ def step(state: RunState) -> None:
     if not area:
         files = {}
     session = keep_session_record(world, source, session_record.of(state), area)
+    if area and the_driver.of(state["raw"]).session_record_path() is not None:
+        session = cast(StepResult, unconfirmed.kept(session, writing, ("session_file",)))
     early = state.get("instruction_call_kept")
     if never_sent:
         early = cast(StepResult, dict(NO_INSTRUCTION_CALL))
@@ -342,6 +384,7 @@ def step(state: RunState) -> None:
             left,
             area if in_area else None,
             the_driver.instruction_reply_unknown(state),
+            writing,
         )
         early.update(
             cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""}))
@@ -349,8 +392,8 @@ def step(state: RunState) -> None:
     state["stand_ins"]["kept_files"] = {
         **statement_result,
         **early,
-        **keep_parts(world, source, state),
-        **keep_parts(world, source, state, "setup"),
+        **_keep_a_part(state, source, "closing"),
+        **_keep_a_part(state, source, "setup"),
         **session,
     }
     statement_left = twice and isinstance(early.get("instruction_statement_file_kept"), dict)

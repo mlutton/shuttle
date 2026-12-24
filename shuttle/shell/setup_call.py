@@ -27,7 +27,7 @@ kept and never judged. A call stopped from outside is the stop before launch. No
 from collections.abc import Iterator
 from typing import Any, cast
 
-from shuttle.core import boundary, decisions, fixed, pairs, parts, setup, tokens
+from shuttle.core import boundary, decisions, fixed, pairs, parts, setup, tokens, unconfirmed
 from shuttle.core.shapes import Line, RunState, StepResult
 from shuttle.shell import (
     closing_freeze,
@@ -219,12 +219,12 @@ def step(state: RunState) -> None:
     state["stand_ins"]["setup_call"] = result
     if not made_at_all or named is None:
         return
-    unconfirmed = the_driver.unconfirmed_line(state)
-    if unconfirmed is not None:  # before anything of the call is made, written or sent
+    held_back = the_driver.unconfirmed_line(state)
+    if held_back is not None:  # before anything of the call is made, written or sent
         result["setup_part"] = parts.part_record(
             False, "program_not_confirmed", None, "no_answer", None
         )
-        _end(state, "program_not_confirmed", unconfirmed)
+        _end(state, "program_not_confirmed", held_back)
         return
     _, changes = decisions.standard_settings(raw)
     checks, not_asked = setup.asked_checks(named, changes)
@@ -271,6 +271,7 @@ def step(state: RunState) -> None:
                 "ok": False,
                 "after_setup": True,
             }  # cannot tell, never none
+            record["answer"] = unconfirmed.answer("no_answer", True)  # the reply was never read
             parts.add_to_part(record, "checks", setup.check_states(named, {}, not_asked))
             _end(state, "stop_not_confirmed", "")
             return
@@ -321,3 +322,7 @@ def failed(name: str, error: BaseException, state: RunState) -> None:
         # a box of the setup call or its freeze was not seen empty before the step failed:
         # the run ends as that, as it does when the step does not fail
         state["facts"]["setup_call"] = "stop_not_confirmed"
+    part = state["stand_ins"].get("setup_call", {}).get("setup_part")
+    if isinstance(part, dict):
+        unseen = "setup" in state.get("boxes_not_empty", ())
+        part["answer"] = unconfirmed.answer(str(part["answer"]), unseen)

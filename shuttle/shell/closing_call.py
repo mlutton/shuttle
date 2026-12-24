@@ -32,7 +32,7 @@ statement path): the call's box has the run area writable.
 from collections.abc import Mapping
 from typing import Any, cast
 
-from shuttle.core import decisions, fixed, notice, pairs, parts, stop, tokens
+from shuttle.core import decisions, fixed, notice, pairs, parts, stop, tokens, unconfirmed
 from shuttle.core.shapes import Facts, Pair, RunState, StepResult
 from shuttle.shell import (
     inside_area,
@@ -92,6 +92,8 @@ def _instruction_part(state: RunState) -> dict[str, object]:
     answer = "answered" if looked == "file" else "no_answer"
     if looked == inside_area.UNLOOKED or the_driver.instruction_reply_unknown(state):
         answer = fixed.CANNOT_TELL  # the file may be there, or the reply not known whole
+    if in_area and reply is not None:
+        answer = unconfirmed.answer(answer, move_kept_files.may_still_be_writing(state))
     return parts.part_record(
         True,
         None,
@@ -239,5 +241,8 @@ def step(state: RunState) -> None:
             False, "closing_folder_not_made", None, "no_answer", None
         )
         return
+    part = cast("dict[str, str]", result["closing_part"])
+    unseen = "closing" in state.get("boxes_not_empty", ())
+    part["answer"] = unconfirmed.answer(part["answer"], unseen)
     result["closing_questions_version"] = state["closing_questions_version"]
     result["closing_total"] = state["closing_total"]
