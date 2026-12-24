@@ -44,6 +44,7 @@ from shuttle.core.shapes import (
     OutputFiles,
     Receipt,
     RunState,
+    SavedOutput,
 )
 from shuttle.shell import (
     bounded,
@@ -377,9 +378,12 @@ def step_observe(state: RunState) -> None:
         # a reply not known whole is not handed to the driver, so `waiting_question` reads "cannot tell"
         files = cast(OutputFiles, {k: v for k, v in files.items() if k != "last_message"})
     saved = the_driver.saved_output(world, driver, area, record, files, in_area) if area else None
-    if saved is None:
-        saved = {"events": None, "last_message": None, "session_record": None}
-    observed = driver.observe(raw["executor"]["settings"], saved)
+    no_output: SavedOutput = {"events": None, "last_message": None, "session_record": None}
+    observed = driver.observe(raw["executor"]["settings"], saved or no_output)
+    named = observed["group"]["session_id"]  # what the stream said, for the merge below
+    if move_kept_files.may_still_be_writing(state):
+        # what the tool reported may not be all of it, so only the group is read again from nothing
+        observed["group"] = driver.observe(raw["executor"]["settings"], no_output)["group"]
     # The driver reads what the tool left; whether it made commits is Shuttle's to see in the place.
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)
     state["executor_driver_observations"] = observed["group"]
@@ -387,7 +391,6 @@ def step_observe(state: RunState) -> None:
     state["length_stops"] = observed["length_stops"]
     setup_id = state.get("setup_session_id")
     if setup_id is not None:  # the calls of one session: the stream of each says what it says
-        named = observed["group"]["session_id"]
         state["session_ids"] = parts.merged_session_ids(
             state["setup_session_ids"],
             observed["session_ids"],

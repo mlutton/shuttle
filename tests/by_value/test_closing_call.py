@@ -709,12 +709,12 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
         world.on_call("processes.start", break_the_looking, nth=3)
         receipt, got = self.run_it(world)
         part = receipt["execution"]["closing_part"]["value"]
-        self.assertEqual((part["ended"], part["answer"]), ("failed", "no_answer"))
+        self.assertEqual((part["ended"], part["answer"]), ("failed", "cannot tell"))
         self.assertEqual(
             (got["ending"]["ending"], got["ending"]["reason"]),
             ("execution_failed", "stop_not_confirmed"),
         )
-        self.assertEqual(got["executor"]["statement_state"], "none")
+        self.assertEqual(got["executor"]["statement_state"], "cannot tell")
 
     def test_an_instruction_that_failed_by_itself_is_still_followed_by_the_closing_call(self):
         world = asked_thrice(first={"exit_code": 3})

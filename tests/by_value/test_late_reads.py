@@ -21,6 +21,8 @@ call whose box was not seen empty and whose read after the stop failed: the fail
 before the call's site wrote that its box was not seen empty, so nothing was listed and the run
 recorded that everything was stopped; the site now writes it first, as it does with no failed read,
 and a setup call's run ends as stop not confirmed where its step had failed.
+A setup call whose box was not seen empty: its part's answer is "cannot tell", since its
+reply was never read.
 A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
 box not seen empty (8 cells): the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
 guard listed it twice). The clean-up's not-seen-empty cells list it. A box seen empty keeps the
@@ -104,6 +106,8 @@ def now_listed(cell, expected):
     call = CALL_OF[site]
     got = json.loads(json.dumps(expected))
     got["anomalies"] = {"state": "value", "value": [{"call": call, "kind": "box_not_seen_empty"}]}
+    if site == "setup_call":
+        got["parts"]["setup_part"]["value"]["answer"] = "cannot tell"
     if site == "gate":
         got["state"]["boxes_not_empty"] = ["gate"]
         text = expected["ending"]["reason_text"]
