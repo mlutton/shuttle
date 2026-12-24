@@ -382,7 +382,7 @@ def step_observe(state: RunState) -> None:
     observed = driver.observe(raw["executor"]["settings"], saved or no_output)
     named = observed["group"]["session_id"]  # what the stream said, for the merge below
     if move_kept_files.may_still_be_writing(state):
-        # what the tool reported may not be all of it: only the ids and stops seen are kept
+        # what the tool reported may not be all of it, so only the group is read again from nothing
         observed["group"] = driver.observe(raw["executor"]["settings"], no_output)["group"]
     # The driver reads what the tool left; whether it made commits is Shuttle's to see in the place.
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)

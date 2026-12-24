@@ -36,7 +36,7 @@ read "cannot tell" for that field alone.
 A result key left out reads as "cannot tell" in the receipt; an empty text reads as "none".
 
 While a call may still be writing, what reads "cannot tell" in place of "none" or a shape is
-`shuttle.core.unconfirmed`'s to say, and this step asks it at each look.
+`shuttle.core.unconfirmed`'s to say.
 """
 
 import contextlib

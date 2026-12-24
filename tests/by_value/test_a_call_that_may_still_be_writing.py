@@ -2,10 +2,9 @@
 
 A call may still be writing when the instruction call's wait failed, or the box of a setup,
 instruction or closing call was not seen empty. What Shuttle would then say was not there, or
-judge the shape of, reads "cannot tell"; what it kept and what it saw stays. The files here are
-as a tool still writing leaves them when they are read: a beginning, or nothing.
+judge the shape of, reads "cannot tell"; what it kept and what it saw stays.
 
-A test whose name starts with `unchanged` pins what a receipt says either way.
+A test whose name says `unchanged` pins what that rule leaves alone.
 """
 
 import importlib
@@ -95,7 +94,7 @@ def codex(kind="statement_in_notice", **program):
 
 
 def partial_codex():
-    """A call whose stream, final message and session record hold only a beginning."""
+    """A call whose final message is cut short."""
     text = statement_text()
     return codex(
         output=stream(),
