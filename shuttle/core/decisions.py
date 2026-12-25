@@ -22,6 +22,7 @@ from shuttle.core import (
     steps,
     stop,
     tokens,
+    unconfirmed,
 )
 from shuttle.core.drivers import table
 from shuttle.core.shapes import (
@@ -720,10 +721,10 @@ def copy_reply_to_statement(
     reply_given: bool,
     asked_by_closing_call: bool = False,
 ) -> bool:
-    """Whether the tool's final message is to be copied to the statement path in the run area; a
-    file the executor left itself is never replaced. The instruction call's reply is the caller's
-    answer, never the statement, when the statement is asked for by a closing call (that call's
-    reply is copied by its own step, under the same rule)."""
+    """Whether the tool's final message is the statement; a file the executor left itself at the
+    statement path comes first. The instruction call's reply is the caller's answer, never the
+    statement, when the statement is asked for by a closing call (that call's reply is read by
+    its own step)."""
     return (
         arrives == "reply"
         and reply_given
@@ -1064,7 +1065,7 @@ def _asked(result: StepResult | None, key: str) -> bool:
 
 
 def _part_tokens(
-    steps: Mapping[str, StepResult], observed: Mapping[str, object] | None
+    steps: Mapping[str, StepResult], observed: Mapping[str, object] | None, closing_started: bool
 ) -> dict[str, Pair]:
     """What each part cost, from the totals each call's own stream ended on. A run that made no
     setup call and no closing call has one call and its fields read none: its figure is the
@@ -1079,7 +1080,7 @@ def _part_tokens(
         totals["instruction"] = (
             {count: cast(Pair, observed[count]) for count in tokens.COUNTS} if observed else unknown
         )
-    if _asked(closing, "closing_part"):
+    if unconfirmed.closing_asked(_asked(closing, "closing_part"), closing_started):
         held = closing.get("closing_total") if closing else None
         totals["closing"] = held if held is not None else unknown
     if "setup" not in totals and "closing" not in totals:
@@ -1088,13 +1089,14 @@ def _part_tokens(
 
 
 def _with_session_total(
-    observed: ExecutorDriverGroup, steps: Mapping[str, StepResult]
+    observed: ExecutorDriverGroup, steps: Mapping[str, StepResult], closing_started: bool
 ) -> ExecutorDriverGroup:
     """The driver group with its token fields the whole session's total: the last call that ran
     gives it (`tokens.session_total`). The driver read the instruction call's stream only. A run
     that made neither a setup call nor a closing call is left as the driver read it."""
     setup, closing = steps.get("setup_call"), steps.get("closing_call")
-    ran_setup, ran_closing = _asked(setup, "setup_part"), _asked(closing, "closing_part")
+    ran_setup = _asked(setup, "setup_part")
+    ran_closing = unconfirmed.closing_asked(_asked(closing, "closing_part"), closing_started)
     if not _asked(closing, "instruction_part") or not (ran_setup or ran_closing):
         return observed
     before = setup.get("setup_total") if ran_setup and setup else None
@@ -1206,7 +1208,11 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "failed_step": pairs.of_text(_text_of(decision, "failed_step")),
         "reason_text": pairs.of_text(reason),
         "receipt_id": pairs.observed(facts["receipt_id"]),
-        "everything_stopped": _from_step(steps.get("stop_confirmation"), "everything_stopped"),
+        "everything_stopped": unconfirmed.everything_stopped(
+            _from_step(steps.get("stop_confirmation"), "everything_stopped"),
+            facts.get("boxes_not_empty", ()),
+            facts.get("listed_seen_empty", ()),
+        ),
         "retry_after_seconds": pairs.observed(facts.get("retry_after_seconds")),
     }
     commit = facts["execution_commit"]
@@ -1290,10 +1296,10 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "closing_questions_version": _version(
             steps.get("closing_call"), "closing_questions_version"
         ),
-        **_part_tokens(steps, observed),
+        **_part_tokens(steps, observed, facts.get("closing_start_asked", False)),
     }
     driver = (
-        _with_session_total(observed, steps)
+        _with_session_total(observed, steps, facts.get("closing_start_asked", False))
         if observed is not None
         else _driver_group_of(pairs.cannot_tell() if launched else unlooked)
     )

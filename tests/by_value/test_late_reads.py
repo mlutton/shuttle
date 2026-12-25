@@ -16,7 +16,7 @@ the stop, so a gate's report-read cells have the record of that code for the sam
 fault there fails the gates step with the error as it did. The two freezes make no read after
 the stop, so they have no cells.
 
-Two kinds of cell no longer have that record on purpose (`now_listed`). A setup call or a closing
+Some cells do not have that record, on purpose (`now_listed`). A setup call or a closing
 call whose box was not seen empty and whose read after the stop failed: the failed read was raised
 before the call's site wrote that its box was not seen empty, so nothing was listed and the run
 recorded that everything was stopped; the site now writes it first, as it does with no failed read,
@@ -24,9 +24,15 @@ and a setup call's run ends as stop not confirmed where its step had failed.
 A setup call whose box was not seen empty: its part's answer is "cannot tell", since its
 reply was never read.
 A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
-box not seen empty (8 cells): the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
-guard listed it twice). The clean-up's not-seen-empty cells list it. A box seen empty keeps the
-record it always had, whatever read failed after the stop.
+box not seen empty: the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
+guard listed it twice). The clean-up's not-seen-empty cells list it.
+
+With no stop confirmation made, `everything_stopped` is not "none" while a box is listed: false
+for a gate's, the setup call's or the instruction call's box not seen empty, and "cannot tell" for
+the instruction call's box seen empty, which the failed stop step lists. A setup call whose start
+was asked for and whose step failed reads asked, failed and, where its box was seen empty too, an answer that
+cannot be told. Every other box seen empty keeps the record it always had, whatever read failed
+after the stop.
 """
 
 import importlib
@@ -93,14 +99,18 @@ def now_listed(cell, expected):
     refusal says so in the one sentence, when the gates step gave one."""
     site, ending, _, raised = cell
     if site == "instruction":
-        if ending != "not_seen_empty":
-            return expected  # the box was seen empty: the record is what it always was
-        return the_stop_step_says_it_in_the_one_sentence(expected, ending, raised)
+        if ending != "not_seen_empty":  # listed by the failed stop step, though seen empty
+            return stopped_reads(expected, "cannot tell")
+        return stopped_reads(
+            the_stop_step_says_it_in_the_one_sentence(expected, ending, raised), False
+        )
     if site == "clean_up" and ending == "not_seen_empty":
         got = json.loads(json.dumps(expected))
         got["state"]["boxes_not_empty"] = ["instruction"]
         got["state"]["problems"] = sorted({*expected["state"]["problems"], "stop_not_confirmed"})
         return got
+    if site == "setup_call":
+        expected = the_setup_call_was_asked(expected)
     if ending != "not_seen_empty" or site not in CALL_OF:
         return expected
     call = CALL_OF[site]
@@ -109,6 +119,7 @@ def now_listed(cell, expected):
     if site == "setup_call":
         got["parts"]["setup_part"]["value"]["answer"] = "cannot tell"
     if site == "gate":
+        got["ending"]["everything_stopped"] = False
         got["state"]["boxes_not_empty"] = ["gate"]
         text = expected["ending"]["reason_text"]
         if text == "gate 'quota' answered failed" or text.startswith("the step run gates failed"):
@@ -126,9 +137,21 @@ def now_listed(cell, expected):
         "reason": "stop_not_confirmed",
         "reason_text": boundary.not_seen_empty_line(call),
     }
-    if site == "closing_call":
-        got["ending"]["everything_stopped"] = False
+    got["ending"]["everything_stopped"] = False
     got["lines"] = [*expected["lines"][:-1], "execution_failed"]
+    return got
+
+
+def stopped_reads(expected, held):
+    got = json.loads(json.dumps(expected))
+    got["ending"]["everything_stopped"] = held
+    return got
+
+
+def the_setup_call_was_asked(expected):
+    """The setup step failed after it asked for the call's start: the part says so."""
+    got = json.loads(json.dumps(expected))
+    got["parts"]["setup_part"]["value"].update(asked=True, ended="failed", answer="cannot tell")
     return got
 
 

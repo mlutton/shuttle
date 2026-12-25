@@ -365,8 +365,8 @@ def run_gates_failed(name: str, error: BaseException, state: RunState) -> None:
 
 
 def step_observe(state: RunState) -> None:
-    """Ask the driver what the tool left. A final message the tool gave is copied to the statement
-    path in the run area (when nothing is there), for the step that keeps it."""
+    """Ask the driver what the tool left. A final message that is the statement is noted where
+    the tool left it, for the step that keeps it: nothing is written in the run area."""
     world, raw = state["world"], state["raw"]
     driver = the_driver.of(raw)
     area = state.get("run_area")
@@ -407,9 +407,9 @@ def step_observe(state: RunState) -> None:
             observed["reply_given"] and inside_area.look(world, area, reply) == "file",
             launch_executor.statement_flow(state) == parts.CLOSING_CALL,
         ):
-            with contextlib.suppress(OSError):  # nothing left there is a statement not given
-                world.files.copy(reply, inner)
+            state["statement_source"] = reply
     quota_save.save(state, observed["group"])
+    state["observe_finished"] = True
 
 
 def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:
@@ -476,6 +476,9 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
                 state.get("raw"), facts.get("input_check")
             ),
             "retry_after_seconds": state.get("retry_after_seconds"),
+            "boxes_not_empty": state.get("boxes_not_empty", ()),
+            "listed_seen_empty": state.get("listed_seen_empty", ()),
+            "closing_start_asked": "closing" in state.get("starts_asked", ()),
         },
     )
 

@@ -55,6 +55,7 @@ def make_the_call(
 
     cause = "error"
     try:
+        state.setdefault("starts_asked", []).append(label)
         process = scopes.start(
             scope,
             BoxCall(

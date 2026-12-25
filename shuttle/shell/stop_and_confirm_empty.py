@@ -91,6 +91,8 @@ def failed(name: str, error: BaseException, state: RunState) -> None:
         list_the_instruction_box(state)
     else:
         step_failure.file_the_sentence(name, error, state)
+        if "instruction" not in state.get("boxes_not_empty", ()):
+            state["listed_seen_empty"] = ["instruction"]
     # the step failed with the box not said to be unseen: it was seen empty first, so the
     # run's record of the box is what it always was (listed, and the step's own line)
     box_not_empty.list_it(state, "instruction")

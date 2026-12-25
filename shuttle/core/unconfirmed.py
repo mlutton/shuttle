@@ -8,7 +8,8 @@ stays as it is. A kept-file or statement result here is a step result: a key lef
 
 from collections.abc import Mapping, Sequence
 
-from shuttle.core import fixed
+from shuttle.core import fixed, pairs, parts
+from shuttle.core.shapes import Pair
 
 # The boxes of the calls of the executor. A gate or a freeze runs none of it.
 CALL_BOXES = ("setup", "instruction", "closing")
@@ -43,3 +44,46 @@ def statement(result: Mapping[str, object], writing: bool) -> dict[str, object]:
 def answer(held: str, writing: bool) -> str:
     """A part's answer: while `writing`, "no_answer" cannot be told."""
     return fixed.CANNOT_TELL if writing and held == "no_answer" else held
+
+
+def everything_stopped(confirmed: Pair, listed: Sequence[str], seen_empty: Sequence[str]) -> Pair:
+    """The receipt's `everything_stopped`, from the stop confirmation's pair. With no
+    confirmation, a listed box keeps it from reading "none": False for a box that was not seen
+    empty, "cannot tell" when every listed box is one of `seen_empty`."""
+    if confirmed["state"] != fixed.NONE or not listed:
+        return confirmed
+    if any(box not in seen_empty for box in listed):
+        return pairs.value(False)
+    return pairs.cannot_tell()
+
+
+def failed_setup_part(
+    part: Mapping[str, object], start_asked: bool, judged: bool, unseen: bool
+) -> dict[str, object]:
+    """The setup part of a setup step that failed, from the record the step left. A call whose
+    start was asked for was made, whether or not a record of it was, and a reply that was not
+    judged was not "no_answer"."""
+    if start_asked and not part["asked"]:
+        return parts.part_record(True, None, "failed", fixed.CANNOT_TELL, None)
+    if start_asked and not judged:
+        return {**part, "answer": fixed.CANNOT_TELL}
+    return {**part, "answer": answer(str(part["answer"]), unseen)}
+
+
+def closing_asked(part_asked: bool, start_asked: bool) -> bool:
+    """A step that failed after it asked for the closing call's start recorded no part, so either
+    fact alone says the call was asked for."""
+    return part_asked or start_asked
+
+
+def closing_reply_lost(start_asked: bool, part_recorded: bool, reply_read: bool) -> bool:
+    """Whether a closing call's start was asked for and the step failed before anything read its
+    reply."""
+    return start_asked and not part_recorded and not reply_read
+
+
+def statement_unlooked(launched: bool, finished: bool, to_come: bool, found: bool) -> bool:
+    """Whether "no statement" cannot be told: the step that notes the reply was owed (the program
+    was launched) and did not finish, the statement was to come in that reply, and nothing was
+    found."""
+    return launched and not finished and to_come and not found
