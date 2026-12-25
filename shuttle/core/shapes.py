@@ -457,6 +457,11 @@ class ReceiptFacts(TypedDict):
     reference_hashes: NotRequired[dict[str, str]]
     # the wait a full pool gave; left out or None for every other run
     retry_after_seconds: NotRequired[int | None]
+    # the boxes not seen empty, and which of them are listed although they were seen empty
+    boxes_not_empty: NotRequired[Sequence[str]]
+    listed_seen_empty: NotRequired[Sequence[str]]
+    # whether the closing call's start was asked for, whatever its step recorded
+    closing_start_asked: NotRequired[bool]
 
 
 class OutcomeRecord(TypedDict):
@@ -548,6 +553,15 @@ class RunState(TypedDict, total=False):
     session_ids: SessionIdFacts
     length_stops: int
     boxes_not_empty: list[str]
+    listed_seen_empty: list[str]  # listed in `boxes_not_empty` although seen empty
+    # the calls Shuttle captures itself whose scope start it asked for
+    starts_asked: list[str]
+    setup_answer_judged: bool  # the setup call's reply was judged into its part
+    closing_reply_read: bool  # the closing call's event stream was read for its reply
+    # the final message's file, where it is the statement, and whether the step that notes it
+    # finished
+    statement_source: str
+    observe_finished: bool
     statement_flow: str  # how the statement is asked for (shuttle.core.parts), once decided
     # the private folders in the records folder that hold the files of a call Shuttle itself
     # captures (the setup call's, the instruction call's of a run of three calls, the closing

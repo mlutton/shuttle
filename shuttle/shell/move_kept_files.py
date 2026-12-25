@@ -4,7 +4,8 @@ kept exactly as written.
 The executor writes its statement at one fixed path inside the run area (never at the document's
 statement location, which it is not told), and this is the one place that moves it out. Only a
 regular file at that path is a statement: a link (never followed), a pipe,
-a device, a socket or a folder reads wrong_shape and nothing is copied. The file is copied, byte for byte, to a name beside the records (which
+a device, a socket or a folder reads wrong_shape and nothing is copied. A final message that is the
+statement is read where the tool left it, on the same terms. The file is copied, byte for byte, to a name beside the records (which
 the executor cannot write) and the copy is what is hashed and judged, so the hash and the shape
 are those of the file kept. Nothing here rewrites, completes or tidies the statement, and the
 shape it is judged against is the request's own, and no field of it is read. The kept copy is then copied to the document's
@@ -284,11 +285,14 @@ def keep_parts(
     return cast(StepResult, kept)
 
 
-def _keep_a_part(state: RunState, source: HeaderSource, prefix: str) -> StepResult:
+def _keep_a_part(
+    state: RunState, source: HeaderSource, prefix: str, lost: bool = False
+) -> StepResult:
     """A part's kept files. Its reply is read only when its box was seen empty, so when it was
-    not, a missing reply file reads "cannot tell"."""
+    not, or the step failed before reading it (`lost`), a missing reply file reads "cannot
+    tell"."""
     result = keep_parts(state["world"], source, state, prefix)
-    unseen = prefix in state.get("boxes_not_empty", ())
+    unseen = lost or prefix in state.get("boxes_not_empty", ())
     reply = evidence.field_name(f"{prefix}_final_message")
     return cast(
         StepResult, unconfirmed.kept(cast("Mapping[str, object]", result), unseen, (reply,))
@@ -318,17 +322,25 @@ def keep_session_record(
         return {}
 
 
-def step(state: RunState) -> None:
-    source = state["facts"].get("header_source")
-    if source is None:
-        raise RuntimeError("no header source: the document was not read")
+def _asked_twice(state: RunState) -> bool:
+    """Whether the statement is asked for by a closing call."""
+    closing = state["stand_ins"].get("closing_call", {})
+    return closing.get("asked_by") == parts.CLOSING_CALL
+
+
+def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
+    """The statement's four fields. `lost` is a closing call's reply that nothing read."""
     area = state.get("run_area")
     location = state["raw"].get("statement_location")
     inner = run_area.statement_path(area) if area else ""
-    if area and state["stand_ins"].get("closing_call", {}).get("asked_by") == parts.CLOSING_CALL:
+    twice = _asked_twice(state)
+    if area and twice:
         # only what the closing step observed is a statement, never whatever is at a path in the
         # run area: its reply, read from the call's own event stream, in a private folder
         inner = state.get("closing_reply", "")
+    elif area:
+        # the final message, where it is the statement, is read where the tool left it
+        inner = state.get("statement_source", inner)
     world, facts = state["world"], state["facts"]
 
     def copy_to(wanted: str) -> str | None:
@@ -337,7 +349,6 @@ def step(state: RunState) -> None:
         now = world.boundary.resolve(statement.location_parent(wanted)) if start else None
         return statement.location_copy_target(wanted, start, now, facts.get("stop") == "confirmed")
 
-    twice = state["stand_ins"].get("closing_call", {}).get("asked_by") == parts.CLOSING_CALL
     # the instruction was never sent when the setup call ended the run: nothing in the run area is
     # a statement or an output of it, whatever the setup call left there
     never_sent = not state.get("instruction_sent")
@@ -356,15 +367,43 @@ def step(state: RunState) -> None:
         )
     )
     boxes = state.get("boxes_not_empty", ())
-    writing = may_still_be_writing(state)
     if not (never_sent or shape is None or location is None):
+        to_come = decisions.copy_reply_to_statement(
+            the_driver.of(state["raw"]).STATEMENT, True, False, True, twice
+        )
+        unlooked = unconfirmed.statement_unlooked(
+            facts.get("launch") == "ok",
+            state.get("observe_finished", False),
+            to_come,
+            statement_result != NOTHING,
+        )
+        if lost or unlooked:
+            statement_result = {}
         # a closing call's reply is read only from its own box, seen empty
-        unsure = "closing" in boxes if twice else writing
+        unsure = "closing" in boxes if twice else may_still_be_writing(state)
         statement_result = cast(StepResult, unconfirmed.statement(statement_result, unsure))
     # known from the request alone, so it is there for every run that was launched
     statement_result["statement_shape_hash"] = (
         "" if shape is None else statement_shape.shape_hash(shape)
     )
+    return statement_result
+
+
+def step(state: RunState) -> None:
+    source = state["facts"].get("header_source")
+    if source is None:
+        raise RuntimeError("no header source: the document was not read")
+    area = state.get("run_area")
+    world = state["world"]
+    twice = _asked_twice(state)
+    never_sent = not state.get("instruction_sent")
+    writing = may_still_be_writing(state)
+    lost = unconfirmed.closing_reply_lost(
+        "closing" in state.get("starts_asked", ()),
+        "closing_part" in state["stand_ins"].get("closing_call", {}),
+        state.get("closing_reply_read", False),
+    )
+    statement_result = _statement(state, source, lost)
     files, in_area = the_driver.instruction_files(state)
     if not area:
         files = {}
@@ -392,7 +431,7 @@ def step(state: RunState) -> None:
     state["stand_ins"]["kept_files"] = {
         **statement_result,
         **early,
-        **_keep_a_part(state, source, "closing"),
+        **_keep_a_part(state, source, "closing", lost),
         **_keep_a_part(state, source, "setup"),
         **session,
     }

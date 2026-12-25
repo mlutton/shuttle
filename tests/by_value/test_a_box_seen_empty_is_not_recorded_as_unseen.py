@@ -1,7 +1,7 @@
 """By value, on the simulated world: a box the scope module says was seen empty is never recorded
 as one that was not, when a later step of the run fails. The instruction call's stop step stops
 the scope and reads it settled; a clock or a read that fails after that leaves the receipt as it
-always was (the step's own line, `everything_stopped` as the stop confirmation said). Where the
+always was (the step's own line, and `everything_stopped` never false). Where the
 box was not seen empty the sentence stays. Also: a run refused by a gate lists its box, and a run
 whose step that gathers the anomalies failed does not make a list from the boxes alone. A test
 whose name starts with `unchanged` pins what the code did before.

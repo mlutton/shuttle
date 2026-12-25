@@ -41,7 +41,7 @@ class Driver(Protocol):
     # The caller's variables the driver looks at (its tool's home, say); the shell reads exactly
     # these and hands them to `login_path` and `setup_requests`.
     READS: tuple[str, ...]
-    # The notice tells the tool which; only a "reply" tool's final message is copied to the statement path in the run area.
+    # The notice tells the tool which; only a "reply" tool's final message is taken as the statement.
     STATEMENT: StatementArrival
     # Whether the tool can be asked again in the session it started, by the id its own first
     # call's output gave. A driver that says so offers `resume_launch` and `closing_output_files`;

@@ -158,6 +158,7 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
     reply = "none"
     if ended == "by_itself":  # the box is seen empty: nothing else is writing anything
         reply = _read_the_reply(state, work, files.get("events"))
+        state["closing_reply_read"] = True
         state["closing_total"] = _total(state, driver, files.get("events"))
     record = parts.part_record(True, None, ended, "no_answer", seconds)
     parts.add_to_part(record, "reply", reply)
@@ -241,6 +242,11 @@ def step(state: RunState) -> None:
             False, "closing_folder_not_made", None, "no_answer", None
         )
         return
+    except BaseException:
+        # the version is of the words the call was sent, so a call that was started has one
+        if "closing" in state.get("starts_asked", ()):
+            result["closing_questions_version"] = state["closing_questions_version"]
+        raise
     part = cast("dict[str, str]", result["closing_part"])
     unseen = "closing" in state.get("boxes_not_empty", ())
     part["answer"] = unconfirmed.answer(part["answer"], unseen)

@@ -278,6 +278,7 @@ def step(state: RunState) -> None:
         states, answer, session, _, _ = _judge(state, checks, made, prepared)
         result["setup_total"] = state.get("setup_total", result["setup_total"])
         record["answer"] = answer
+        state["setup_answer_judged"] = True
         parts.add_to_part(record, "checks", setup.check_states(named, states, not_asked))
         # whatever became of the call, once its box is seen empty the place is compared with its
         # opening fingerprint, and a run that ends here shows what was found in its place fields
@@ -322,7 +323,11 @@ def failed(name: str, error: BaseException, state: RunState) -> None:
         # a box of the setup call or its freeze was not seen empty before the step failed:
         # the run ends as that, as it does when the step does not fail
         state["facts"]["setup_call"] = "stop_not_confirmed"
-    part = state["stand_ins"].get("setup_call", {}).get("setup_part")
-    if isinstance(part, dict):
-        unseen = "setup" in state.get("boxes_not_empty", ())
-        part["answer"] = unconfirmed.answer(str(part["answer"]), unseen)
+    result = state["stand_ins"].get("setup_call")
+    if result and isinstance(result.get("setup_part"), dict):
+        result["setup_part"] = unconfirmed.failed_setup_part(
+            result["setup_part"],
+            "setup" in state.get("starts_asked", ()),
+            state.get("setup_answer_judged", False),
+            "setup" in state.get("boxes_not_empty", ()),
+        )
