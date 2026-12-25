@@ -554,7 +554,7 @@ class RunState(TypedDict, total=False):
     length_stops: int
     boxes_not_empty: list[str]
     listed_seen_empty: list[str]  # listed in `boxes_not_empty` although seen empty
-    # the calls Shuttle captures itself whose scope start it asked for
+    # the setup and closing calls whose scope start Shuttle asked for
     starts_asked: list[str]
     setup_answer_judged: bool  # the setup call's reply was judged into its part
     closing_reply_read: bool  # the closing call's event stream was read for its reply

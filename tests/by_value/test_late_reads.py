@@ -16,7 +16,7 @@ the stop, so a gate's report-read cells have the record of that code for the sam
 fault there fails the gates step with the error as it did. The two freezes make no read after
 the stop, so they have no cells.
 
-Two kinds of cell no longer have that record on purpose (`now_listed`). A setup call or a closing
+Some cells do not have that record, on purpose (`now_listed`). A setup call or a closing
 call whose box was not seen empty and whose read after the stop failed: the failed read was raised
 before the call's site wrote that its box was not seen empty, so nothing was listed and the run
 recorded that everything was stopped; the site now writes it first, as it does with no failed read,
@@ -24,13 +24,13 @@ and a setup call's run ends as stop not confirmed where its step had failed.
 A setup call whose box was not seen empty: its part's answer is "cannot tell", since its
 reply was never read.
 A gate whose box was not seen empty: it is listed, and still a failed gate. The instruction call's
-box not seen empty (8 cells): the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
+box not seen empty: the stop step's own sentence stands (the late read's error is not why the box was not seen empty), and the box is listed once (the
 guard listed it twice). The clean-up's not-seen-empty cells list it.
 
 With no stop confirmation made, `everything_stopped` is not "none" while a box is listed: false
-for a gate's or the instruction call's box not seen empty, and "cannot tell" for the instruction
-call's box seen empty, which the failed stop step lists. A setup call whose start was asked for
-and whose step failed reads asked, failed and, where its box was seen empty too, an answer that
+for a gate's, the setup call's or the instruction call's box not seen empty, and "cannot tell" for
+the instruction call's box seen empty, which the failed stop step lists. A setup call whose start
+was asked for and whose step failed reads asked, failed and, where its box was seen empty too, an answer that
 cannot be told. Every other box seen empty keeps the record it always had, whatever read failed
 after the stop.
 """

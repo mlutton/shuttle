@@ -323,13 +323,12 @@ def keep_session_record(
 
 
 def _asked_twice(state: RunState) -> bool:
-    """Whether the statement is asked for by a closing call."""
     closing = state["stand_ins"].get("closing_call", {})
     return closing.get("asked_by") == parts.CLOSING_CALL
 
 
 def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
-    """The statement's four fields. `lost` is a closing call's reply that nothing read."""
+    """`lost` is a closing call's reply that nothing read."""
     area = state.get("run_area")
     location = state["raw"].get("statement_location")
     inner = run_area.statement_path(area) if area else ""
@@ -339,7 +338,6 @@ def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
         # run area: its reply, read from the call's own event stream, in a private folder
         inner = state.get("closing_reply", "")
     elif area:
-        # the final message, where it is the statement, is read where the tool left it
         inner = state.get("statement_source", inner)
     world, facts = state["world"], state["facts"]
 

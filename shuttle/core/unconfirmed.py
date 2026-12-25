@@ -71,12 +71,14 @@ def failed_setup_part(
 
 
 def closing_asked(part_asked: bool, start_asked: bool) -> bool:
-    """Whether a closing call was asked for: its part says so, or its start was."""
+    """A step that failed after it asked for the closing call's start recorded no part, so either
+    fact alone says the call was asked for."""
     return part_asked or start_asked
 
 
 def closing_reply_lost(start_asked: bool, part_recorded: bool, reply_read: bool) -> bool:
-    """Whether a closing call was started and the step failed before anything read its reply."""
+    """Whether a closing call's start was asked for and the step failed before anything read its
+    reply."""
     return start_asked and not part_recorded and not reply_read
 
 

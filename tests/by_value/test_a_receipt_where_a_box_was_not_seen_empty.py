@@ -1,6 +1,6 @@
 """By value, through the real run on the simulated world: what a receipt says where a box was
 not seen empty, or a step failed after it asked for a call's start, and where the tool's final
-message is the statement. The core mappings behind those are tabled at the end.
+message is the statement.
 
 A test whose name says `unchanged` pins what a run recorded before.
 """
