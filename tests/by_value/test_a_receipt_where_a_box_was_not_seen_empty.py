@@ -6,6 +6,7 @@ A test whose name says `unchanged` pins what a run recorded before.
 """
 
 import importlib
+import itertools
 import os
 import sys
 import unittest
@@ -50,6 +51,55 @@ def at_start(world, start, operation, error, nth=1):
 def unseen(world, start, error=None):
     """The box of the `start`th start, and every look after it, cannot be read."""
     return at_start(world, start, "boundary.show", error or OSError("injected"), nth=None)
+
+
+def setup_stream_as(change):
+    """A run of three calls whose setup call streams what `change` makes of its usual stream."""
+    world = tcc.asked_thrice()
+    usual = tcc.setup_answers(world, {})
+
+    def bent(prompt, argv):
+        made = usual(prompt, argv)
+        return {**made, "output": change(made["output"])}
+
+    world.program(tcc.PROGRAM, responds=bent)
+    return world
+
+
+def not_json_first(stream):
+    return "this line is not JSON\n" + stream
+
+
+def no_message(stream):
+    return "".join(s for s in stream.splitlines(True) if '"agent_message"' not in s)
+
+
+def stopped(how):
+    world = tcc.asked_thrice(setup={"hangs": True})
+    arrives = {
+        "signal": lambda: world.deliver("SIGTERM"),
+        "stop_record": lambda: world.put_file(f"{scenes.RECORDS}/inj-1.stop.json", "{}"),
+    }[how]
+    world.on_call("processes.start", arrives, nth=1)
+    return world
+
+
+def reply_unsaved():
+    world = tcc.asked_thrice()
+    reply = f"{scenes.RECORDS}/{scenes.REQUEST_ID}.setup-work/reply.json"
+
+    def maybe():
+        if world.log[-1][1][0] == reply:
+            raise OSError("injected")
+
+    world.on_call("files.write_new", maybe, nth=None)
+    return world
+
+
+def broken(operation, nth=1, **setup):
+    world = tcc.asked_thrice(setup=setup or None)
+    world.will_raise(operation, RuntimeError("injected"), nth=nth)
+    return world
 
 
 def listed(got):
@@ -286,6 +336,74 @@ class TheFinalMessageAsTheStatement(unittest.TestCase):
         self.assertEqual(self.fields(got), [UNKNOWN] * 3)
 
 
+class ASetupReplyThatWasNotRead(unittest.TestCase):
+    def check(self, world, expected, ended, answer):
+        receipt, got = ran(world)
+        part = receipt["execution"]["setup_part"]["value"]
+        self.assertEqual((part["ended"], part["answer"]), (ended, answer))
+        held = got["execution"]["setup_final_message_kept"]
+        self.assertEqual("value" if isinstance(held, dict) else held, expected)
+
+    def test_a_step_that_fails_before_the_call_returns(self):
+        world = at_start(tcc.asked_thrice(), 1, "clock.now", RuntimeError("injected"))
+        self.check(world, UNKNOWN, "failed", UNKNOWN)
+
+    def test_a_step_that_fails_in_the_judging(self):
+        # the first look through the handle is made before the call, at the write check's name
+        self.check(broken("files.look_in_held", nth=2), UNKNOWN, "by_itself", UNKNOWN)
+
+    def test_a_reply_stream_that_cannot_be_read(self):
+        self.check(setup_stream_as(not_json_first), UNKNOWN, "by_itself", "unreadable")
+
+    def test_a_reply_file_that_cannot_be_written(self):
+        self.check(reply_unsaved(), UNKNOWN, "by_itself", "unreadable")
+
+    def test_a_call_past_its_limit_whose_end_was_never_recorded(self):
+        world = tcc.asked_thrice(setup={"times_out": True})
+        at_start(world, 1, "clock.now", RuntimeError("injected"))
+        self.check(world, UNKNOWN, "failed", UNKNOWN)
+
+    def test_a_call_that_could_not_be_watched(self):
+        self.check(broken("processes.poll"), UNKNOWN, "failed", "no_answer")
+
+    def test_a_call_stopped_by_a_signal(self):
+        self.check(stopped("signal"), UNKNOWN, "stopped", "no_answer")
+
+    def test_a_call_stopped_by_a_stop_record(self):
+        self.check(stopped("stop_record"), UNKNOWN, "stopped", "no_answer")
+
+    def test_unchanged_no_fault(self):
+        self.check(tcc.asked_thrice(), "value", "by_itself", "right_shape")
+
+    def test_unchanged_a_whole_stream_with_no_reply(self):
+        self.check(setup_stream_as(no_message), NONE, "by_itself", "no_answer")
+
+    def test_unchanged_a_call_past_its_limit(self):
+        self.check(tcc.asked_thrice(setup={"times_out": True}), NONE, "limit_passed", "no_answer")
+
+    def test_unchanged_a_call_that_failed_by_itself(self):
+        self.check(tcc.asked_thrice(setup={"exit_code": 1}), NONE, "failed", "no_answer")
+
+    def test_unchanged_a_step_that_fails_after_the_limit_was_recorded(self):
+        world = broken("files.look_in_held", nth=2, times_out=True)
+        self.check(world, NONE, "limit_passed", UNKNOWN)
+
+    def test_unchanged_a_step_that_fails_before_the_start(self):
+        self.check(broken("processes.open_report"), NONE, None, "no_answer")
+
+    def test_unchanged_a_step_that_fails_after_a_reply_was_judged(self):
+        world = at_start(tcc.asked_thrice(), 1, "files.release_held", RuntimeError("injected"))
+        self.check(world, "value", "by_itself", "right_shape")
+
+    def test_unchanged_a_step_that_fails_after_no_answer_was_judged(self):
+        world = setup_stream_as(no_message)
+        at_start(world, 1, "files.release_held", RuntimeError("injected"))
+        self.check(world, NONE, "by_itself", "no_answer")
+
+    def test_unchanged_a_box_not_seen_empty(self):
+        self.check(unseen(tcc.asked_thrice(), 1), UNKNOWN, "failed", UNKNOWN)
+
+
 class TheMappings(unittest.TestCase):
     def test_everything_stopped(self):
         unknown = pairs.cannot_tell()
@@ -317,6 +435,23 @@ class TheMappings(unittest.TestCase):
             with self.subTest(name):
                 got = unconfirmed.failed_setup_part(part, asked, judged, unseen_box)
                 self.assertEqual(got, expected)
+
+    def test_a_setup_reply_that_cannot_be_told(self):
+        endings = (None, "by_itself", "limit_passed", "failed", "stopped")
+        causes = (None, "exited", "error")
+        answers = ("no_answer", UNKNOWN, "unreadable", "right_shape", "wrong_shape")
+        for asked, ended, cause, answer in itertools.product(
+            (True, False), endings, causes, answers
+        ):
+            none_to_read = (
+                not asked
+                or ended == "limit_passed"
+                or (ended, cause) == ("failed", "exited")
+                or (ended, answer) == ("by_itself", "no_answer")
+            )
+            with self.subTest(asked=asked, ended=ended, cause=cause, answer=answer):
+                got = unconfirmed.setup_reply_untold(asked, ended, cause, answer)
+                self.assertIs(got, not none_to_read)
 
     def test_a_closing_call_asked_and_its_reply_lost(self):
         for part_asked, start_asked in ((False, False), (False, True), (True, False)):

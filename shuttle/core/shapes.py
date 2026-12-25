@@ -556,6 +556,9 @@ class RunState(TypedDict, total=False):
     listed_seen_empty: list[str]  # listed in `boxes_not_empty` although seen empty
     # the setup and closing calls whose scope start Shuttle asked for
     starts_asked: list[str]
+    # how the setup call ended and what ended its wait, set once the call returned: a failed
+    # step's part says "failed" for a call it has no record of, so neither is read from there
+    setup_call_end: tuple[str, str]
     setup_answer_judged: bool  # the setup call's reply was judged into its part
     closing_reply_read: bool  # the closing call's event stream was read for its reply
     # the final message's file, where it is the statement, and whether the step that notes it
