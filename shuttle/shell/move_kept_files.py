@@ -323,7 +323,6 @@ def keep_session_record(
 
 
 def _setup_reply_untold(state: RunState) -> bool:
-    """The facts `shuttle.core.unconfirmed.setup_reply_untold` is asked with."""
     ended, cause = state.get("setup_call_end", (None, None))
     part = state["stand_ins"].get("setup_call", {}).get("setup_part", {})
     return unconfirmed.setup_reply_untold(
