@@ -96,6 +96,31 @@ def setup_reply_untold(
     return not (ended == "by_itself" and answer == "no_answer")
 
 
+def closing_reply_untold(
+    start_asked: bool, ended: str | None, cause: str | None, found: str | None
+) -> bool:
+    """Whether it cannot be told that the closing call had no reply. `found` is what the driver
+    found in the call's event stream ("none", "replied" or "unreadable"), None when it was not
+    read. A reply that was read is kept and judged, so nothing about it is untold; otherwise the
+    rule is the setup call's (`setup_reply_untold`)."""
+    answer = "no_answer" if found == "none" else fixed.CANNOT_TELL
+    return found != "replied" and setup_reply_untold(start_asked, ended, cause, answer)
+
+
+def closing_answer_untold(start_asked: bool, ended: str | None, cause: str | None) -> bool:
+    """Whether the closing part's answer cannot be told: the call did not end by itself, so
+    nothing was read of its reply, and it is untold that it had none."""
+    return ended != "by_itself" and closing_reply_untold(start_asked, ended, cause, None)
+
+
+def kept_after_a_failure(noted: Mapping[str, object], shape_hash: str) -> dict[str, object]:
+    """The kept-files result of a step that failed: the files noted as kept, and the statement
+    shape's hash, which comes from the request. A key left out reads "cannot tell", so an entry
+    that holds nothing is left out."""
+    found = {name: held for name, held in noted.items() if held}
+    return {**found, "statement_shape_hash": shape_hash}
+
+
 def statement_unlooked(launched: bool, finished: bool, to_come: bool, found: bool) -> bool:
     """Whether "no statement" cannot be told: the step that notes the reply was owed (the program
     was launched) and did not finish, the statement was to come in that reply, and nothing was

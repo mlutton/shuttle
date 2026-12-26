@@ -122,8 +122,10 @@ def stopped_ending(call):
 
 def a_row_of_the_product(call, form, moment):
     words = planted(call, form, "end" if moment == "end" else "stop")
+    # a stop during the closing call leaves it untold that there was no reply
+    stopped = "cannot tell" if (call, moment) == ("closing", "stop") else "none"
     ending, statement = (
-        ("ended_by_itself", "right_shape") if moment == "end" else (stopped_ending(call), "none")
+        ("ended_by_itself", "right_shape") if moment == "end" else (stopped_ending(call), stopped)
     )
     then = "a_link_at_a_read_path_is_listed" if form.startswith("link") else None
     if moment == "between":

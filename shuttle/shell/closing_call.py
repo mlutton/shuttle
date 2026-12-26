@@ -153,12 +153,13 @@ def _ask(state: RunState, session_id: str) -> dict[str, object]:
         (sent, files.get("standard_output"), files.get("standard_error")),
     )
     ended, seconds = made.ended, made.seconds
+    state["closing_call_end"] = (ended, made.cause)
     if ended == "stopped":
         _record_closing_wait(facts, made.cause)
     reply = "none"
     if ended == "by_itself":  # the box is seen empty: nothing else is writing anything
         reply = _read_the_reply(state, work, files.get("events"))
-        state["closing_reply_read"] = True
+        state["closing_reply_found"] = reply
         state["closing_total"] = _total(state, driver, files.get("events"))
     record = parts.part_record(True, None, ended, "no_answer", seconds)
     parts.add_to_part(record, "reply", reply)
@@ -249,6 +250,9 @@ def step(state: RunState) -> None:
         raise
     part = cast("dict[str, str]", result["closing_part"])
     unseen = "closing" in state.get("boxes_not_empty", ())
-    part["answer"] = unconfirmed.answer(part["answer"], unseen)
+    untold = unconfirmed.closing_answer_untold(
+        "closing" in state.get("starts_asked", ()), *state["closing_call_end"]
+    )
+    part["answer"] = unconfirmed.answer(part["answer"], unseen or untold)
     result["closing_questions_version"] = state["closing_questions_version"]
     result["closing_total"] = state["closing_total"]

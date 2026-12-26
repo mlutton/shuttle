@@ -486,7 +486,7 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         _, receipt = self.run_it(self.the_document("closing-long"))
         part = receipt["execution"]["closing_part"]["value"]
         self.assertEqual((part["ended"], part["answer"]), ("by_itself", "unreadable"))
-        self.assertEqual(flat(receipt)["executor"]["statement_state"], "none")
+        self.assertEqual(flat(receipt)["executor"]["statement_state"], "cannot tell")
 
     def test_a_vendor_limit_reached_in_the_first_call_means_no_second_call(self):
         _, receipt = self.run_it(self.the_document("vendor-limit"))
@@ -531,6 +531,6 @@ class TheStatementIsAskedByAClosingCall(real_run.RealRun):
         self.assertEqual(got["ending"]["reason"], "signal")
         part = receipt["execution"]["closing_part"]["value"]
         self.assertEqual((part["asked"], part["ended"]), (True, "stopped"))
-        self.assertEqual(got["executor"]["statement_state"], "none")
+        self.assertEqual(got["executor"]["statement_state"], "cannot tell")
         self.assertTrue(os.path.exists(os.path.join(self.place, "made.txt")))
         self.assertEqual(self.units_left(), [])  # nothing is left running
