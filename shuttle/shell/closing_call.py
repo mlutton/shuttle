@@ -205,7 +205,7 @@ def _read_the_reply(state: RunState, work: str, events: str | None) -> str:
 
 def step(state: RunState) -> None:
     flow = launch_executor.statement_flow(state)
-    # Who was asked is recorded before anything that can fail, so a step that fails still says
+    # Who was asked is recorded ahead of the rest, so a step that fails there still says
     # which reply a statement may come from. The empty closing part reads "none" until the kinds
     # are read, and "cannot tell" after that.
     early: dict[str, object] = {"asked_by": flow, "closing_part": ""}

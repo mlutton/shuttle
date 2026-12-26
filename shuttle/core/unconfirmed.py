@@ -108,8 +108,9 @@ def closing_reply_untold(
 
 
 def closing_answer_untold(start_asked: bool, ended: str | None, cause: str | None) -> bool:
-    """Whether a part's answer cannot be told, for the closing call and the setup call alike: the call did not end by itself, so
-    nothing was read of its reply, and it is untold that it had none."""
+    """Whether a part's answer cannot be told, for the closing call and the setup call alike: the
+    call did not end by itself, so nothing was read of its reply, and it is untold that it had
+    none."""
     return ended != "by_itself" and closing_reply_untold(start_asked, ended, cause, None)
 
 

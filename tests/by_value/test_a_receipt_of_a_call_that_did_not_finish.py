@@ -1,5 +1,5 @@
 """By value, through the real run on the simulated world: what a receipt says of a call that did
-not finish, or of a step that failed around one; and the three core decisions behind it.
+not finish, or of a step that failed around one; and the core decisions behind it.
 
 A test whose name says `unchanged` pins what a run recorded before.
 """
