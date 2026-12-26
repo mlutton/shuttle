@@ -48,16 +48,16 @@ check (`in part` when it holds only part of the rule).
 - **B12.** A memory cap is held by the scope, and a document naming one is refused where the machine cannot hold it.
   Code: `shuttle/core/boundary.py`, `shuttle/core/refusals.py`. Record: `docs/decisions/0004-a-run-can-carry-a-memory-cap.md`.
   Check: `tests/by_value/test_memory_limit.py`.
-- **B13.** No command from any git configuration runs in Shuttle's own git work.
-  Code: `shuttle/core/place.py`, `shuttle/world/git.py`. Record: `docs/boundary.md`.
-  Check: `tests/command/test_fingerprints.py`, `tests/by_value/test_place.py`, in part.
+- **B13.** A new git command of Shuttle's own runs in the environment `git_environment` in `shuttle/core/place.py` builds, never the caller's.
+  Code: `shuttle/core/place.py`, `shuttle/world/git.py`. Record: `shuttle/core/place.py`.
+  Check: `tests/by_value/test_place.py`, `tests/by_value/test_fingerprints_flow.py`, in part.
 
 ## The run area
 
 - **B14.** A statement is copied to the document's location only if the stop is confirmed and the location's parent resolves as it did at the start.
   Code: `shuttle/shell/move_kept_files.py`, `shuttle/core/statement.py`. Record: `docs/records.md`.
   Check: `tests/by_value/test_statement.py`, in part.
-- **B15.** The one removal Shuttle makes in the place is one name it chose, through a handle held before the call.
+- **B15.** A new step removes nothing in the place; the setup call removes one name Shuttle chose, through a handle held before the call.
   Code: `shuttle/shell/setup_call.py`. Record: `docs/decisions/0003-one-run-is-one-session-and-a-fix-is-a-new-run.md`.
   Check: `tests/by_value/test_closing_call.py`, in part.
 - **B16.** A run removes another run's area only when the area is shown to be Shuttle's, its lock is free and no scope of that run is active.
