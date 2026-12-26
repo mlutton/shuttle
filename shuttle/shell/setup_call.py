@@ -261,6 +261,7 @@ def step(state: RunState) -> None:
             boundary.place_is_writable(changes),
             (prepared["sent"], files.get("standard_output"), files.get("standard_error")),
         )
+        state["setup_call_end"] = (made.ended, made.cause)
         state["setup_seconds"] = made.seconds
         record = parts.part_record(True, None, made.ended, "no_answer", made.seconds)
         result["setup_part"] = record

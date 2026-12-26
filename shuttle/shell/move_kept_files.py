@@ -289,7 +289,7 @@ def _keep_a_part(
     state: RunState, source: HeaderSource, prefix: str, lost: bool = False
 ) -> StepResult:
     """A part's kept files. Its reply is read only when its box was seen empty, so when it was
-    not, or the step failed before reading it (`lost`), a missing reply file reads "cannot
+    not, or a missing reply file does not say there was no reply (`lost`), it reads "cannot
     tell"."""
     result = keep_parts(state["world"], source, state, prefix)
     unseen = lost or prefix in state.get("boxes_not_empty", ())
@@ -320,6 +320,14 @@ def keep_session_record(
         return {"session_file": {"kept_at": kept, "hash": world.files.hash(kept)}}
     except Exception:  # a failure to keep evidence never changes the run's ending
         return {}
+
+
+def _setup_reply_untold(state: RunState) -> bool:
+    ended, cause = state.get("setup_call_end", (None, None))
+    part = state["stand_ins"].get("setup_call", {}).get("setup_part", {})
+    return unconfirmed.setup_reply_untold(
+        "setup" in state.get("starts_asked", ()), ended, cause, str(part.get("answer"))
+    )
 
 
 def _asked_twice(state: RunState) -> bool:
@@ -430,7 +438,7 @@ def step(state: RunState) -> None:
         **statement_result,
         **early,
         **_keep_a_part(state, source, "closing", lost),
-        **_keep_a_part(state, source, "setup"),
+        **_keep_a_part(state, source, "setup", _setup_reply_untold(state)),
         **session,
     }
     statement_left = twice and isinstance(early.get("instruction_statement_file_kept"), dict)

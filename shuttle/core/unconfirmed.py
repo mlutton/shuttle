@@ -82,6 +82,20 @@ def closing_reply_lost(start_asked: bool, part_recorded: bool, reply_read: bool)
     return start_asked and not part_recorded and not reply_read
 
 
+def setup_reply_untold(
+    start_asked: bool, ended: str | None, cause: str | None, answer: str
+) -> bool:
+    """Whether a missing setup reply file leaves it untold that there was a reply. `ended` and
+    `cause` are what the step saw of the call's end, None when it never learned them. There was
+    none to read where the call was never asked for, passed its limit or failed by itself; a call
+    that ended by itself had none only when its reply was judged and held no answer."""
+    if not start_asked or ended == "limit_passed":
+        return False
+    if ended == "failed" and cause == "exited":
+        return False
+    return not (ended == "by_itself" and answer == "no_answer")
+
+
 def statement_unlooked(launched: bool, finished: bool, to_come: bool, found: bool) -> bool:
     """Whether "no statement" cannot be told: the step that notes the reply was owed (the program
     was launched) and did not finish, the statement was to come in that reply, and nothing was
