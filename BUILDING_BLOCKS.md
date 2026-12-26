@@ -15,9 +15,9 @@ check (`in part` when it holds only part of the rule).
 - **B3.** A run takes its steps in the order of one table in the core; the shell binds a function to each name.
   Code: `shuttle/core/steps.py`. Record: `none`.
   Check: `tests/by_value/test_step_table.py`, in part.
-- **B4.** The command line's entry passes the means to start a scoped process to the scope module; other shell code asks that module.
+- **B4.** New shell code that starts a scoped process asks the scope module, which is handed the means to start one.
   Code: `shuttle/shell/scoped_run.py`, `shuttle/shell/cli.py`. Record: `docs/decisions/0002-the-boundary-is-a-scope-around-bubblewrap.md`.
-  Check: `tests/by_value/test_only_the_scope_module_starts_a_scope.py`.
+  Check: `tests/by_value/test_only_the_scope_module_starts_a_scope.py`, in part.
 
 ## Drivers
 
@@ -82,9 +82,9 @@ check (`in part` when it holds only part of the rule).
   Code: `shuttle/core/pairs.py`. Record: `contract/README.md`.
   Check: `tests/by_value/test_receipt.py`.
 - **B21.** The values the published shapes allow come from tables in the code and in `shuttle/data/`; a changed shape takes a new version.
-  Code: `shuttle/core/fixed.py`, `shuttle/data`, `shuttle/core/drivers/table.py`. Record: `docs/records.md`.
+  Code: `shuttle/core/fixed.py`, `shuttle/data`, `shuttle/core/drivers/table.py`. Record: `contract/README.md`, `docs/records.md`.
   Check: `tests/by_value/test_contract_lock.py`, in part.
-- **B22.** A written record's exit code is decided from its receipt and nothing else; when no record is written the code is 1.
+- **B22.** The run form's exit code is decided from the receipt of the record it wrote and nothing else; when it wrote none, the code is 1.
   Code: `shuttle/core/exit_codes.py`. Record: `docs/records.md`.
   Check: `tests/by_value/test_run_exit_code.py`, in part.
 - **B23.** The executor's output, final message and session record are kept unedited where it cannot see them.
