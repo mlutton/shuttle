@@ -50,6 +50,12 @@ What Shuttle uses to start one kind of executor, set up what it needs and read w
 **Place**:
 The caller's linked working copy of its repository, made for one run; it is the executor's working directory.
 
+**Destination**:
+Where a request says a run's changes are to go: nowhere (when it names none), a branch of the repository named from the request id, or a branch the request names. A named branch takes only the changes of a run that ended by itself.
+
+**Statement**:
+What the executor says about its work at the end of a run, in the shape the request carried. Shuttle keeps it and judges its shape, and reads no field of it. A kind of run that expects none has none.
+
 **Run area**:
 A private folder made for one run, holding what the executor needs that is not the place.
 
@@ -82,7 +88,16 @@ A file `<request id>.liveness.json` that a run makes in the records folder just 
 _Avoid_: heartbeat or pid file (nothing is written to it or read from it)
 
 **Record**:
-A file Shuttle writes about one run: a request record, an outcome record, the stop record the stop form adds, or the late outcome record the status form writes for a run that was killed.
+A file Shuttle writes about one run: a request record, an outcome record, the stop record the stop form adds, or the late outcome record the status form or the sweep over records writes for a run that was killed.
+
+**Receipt**:
+What an outcome record holds under its header: what Shuttle observed of one run and what the executor said. Each field says how its value is known.
+
+**Ending**:
+How a run ended, as one word from a fixed list in the receipt, with a reason beside it where it has one. It does not say whether the work is right.
+
+**Anomaly**:
+Something Shuttle saw during a run that an ordinary run never produces, listed in the receipt with a fact that lets it be checked. It is recorded and not judged: it changes neither the ending nor any other field.
 
 **Kept file**:
 A file Shuttle copies out of the run area into the records folder, unedited (as the file stands when it is copied), before the tear-down removes the area, named `<request id>.<what>.kept`: the executor's statement, its standard output, its standard error, the final message its tool left and the session record its tool wrote (when there is exactly one). The receipt says where each was kept and its hash. Nothing is removed from a kept file, so it can hold anything the executor printed. A run whose Shuttle was killed hard before the move has none from the run area.
