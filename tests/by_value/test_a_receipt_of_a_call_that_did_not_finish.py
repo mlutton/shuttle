@@ -225,7 +225,7 @@ CAUSES = (None, "exited", "error", "cannot tell")
 
 
 class TheDecisionsByValue(unittest.TestCase):
-    def test_whether_a_calls_answer_is_untold(self):
+    def test_unchanged_whether_a_calls_answer_is_untold(self):
         for asked, ended, cause in itertools.product((True, False), ENDINGS, CAUSES):
             untold = (
                 asked
