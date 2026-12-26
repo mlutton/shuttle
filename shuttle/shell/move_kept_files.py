@@ -41,7 +41,7 @@ While a call may still be writing, what reads "cannot tell" in place of "none" o
 
 Each file is noted as soon as it is kept, so that a step that raises before its result is complete
 (`failed`) still names the files it kept. Past its time limit nothing the step did is known, so only
-what was kept before it began is named. Every other field then reads "cannot tell".
+what was kept before it began is named.
 """
 
 import contextlib

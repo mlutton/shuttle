@@ -1,8 +1,6 @@
 """By value, through the real run on the simulated world: what a receipt says of the kept files, the
 statement and the closing answer when the step that keeps the files fails, and when the closing
 call's reply was never read or kept.
-
-A test whose name says `unchanged` pins what a run recorded before.
 """
 
 import hashlib
@@ -69,7 +67,6 @@ def statement_of(receipt):
 
 
 def answer_of(receipt):
-    """The closing part's answer; the part's state where the part itself holds no value."""
     part = receipt["execution"]["closing_part"]
     return part["value"]["answer"] if part["state"] == "value" else part["state"]
 
