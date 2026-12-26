@@ -560,7 +560,13 @@ class RunState(TypedDict, total=False):
     # step's part says "failed" for a call it has no record of, so neither is read from there
     setup_call_end: tuple[str, str]
     setup_answer_judged: bool  # the setup call's reply was judged into its part
-    closing_reply_read: bool  # the closing call's event stream was read for its reply
+    # how the closing call ended and what ended its wait, set once the call returned, and what the
+    # driver found in its event stream, set once the stream was read
+    closing_call_end: tuple[str, str]
+    closing_reply_found: str
+    # the results of the files the step that moves the kept files has kept so far, noted as each
+    # is done, for a step that does not finish
+    kept_notes: dict[str, Any]
     # the final message's file, where it is the statement, and whether the step that notes it
     # finished
     statement_source: str

@@ -38,6 +38,10 @@ A result key left out reads as "cannot tell" in the receipt; an empty text reads
 
 While a call may still be writing, what reads "cannot tell" in place of "none" or a shape is
 `shuttle.core.unconfirmed`'s to say.
+
+Each file is noted as soon as it is kept, so that a step that raises before its result is complete
+(`failed`) still names the files it kept. Past its time limit nothing the step did is known, so only
+what was kept before it began is named.
 """
 
 import contextlib
@@ -81,10 +85,14 @@ NO_INSTRUCTION_CALL: StepResult = {
 }
 
 
-def _judged(world: Operations, kept: str, shape: Mapping[str, Any]) -> StepResult:
+def _judged(
+    world: Operations, kept: str, shape: Mapping[str, Any], noted: dict[str, Any] | None
+) -> StepResult:
     """The hash, location and shape state of the kept file, judged against the request's shape."""
     data = world.files.read(kept)
     held: StepResult = {"statement_hash": world.files.hash(kept), "statement_location": kept}
+    if noted is not None:
+        noted.update(held)
     problems = statement.examine(data, shape)
     held["statement_state"] = statement.WRONG_SHAPE if problems else statement.RIGHT_SHAPE
     return held
@@ -98,6 +106,7 @@ def keep_statement(
     copy_to: Callable[[str], str | None],
     shape: Mapping[str, Any],
     area: str | None = None,
+    noted: dict[str, Any] | None = None,
 ) -> StepResult:
     """The step's result for the statement at `inner` (`location` None: this run has none, and
     nothing is looked at). `area` is the run area when `inner` is in it, and then a name reached
@@ -121,7 +130,7 @@ def keep_statement(
     )
     try:
         world.files.copy(inner, kept)
-        held = _judged(world, kept, shape)
+        held = _judged(world, kept, shape, noted)
     except (
         IsADirectoryError,
         NotARegularFile,
@@ -142,12 +151,14 @@ def keep_output_file(
     kind: str,
     name: str | None,
     area: str | None = None,
+    noted: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, str] | str]:
     """The result for one kept file of the executor's output, as its field's key alone. `name` is
     where the tool left it, None when the driver has no such file. What the look at the name
     means is `evidence.what_to_do`'s; when `area` is given the name is in the run area and is looked
     at through `inside_area.look`, so a link on the way is an odd thing, never followed. A key left
-    out reads "cannot tell", an empty text "none"."""
+    out reads "cannot tell", an empty text "none". A file kept is put into `noted`, when given,
+    as soon as its copy and hash are done."""
     field = evidence.field_name(kind)
     try:
         if name is None:
@@ -163,9 +174,14 @@ def keep_output_file(
             source["records_location"], evidence.kept_name(source["request_id"], kind)
         )
         world.files.copy_private(name, kept)
-        return {field: {"kept_at": kept, "hash": world.files.hash(kept)}}
+        result: dict[str, dict[str, str] | str] = {
+            field: {"kept_at": kept, "hash": world.files.hash(kept)}
+        }
     except Exception:  # a failure to keep evidence never changes the run's ending
         return {}
+    if noted is not None:
+        noted.update(result)
+    return result
 
 
 def keep_output(
@@ -174,6 +190,7 @@ def keep_output(
     files: OutputFiles,
     area: str | None = None,
     unread: tuple[str, ...] = (),
+    noted: dict[str, Any] | None = None,
 ) -> StepResult:
     """The results of keeping the standard output, the standard error and the final message.
     A kind named in `unread` is neither looked at nor copied, and its key is left out: it reads
@@ -184,7 +201,7 @@ def keep_output(
         if kind in unread:
             continue
         name = named.get(evidence.SOURCE_KEYS[kind])
-        kept.update(keep_output_file(world, source, kind, name, area))
+        kept.update(keep_output_file(world, source, kind, name, area, noted))
     return cast(StepResult, kept)
 
 
@@ -197,6 +214,7 @@ def keep_instruction_files(
     area: str | None = None,
     reply_unknown: bool = False,
     writing: bool = False,
+    noted: dict[str, Any] | None = None,
 ) -> StepResult:
     """The instruction call's three output files, and the text it was sent when `sent` names it
     (None: the run asked once and has no such file, so the field reads "none"), and what it left
@@ -206,10 +224,13 @@ def keep_instruction_files(
     kept: dict[str, dict[str, str] | str] = {}
     unread = ("final_message",) if reply_unknown else ()
     kept.update(
-        cast("Mapping[str, dict[str, str] | str]", keep_output(world, source, files, area, unread))
+        cast(
+            "Mapping[str, dict[str, str] | str]",
+            keep_output(world, source, files, area, unread, noted),
+        )
     )
-    kept.update(keep_output_file(world, source, "instruction_sent", sent, area))
-    kept.update(keep_output_file(world, source, evidence.LEFT_STATEMENT, left, area))
+    kept.update(keep_output_file(world, source, "instruction_sent", sent, area, noted))
+    kept.update(keep_output_file(world, source, evidence.LEFT_STATEMENT, left, area, noted))
     looked = []
     if area is not None and files.get("last_message") is not None:
         looked.append(evidence.field_name("final_message"))
@@ -249,7 +270,11 @@ def keep_instruction_call(state: RunState) -> StepResult:
 
 
 def keep_parts(
-    world: Operations, source: HeaderSource, state: RunState, prefix: str = "closing"
+    world: Operations,
+    source: HeaderSource,
+    state: RunState,
+    prefix: str = "closing",
+    noted: dict[str, Any] | None = None,
 ) -> StepResult:
     """The results for the closing call's own files: the text it was sent, its event stream, its
     error output and its reply. They are in the private folder the closing step made in the
@@ -281,7 +306,7 @@ def keep_parts(
     # the text sent was kept before the call started, from the run's own bytes
     kept.update(sent_kept if sent_kept is not None else {f"{prefix}_sent_kept": ""})
     for kind, name in named.items():
-        kept.update(keep_output_file(world, source, kind, name))
+        kept.update(keep_output_file(world, source, kind, name, noted=noted))
     return cast(StepResult, kept)
 
 
@@ -291,7 +316,7 @@ def _keep_a_part(
     """A part's kept files. Its reply is read only when its box was seen empty, so when it was
     not, or a missing reply file does not say there was no reply (`lost`), it reads "cannot
     tell"."""
-    result = keep_parts(state["world"], source, state, prefix)
+    result = keep_parts(state["world"], source, state, prefix, state["kept_notes"])
     unseen = lost or prefix in state.get("boxes_not_empty", ())
     reply = evidence.field_name(f"{prefix}_final_message")
     return cast(
@@ -300,7 +325,11 @@ def _keep_a_part(
 
 
 def keep_session_record(
-    world: Operations, source: HeaderSource, found: tuple[str, str], area: str | None = None
+    world: Operations,
+    source: HeaderSource,
+    found: tuple[str, str],
+    area: str | None = None,
+    noted: dict[str, Any] | None = None,
 ) -> StepResult:
     """The result for the session record, as its field's key alone: "none" for nothing looked for
     or found there, where it was kept and its hash for the one file, and no key (cannot tell) for
@@ -317,9 +346,12 @@ def keep_session_record(
             evidence.kept_name(source["request_id"], evidence.SESSION_FILE),
         )
         world.files.copy_private(name, kept)
-        return {"session_file": {"kept_at": kept, "hash": world.files.hash(kept)}}
+        result: StepResult = {"session_file": {"kept_at": kept, "hash": world.files.hash(kept)}}
     except Exception:  # a failure to keep evidence never changes the run's ending
         return {}
+    if noted is not None:
+        noted.update(result)
+    return result
 
 
 def _setup_reply_untold(state: RunState) -> bool:
@@ -335,8 +367,14 @@ def _asked_twice(state: RunState) -> bool:
     return closing.get("asked_by") == parts.CLOSING_CALL
 
 
+def _shape_hash(state: RunState) -> str:
+    """Known from the request alone; empty text for a request with no shape."""
+    shape = state["raw"].get("statement_shape")
+    return "" if shape is None else statement_shape.shape_hash(shape)
+
+
 def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
-    """`lost` is a closing call's reply that nothing read."""
+    """`lost` is a closing call's reply whose statement cannot be told."""
     area = state.get("run_area")
     location = state["raw"].get("statement_location")
     inner = run_area.statement_path(area) if area else ""
@@ -370,6 +408,7 @@ def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
             copy_to,
             shape,
             None if twice else area,
+            state["kept_notes"],
         )
     )
     boxes = state.get("boxes_not_empty", ())
@@ -389,9 +428,7 @@ def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
         unsure = "closing" in boxes if twice else may_still_be_writing(state)
         statement_result = cast(StepResult, unconfirmed.statement(statement_result, unsure))
     # known from the request alone, so it is there for every run that was launched
-    statement_result["statement_shape_hash"] = (
-        "" if shape is None else statement_shape.shape_hash(shape)
-    )
+    statement_result["statement_shape_hash"] = _shape_hash(state)
     return statement_result
 
 
@@ -404,16 +441,19 @@ def step(state: RunState) -> None:
     twice = _asked_twice(state)
     never_sent = not state.get("instruction_sent")
     writing = may_still_be_writing(state)
+    asked = "closing" in state.get("starts_asked", ())
+    ended, cause = state.get("closing_call_end", (None, None))
+    found = state.get("closing_reply_found")
     lost = unconfirmed.closing_reply_lost(
-        "closing" in state.get("starts_asked", ()),
-        "closing_part" in state["stand_ins"].get("closing_call", {}),
-        state.get("closing_reply_read", False),
-    )
+        asked, "closing_part" in state["stand_ins"].get("closing_call", {}), found is not None
+    ) or unconfirmed.closing_reply_untold(asked, ended, cause, found)
+    notes = state.setdefault("kept_notes", {})
     statement_result = _statement(state, source, lost)
+    notes.update(statement_result)
     files, in_area = the_driver.instruction_files(state)
     if not area:
         files = {}
-    session = keep_session_record(world, source, session_record.of(state), area)
+    session = keep_session_record(world, source, session_record.of(state), area, notes)
     if area and the_driver.of(state["raw"]).session_record_path() is not None:
         session = cast(StepResult, unconfirmed.kept(session, writing, ("session_file",)))
     early = state.get("instruction_call_kept")
@@ -430,6 +470,7 @@ def step(state: RunState) -> None:
             area if in_area else None,
             the_driver.instruction_reply_unknown(state),
             writing,
+            notes,
         )
         early.update(
             cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""}))
@@ -452,3 +493,17 @@ def failed(name: str, error: BaseException, state: RunState) -> None:
     # the step that gathers the anomalies did not finish: the list could not be gathered,
     # which is not "looked, and none" (a step that never ran leaves no entry at all)
     state["stand_ins"].setdefault("anomalies", {})
+    # a result already complete stays; otherwise what is known to have been kept is named
+    if "kept_files" not in state["stand_ins"]:
+        noted: dict[str, Any] = {}
+        for held in (
+            state.get("setup_sent_kept"),
+            state.get("instruction_sent_kept"),
+            state.get("closing_sent_kept"),
+            state.get("instruction_call_kept"),
+            state.get("kept_notes"),
+        ):
+            noted.update(cast("Mapping[str, Any]", held or {}))
+        state["stand_ins"]["kept_files"] = cast(
+            StepResult, unconfirmed.kept_after_a_failure(noted, _shape_hash(state))
+        )

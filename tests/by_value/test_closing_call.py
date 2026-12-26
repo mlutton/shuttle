@@ -600,7 +600,7 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
         world = asked_thrice(closing={"hangs": True})
         world.on_call("processes.poll", lambda: world.deliver("SIGTERM"), nth=3)
         self.assert_stands(
-            world, "stopped", "no_answer", "none", ("stopped_from_outside", "signal")
+            world, "stopped", "cannot tell", "cannot tell", ("stopped_from_outside", "signal")
         )
 
     def test_a_signal_that_comes_after_the_instruction_and_before_the_closing_call_stops_the_run(
@@ -685,7 +685,7 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
         receipt, got = self.run_it(world)
         part = receipt["execution"]["closing_part"]["value"]
         self.assertEqual((part["ended"], part["answer"]), ("by_itself", "unreadable"))
-        self.assertEqual(got["executor"]["statement_state"], "none")
+        self.assertEqual(got["executor"]["statement_state"], "cannot tell")
 
     def test_the_longest_statement_the_stream_can_carry_is_read_whole(self):
         statement = json.loads(saved("last-message-statement.json"))
