@@ -155,6 +155,23 @@ class AKeptFilesStepThatFailed(unittest.TestCase):
         receipt = self.assert_reads(world, (), self.no_statement())
         self.assertEqual(receipt["executor"]["statement_shape_hash"]["state"], NONE)
 
+    def test_a_run_of_one_call_reads_value_for_the_file_it_copied(self):
+        world = scenes.scene()
+        world.will_raise("files.copy_private", KeyboardInterrupt("x"), nth=2)
+        self.assert_reads(world, ("standard_output_kept",), self.no_statement())
+
+    def test_a_session_record_the_step_copied_reads_value(self):
+        world = tcc.asked_thrice()
+
+        def leave():
+            world.make_folder(tcc.RECORD.rpartition("/")[0])
+            world.put_file(tcc.RECORD, "{}\n")
+
+        world.on_call("processes.start", leave, nth=1)
+        world.will_raise("files.copy_private", KeyboardInterrupt("x"), nth=8)
+        judged = dict.fromkeys(STATEMENT, "value")
+        self.assert_reads(world, EARLIER + ("session_file_kept_at",), judged)
+
     def test_a_closing_box_not_seen_empty_never_gives_a_shape(self):
         world = unseen_boxes.unseen(tcc.asked_thrice(), 3)
         world.will_raise("files.copy_private", KeyboardInterrupt("x"), nth=10)
