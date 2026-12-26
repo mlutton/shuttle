@@ -108,9 +108,30 @@ def closing_reply_untold(
 
 
 def closing_answer_untold(start_asked: bool, ended: str | None, cause: str | None) -> bool:
-    """Whether the closing part's answer cannot be told: the call did not end by itself, so
+    """Whether a part's answer cannot be told, for the closing call and the setup call alike: the call did not end by itself, so
     nothing was read of its reply, and it is untold that it had none."""
     return ended != "by_itself" and closing_reply_untold(start_asked, ended, cause, None)
+
+
+def with_the_sent_text(
+    result: Mapping[str, object], sent: Mapping[str, object] | None
+) -> dict[str, object]:
+    """A kept-files result with what the keeping of the instruction's sent text found laid over
+    it. `sent` is None where keeping it was never tried, and empty where it was tried and nothing
+    is held, which leaves the key out."""
+    if sent is None:
+        return dict(result)
+    rest = {name: held for name, held in result.items() if name != "instruction_sent_kept"}
+    return {**rest, **sent}
+
+
+def end_field(held: object, began: bool, end_read: bool) -> Pair:
+    """A receipt field about how the instruction call ended. `began` is whether there was
+    something whose end the field describes; where its end was not read, holding nothing does not
+    say there is nothing."""
+    if held == fixed.CANNOT_TELL or (held is None and began and not end_read):
+        return pairs.cannot_tell()
+    return pairs.observed(held)
 
 
 def kept_after_a_failure(noted: Mapping[str, object], shape_hash: str) -> dict[str, object]:

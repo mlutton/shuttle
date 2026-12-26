@@ -469,6 +469,9 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
             "executor_duration": state.get("executor_duration"),
             "exit_code": facts.get("exit_code"),
             "signal": facts.get("child_signal"),
+            "start_returned": state.get("instruction_sent", False),
+            # the step that stops the run notes the end time last
+            "end_read": "ended_at" in state,
             "executor_driver_observations": state.get("executor_driver_observations"),
             "stand_ins": state["stand_ins"],
             "reason_text": decisions.reason_text(decision, state["problems"]),

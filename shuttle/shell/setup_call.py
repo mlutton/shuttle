@@ -278,7 +278,12 @@ def step(state: RunState) -> None:
             return
         states, answer, session, _, _ = _judge(state, checks, made, prepared)
         result["setup_total"] = state.get("setup_total", result["setup_total"])
-        record["answer"] = answer
+        record["answer"] = unconfirmed.answer(
+            answer,
+            unconfirmed.closing_answer_untold(
+                "setup" in state.get("starts_asked", ()), made.ended, made.cause
+            ),
+        )
         state["setup_answer_judged"] = True
         parts.add_to_part(record, "checks", setup.check_states(named, states, not_asked))
         # whatever became of the call, once its box is seen empty the place is compared with its

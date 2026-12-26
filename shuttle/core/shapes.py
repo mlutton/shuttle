@@ -449,6 +449,10 @@ class ReceiptFacts(TypedDict):
     executor_duration: float | None
     exit_code: int | None
     signal: str | None
+    # whether the instruction call's start returned, and whether how it ended was read; left out
+    # by a form that launches nothing
+    start_returned: NotRequired[bool]
+    end_read: NotRequired[bool]
     # None when observing failed or never happened
     executor_driver_observations: ExecutorDriverGroup | None
     stand_ins: dict[str, StepResult]  # step name to result; a step not reached is absent
