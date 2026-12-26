@@ -205,6 +205,12 @@ def _read_the_reply(state: RunState, work: str, events: str | None) -> str:
 
 def step(state: RunState) -> None:
     flow = launch_executor.statement_flow(state)
+    # Who was asked is recorded ahead of the rest, so a step that fails there still says
+    # which reply a statement may come from. The empty closing part reads "none" until the kinds
+    # are read, and "cannot tell" after that.
+    early: dict[str, object] = {"asked_by": flow, "closing_part": ""}
+    result = cast(StepResult, early)
+    state["stand_ins"]["closing_call"] = result
     # Recorded first, so the ending is decided with a stop already held, whatever the rest does.
     _record_closing_wait(
         state["facts"],
@@ -213,17 +219,14 @@ def step(state: RunState) -> None:
             flow == parts.CLOSING_CALL,
         ),
     )
+    result["instruction_part"] = _instruction_part(state)
     takes = state["raw"]["kind"] in kinds.read_closing_call_kinds(state["world"])
+    del result["closing_part"]
     facts_so_far = _decision_facts(state, takes)
     asked, reason = parts.closing_decision({**facts_so_far, "program_confirmed": True})
     if asked:  # the program is looked at again only for a call that would otherwise be made
         confirmed = the_driver.unconfirmed_line(state) is None
         asked, reason = parts.closing_decision({**facts_so_far, "program_confirmed": confirmed})
-    result: StepResult = {
-        "asked_by": "" if flow == "" else flow,
-        "instruction_part": _instruction_part(state),
-    }
-    state["stand_ins"]["closing_call"] = result
     stopped_by = stop_record.cause(state)
     if reason == "stopped":
         by_closing_call = flow == parts.CLOSING_CALL
