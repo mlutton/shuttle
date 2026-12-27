@@ -364,13 +364,13 @@ class ASetupReplyThatWasNotRead(unittest.TestCase):
         self.check(world, UNKNOWN, "failed", UNKNOWN)
 
     def test_a_call_that_could_not_be_watched(self):
-        self.check(broken("processes.poll"), UNKNOWN, "failed", "no_answer")
+        self.check(broken("processes.poll"), UNKNOWN, "failed", UNKNOWN)
 
     def test_a_call_stopped_by_a_signal(self):
-        self.check(stopped("signal"), UNKNOWN, "stopped", "no_answer")
+        self.check(stopped("signal"), UNKNOWN, "stopped", UNKNOWN)
 
     def test_a_call_stopped_by_a_stop_record(self):
-        self.check(stopped("stop_record"), UNKNOWN, "stopped", "no_answer")
+        self.check(stopped("stop_record"), UNKNOWN, "stopped", UNKNOWN)
 
     def test_unchanged_no_fault(self):
         self.check(tcc.asked_thrice(), "value", "by_itself", "right_shape")

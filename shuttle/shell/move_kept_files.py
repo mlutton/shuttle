@@ -265,8 +265,12 @@ def keep_instruction_call(state: RunState) -> StepResult:
         the_driver.instruction_reply_unknown(state),
         may_still_be_writing(state),
     )
-    kept.update(cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""})))
-    return kept
+    return cast(
+        StepResult,
+        unconfirmed.with_the_sent_text(
+            cast("Mapping[str, object]", kept), state.get("instruction_sent_kept")
+        ),
+    )
 
 
 def keep_parts(
@@ -472,9 +476,12 @@ def step(state: RunState) -> None:
             writing,
             notes,
         )
-        early.update(
-            cast(StepResult, state.get("instruction_sent_kept", {"instruction_sent_kept": ""}))
-        )
+    early = cast(
+        StepResult,
+        unconfirmed.with_the_sent_text(
+            cast("Mapping[str, object]", early), state.get("instruction_sent_kept")
+        ),
+    )
     state["stand_ins"]["kept_files"] = {
         **statement_result,
         **early,

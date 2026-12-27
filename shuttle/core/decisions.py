@@ -1194,6 +1194,7 @@ def build_receipt(decision: Mapping[str, object], facts: ReceiptFacts) -> Receip
 def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
     steps = facts["stand_ins"]
     launched = facts["launched"]
+    started, end_read = facts.get("start_returned", False), facts.get("end_read", True)
     reason = facts.get("reason_text")
     if reason is None:
         reason = fixed.NONE if decision["reason"] == fixed.NONE else fixed.CANNOT_TELL
@@ -1225,14 +1226,16 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "program_identity": identity,
         "host": pairs.observed(facts["host"]),
         "started_at": pairs.observed(facts["started_at"]),
-        "ended_at": pairs.observed(facts["ended_at"]),
+        "ended_at": unconfirmed.end_field(facts["ended_at"], started, end_read),
         # The runtime is observed through the boundary, which is a stand-in.
         "observed_runtime": pairs.not_built() if launched else unlooked,
         "duration_gates_seconds": _from_step(steps.get("gates"), "duration_seconds"),
         "duration_opening_freeze_seconds": _from_step(
             steps.get("opening_fingerprint"), "duration_seconds"
         ),
-        "duration_executor_seconds": pairs.observed(facts["executor_duration"]),
+        "duration_executor_seconds": unconfirmed.end_field(
+            facts["executor_duration"], started, end_read
+        ),
         "duration_closing_freeze_seconds": _closing_freeze_duration(steps),
         "duration_delivery_seconds": _from_step(steps.get("delivery"), "duration_seconds"),
         "input_hash": pairs.cannot_tell()
@@ -1250,10 +1253,8 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "delivered": _from_step(steps.get("delivery"), "delivered"),
         "delivery_branch": _from_step(steps.get("delivery"), "branch"),
         "delivery_branch_reason": _from_step(steps.get("delivery"), "branch_reason"),
-        "exit_code": pairs.observed(facts["exit_code"]),
-        "signal": pairs.cannot_tell()
-        if facts["signal"] == fixed.CANNOT_TELL
-        else pairs.observed(facts["signal"]),
+        "exit_code": unconfirmed.end_field(facts["exit_code"], launched, end_read),
+        "signal": unconfirmed.end_field(facts["signal"], launched, end_read),
         "peak_memory_bytes": _from_step(boundary, "peak_memory_bytes") if launched else unlooked,
         "processor_time_seconds": _from_step(boundary, "processor_time_seconds")
         if launched

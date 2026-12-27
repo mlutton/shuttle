@@ -97,3 +97,7 @@ Every command that starts a scope (the box's launch, the gates, the freezes, and
 The option exists from systemd 254, so Shuttle now needs systemd 254 or later; the README says so. An older systemd refuses the unknown option and the scope fails at its first start. A refusal of an older version in `check` and in a run is not part of this change. The Consequences bullet that says the option "needs systemd 254" keeps its original wording; this section replaces the doubling it describes.
 
 Route: a correction, as `docs/decisions/README.md` describes one (a pull request here, which the maintainers carry back to their notes), and not a re-render from the notes. It is written as a dated amendment section, so the original wording stays readable and the section says what replaced it.
+
+## Amendment: the stop and status forms are built
+
+Written 2026-12-26; no code changed. The status line and the Consequences say the stop and status forms are not built, which was true of `main` at `71aa930`. Both are built since: `python3 -m shuttle stop` writes a stop record that the run looks for, and `python3 -m shuttle status` answers for one run ([0009](0009-a-run-holds-a-liveness-file-in-the-records-folder.md)); the [records guide](../records.md#the-records) describes both. The earlier wording is kept. A correction, as `docs/decisions/README.md` describes one, which the maintainers are to carry back to their notes.

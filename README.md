@@ -13,6 +13,9 @@ Shuttle has command, Codex and pi drivers. The pi driver has been exercised with
 - **Inspect a request** with `python3 -m shuttle check <request.json>`. This runs the configured gates and reports refusals without starting the executor or claiming the request ID.
 - **Summarize token use** with `python3 -m shuttle usage <records-folder>`, which reads existing receipts.
 - **Execute it** with `python3 -m shuttle run <request.json>`. The [caller contract](contract/README.md) has the schemas, sample records and version history. Paths in the samples stand for resources the caller supplies.
+- **Ask a run to stop** with `python3 -m shuttle stop <records folder> <request id> <reason> [--wait <seconds>]`. It leaves a stop record that the run looks for, and the run ends itself.
+- **Ask about a run** with `python3 -m shuttle status <records folder> <request id>`. It answers `running`, `ended` or `lost`, and a run that was killed is closed with a late outcome record.
+- **Close killed runs** with `python3 -m shuttle sweep <records folder>`. It closes the runs a killed Shuttle left open in that folder, a bounded number at a time.
 
 [Treadle](https://github.com/mlutton/treadle) uses Shuttle several times for one work item. Shuttle answers “How did this run end?” Treadle combines those answers with check results and a judge's verdict to decide how the work item ended.
 

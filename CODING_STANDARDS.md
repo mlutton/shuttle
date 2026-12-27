@@ -6,7 +6,7 @@ A builder reads the Design sections of both files and the rules its definition n
 
 ## Design
 - **Humble object in `checks/`.** Adds to the shared **Humble object**: a decision found in a script under `checks/` moves to a tested function.
-- **Fail closed.** Stricter than the shared rule on open input: a guard here that cannot read its input refuses; it does not let it through. A guard that cannot establish the fact it guards on refuses, in one line that names what was not done, what could not be established, and what would fix it. A helper ends with its documented last line on every path, its own crash included.
+- **Fail closed.** Adds to the shared **Fail closed**, stricter on open input: a guard here that cannot read its input refuses; it does not let it through. A helper ends with its documented last line on every path, its own crash included.
 - **One meaning per exit code.** Listed in the script's header.
 - **Names are data.** A file name is never split, quoted by a tool, or pasted raw into rendered text; the names table in `tests/hostile/` holds the awkward names.
 
