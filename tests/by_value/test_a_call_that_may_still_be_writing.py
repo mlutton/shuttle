@@ -7,6 +7,7 @@ judge the shape of, reads "cannot tell"; what it kept and what it saw stays.
 A test whose name says `unchanged` pins what that rule leaves alone.
 """
 
+import hashlib
 import importlib
 import json
 import os
@@ -275,23 +276,63 @@ class TheSetupBox(unittest.TestCase):
 
 
 class AWaitThatFailed(unittest.TestCase):
-    def test_the_box_seen_empty_still_reads_cannot_tell_and_the_statement_is_copied(self):
+    def worlds(self, **how):
+        """Each driver with a statement to copy; `how` are the tool's ways of going wrong."""
+        text = statement_text()
+        yield (
+            "codex",
+            text,
+            codex(
+                output=stream(turns=(100, 100)),
+                writes={MESSAGE: text, tcc.RECORD: SESSION_RECORD},
+                **how,
+            ),
+        )
+        yield "command", text, command(writes={AREA_STATEMENT: text}, **how)
+
+    def faulted(self):
+        """Each driver, with waiting for the executor failing at each of its two operations."""
         for operation in ("processes.wait", "processes.poll"):
-            with self.subTest(operation):
-                text = statement_text()
-                world = codex(
-                    hangs=True,
-                    output=stream(turns=(100, 100)),
-                    writes={MESSAGE: text, tcc.RECORD: SESSION_RECORD},
-                )
+            for name, text, world in self.worlds(hangs=True):
                 world.will_raise(operation, OSError("injected"), nth=1)
+                yield operation, name, text, world
+
+    def test_the_box_seen_empty_still_reads_cannot_tell_and_the_statement_is_not_copied(self):
+        for operation, name, text, world in self.faulted():
+            with self.subTest(operation=operation, driver=name):
                 state, receipt = freezes.state_after(world)
                 got = flat(receipt)
+                self.assertFalse(tcc.LOCATION in world.files)
+                kept = got["executor"]["statement_location"]
+                self.assertEqual(world.text_of(kept), text)
+                self.assertEqual(
+                    got["executor"]["statement_hash"],
+                    hashlib.sha256(text.encode()).hexdigest(),
+                )
+                self.assertEqual(
+                    (got["ending"]["ending"], got["ending"]["reason"]),
+                    ("execution_failed", "stop_not_confirmed"),
+                )
                 self.assertEqual(state["facts"]["wait"], "error")
                 self.assertNotIn("instruction", state.get("boxes_not_empty", []))
                 self.assertEqual(got["executor"]["statement_state"], UNKNOWN)
-                self.assertEqual(got["executor_driver"]["tokens_in"], UNKNOWN)
+                if name == "codex":
+                    self.assertEqual(got["executor_driver"]["tokens_in"], UNKNOWN)
+
+    def test_unchanged_with_no_fault_the_statement_is_copied(self):
+        for name, text, world in self.worlds():
+            with self.subTest(driver=name):
+                ran(world)
                 self.assertEqual(world.text_of(tcc.LOCATION), text)
+
+    def test_unchanged_a_stop_not_confirmed_with_a_wait_that_did_not_fail_copies_nothing(self):
+        text = statement_text()
+        world = codex(output=stream(), writes={MESSAGE: text, tcc.RECORD: SESSION_RECORD})
+        state, receipt = freezes.state_after(box_not_seen_empty(world, 1))
+        self.assertEqual(state["facts"]["stop"], "not_confirmed")
+        self.assertNotEqual(state["facts"]["wait"], "error")
+        self.assertEqual(world.text_of(flat(receipt)["executor"]["statement_location"]), text)
+        self.assertFalse(tcc.LOCATION in world.files)
 
 
 class AFreezeBox(unittest.TestCase):

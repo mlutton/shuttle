@@ -4,6 +4,15 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 20, exit codes 1: no copy of the statement after a failed wait
+
+No shape changed and no version rose. A run in which waiting for the executor failed no longer
+copies the statement to the document's `statement_location`, even where the box was then seen empty.
+What a caller must do:
+
+- **Read a kept statement from the records.** The receipt's `statement_location` names the copy
+  beside them, and `statement_hash` is its hash.
+
 ## input 5, record 20, exit codes 1
 
 A new kind of entry in the receipt's `anomalies` list: `reply_stopped_at_length`, with the fact
