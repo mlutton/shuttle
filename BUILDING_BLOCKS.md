@@ -46,7 +46,7 @@ check (`in part` when it holds only part of the rule).
   Check: `tests/by_value/test_waiting.py`, in part.
 - **B11.** What the executor sees is hidden unless declared; of the host's files it writes the run area and, unless the document says not, the place.
   Code: `shuttle/core/boundary.py`, `shuttle/core/refusals.py`. Record: `docs/decisions/0001-the-reach-is-hidden-unless-declared.md`.
-  Check: `tests/boundary/test_reach.py`, `tests/by_value/test_refusals.py`.
+  Check: `tests/boundary/test_reach.py`, `tests/boundary/test_changes_to_place.py`, `tests/by_value/test_refusals.py`.
 - **B12.** A memory cap is held by the scope, and a document naming one is refused where the machine cannot hold it.
   Code: `shuttle/core/boundary.py`, `shuttle/core/refusals.py`. Record: `docs/decisions/0004-a-run-can-carry-a-memory-cap.md`.
   Check: `tests/by_value/test_memory_limit.py`.
