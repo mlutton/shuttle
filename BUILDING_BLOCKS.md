@@ -1,6 +1,8 @@
 # Shuttle building blocks
 
-The patterns this repository's code reuses. A change follows them, or says in its pull request why it departs; a rule changes by its own pull request.
+The patterns this repository's code reuses. A change follows them and departs only on the owner's ruling, named in its pull request.
+A rule whose `Record:` is `CODING_STANDARDS_SHARED.md` allows no departure, because that file does not let a repository loosen it.
+A rule changes by its own pull request.
 `Code:` is where the pattern lives. `Record:` is the file that states the rule or its reason, or `none`. `Check:` is how the rule is held: a test or
 check (`in part` when it holds only part of the rule).
 
