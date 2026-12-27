@@ -709,7 +709,7 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
         world.on_call("processes.start", break_the_looking, nth=3)
         receipt, got = self.run_it(world)
         part = receipt["execution"]["closing_part"]["value"]
-        self.assertEqual((part["ended"], part["answer"]), ("failed", "cannot tell"))
+        self.assertEqual((part["ended"], part["answer"]), ("cannot tell", "cannot tell"))
         self.assertEqual(
             (got["ending"]["ending"], got["ending"]["reason"]),
             ("execution_failed", "stop_not_confirmed"),
@@ -730,7 +730,7 @@ class WhenTheClosingCallGoesWrong(unittest.TestCase):
         world.will_raise("processes.start", OSError("injected"), nth=3)
         receipt, got = self.run_it(world)
         part = receipt["execution"]["closing_part"]["value"]
-        self.assertEqual((part["asked"], part["ended"]), (True, "failed"))
+        self.assertEqual((part["asked"], part["ended"]), (True, "cannot tell"))
         self.assertEqual(got["ending"]["ending"], "ended_by_itself")
 
 

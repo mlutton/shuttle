@@ -64,7 +64,7 @@ def failed_setup_part(
     start was asked for was made, whether or not a record of it was, and a reply that was not
     judged was not "no_answer"."""
     if start_asked and not part["asked"]:
-        return parts.part_record(True, None, "failed", fixed.CANNOT_TELL, None)
+        return parts.part_record(True, None, fixed.CANNOT_TELL, fixed.CANNOT_TELL, None)
     if start_asked and not judged:
         return {**part, "answer": fixed.CANNOT_TELL}
     return {**part, "answer": answer(str(part["answer"]), unseen)}
@@ -112,6 +112,18 @@ def closing_answer_untold(start_asked: bool, ended: str | None, cause: str | Non
     call did not end by itself, so nothing was read of its reply, and it is untold that it had
     none."""
     return ended != "by_itself" and closing_reply_untold(start_asked, ended, cause, None)
+
+
+def setup_check_states(
+    states: Mapping[str, tuple[str, str]], start_asked: bool, ended: str | None, cause: str | None
+) -> dict[str, tuple[str, str]]:
+    """Each asked readiness check's (state, why): "cannot tell" where it is untold that the setup
+    call had no reply (`closing_answer_untold`), since nothing of what it did was looked for;
+    otherwise the pairs given."""
+    if not closing_answer_untold(start_asked, ended, cause):
+        return dict(states)
+    unread = (fixed.CANNOT_TELL, "how the setup call ended was not read")
+    return {check: unread for check in states}
 
 
 def with_the_sent_text(

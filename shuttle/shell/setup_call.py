@@ -18,8 +18,8 @@ file and nothing else is: the only removal in a run. If everything held so far, 
 compared with its opening fingerprint by a freeze of its own; when that freeze's box is not seen empty
 the run ends as the stop not confirmed, as it does for the call's own box.
 
-A check that failed, a place that differs, no session id from the call's own stream and the run's
-limit passing during the call each end the run before the instruction (`setup_call` in the facts is
+A check that failed, a place that differs, no session id from the call's own stream, the run's
+limit passing during the call and how the call ended not being read each end the run before the instruction (`setup_call` in the facts is
 the reason). The reply's shape is recorded and never stops the run, and the restatement in it is
 kept and never judged. A call stopped from outside is the stop before launch. Nothing is retried.
 """
@@ -138,6 +138,9 @@ def _judge(
             )
     if "write_file" in checks:
         states["write_file"] = _write_check(state, place, asked["write_file"], by_itself)
+    states = unconfirmed.setup_check_states(
+        states, "setup" in state.get("starts_asked", ()), made.ended, made.cause
+    )
     session = _session(state, driver, events) if by_itself else None
     if found == "replied" and reply is not None:
         try:

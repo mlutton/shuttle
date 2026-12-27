@@ -161,7 +161,7 @@ class ASetupCallThatWasAskedFor(unittest.TestCase):
             {
                 "asked": True,
                 "reason": None,
-                "ended": "failed",
+                "ended": "cannot tell",
                 "answer": UNKNOWN,
                 "seconds": None,
             },
@@ -346,7 +346,7 @@ class ASetupReplyThatWasNotRead(unittest.TestCase):
 
     def test_a_step_that_fails_before_the_call_returns(self):
         world = at_start(tcc.asked_thrice(), 1, "clock.now", RuntimeError("injected"))
-        self.check(world, UNKNOWN, "failed", UNKNOWN)
+        self.check(world, UNKNOWN, "cannot tell", UNKNOWN)
 
     def test_a_step_that_fails_in_the_judging(self):
         # the first look through the handle is made before the call, at the write check's name
@@ -361,10 +361,10 @@ class ASetupReplyThatWasNotRead(unittest.TestCase):
     def test_a_call_past_its_limit_whose_end_was_never_recorded(self):
         world = tcc.asked_thrice(setup={"times_out": True})
         at_start(world, 1, "clock.now", RuntimeError("injected"))
-        self.check(world, UNKNOWN, "failed", UNKNOWN)
+        self.check(world, UNKNOWN, "cannot tell", UNKNOWN)
 
     def test_a_call_that_could_not_be_watched(self):
-        self.check(broken("processes.poll"), UNKNOWN, "failed", UNKNOWN)
+        self.check(broken("processes.poll"), UNKNOWN, "cannot tell", UNKNOWN)
 
     def test_a_call_stopped_by_a_signal(self):
         self.check(stopped("signal"), UNKNOWN, "stopped", UNKNOWN)
@@ -400,8 +400,8 @@ class ASetupReplyThatWasNotRead(unittest.TestCase):
         at_start(world, 1, "files.release_held", RuntimeError("injected"))
         self.check(world, NONE, "by_itself", "no_answer")
 
-    def test_unchanged_a_box_not_seen_empty(self):
-        self.check(unseen(tcc.asked_thrice(), 1), UNKNOWN, "failed", UNKNOWN)
+    def test_a_box_not_seen_empty(self):
+        self.check(unseen(tcc.asked_thrice(), 1), UNKNOWN, "cannot tell", UNKNOWN)
 
 
 class TheMappings(unittest.TestCase):
@@ -423,7 +423,7 @@ class TheMappings(unittest.TestCase):
     def test_the_part_of_a_setup_step_that_failed(self):
         left = parts.part_record(False, None, None, "no_answer", None)
         made = parts.part_record(True, None, "by_itself", "no_answer", 1.0)
-        no_record = parts.part_record(True, None, "failed", UNKNOWN, None)
+        no_record = parts.part_record(True, None, "cannot tell", UNKNOWN, None)
         cases = [
             ("not asked", left, False, False, False, left),
             ("asked, no record", left, True, False, False, no_record),

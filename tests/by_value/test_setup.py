@@ -560,6 +560,8 @@ class TheEndingsOfTheSetupCall(unittest.TestCase):
         for reason in fixed.SETUP_ENDINGS:
             if reason == "program_not_confirmed":  # also the instruction call's: step `launch`
                 self.assertEqual(fixed.STEPS_FOR_REASON[reason], ("setup_call", "launch"))
+            elif reason == "execution_error":  # any step may give it
+                self.assertIn("setup_call", fixed.STEPS_FOR_REASON[reason])
             elif reason != "stop_not_confirmed":
                 self.assertEqual(fixed.STEPS_FOR_REASON[reason], ("setup_call",))
         self.assertIn("setup_call", fixed.STEPS_BY_ENDING["could_not_start"])

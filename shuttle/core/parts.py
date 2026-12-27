@@ -95,16 +95,29 @@ def merged_session_ids(
     }
 
 
-def how_a_call_ended(cause: str | None, exit_code: int | None, started: bool = True) -> str:
+def how_a_call_ended(
+    cause: str | None,
+    exit_code: int | None,
+    started: bool = True,
+    end_read: bool = True,
+    empty: bool = True,
+) -> str:
     """How one call ended, from what the wait and the scope said and the tool's exit code. An exit
     that is not 0 is a failure of the call, never of the run's ending. A call whose scope was
     never seen to start (`started` false) did not end by itself, whatever its tool's exit code:
-    only its limit or a signal still read as they were seen."""
+    only its limit or a signal still read as they were seen. "cannot tell" where the end was not
+    read: the wait ended on neither the process exiting, a limit nor a stop, the exit was never
+    read (`end_read` false), or the box was not seen empty (`empty` false, which ranks above every
+    other row)."""
+    if not empty:
+        return fixed.CANNOT_TELL
     if cause in ("time_limit", "memory_limit"):
         return "limit_passed"
     if cause in ("stop_record", "signal"):
         return "stopped"
-    if cause == "exited" and exit_code == 0 and started:
+    if cause != "exited" or not end_read:
+        return fixed.CANNOT_TELL
+    if exit_code == 0 and started:
         return "by_itself"
     return "failed"
 

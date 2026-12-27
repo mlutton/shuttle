@@ -4,6 +4,23 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 21, exit codes 1
+
+A part's `ended` gains the value `cannot tell`, for a call whose end was not read; the readiness
+checks of a setup call that was not left to end by itself read `cannot tell`; and a setup call
+whose end was not read ends the run `execution_error`. What a caller must do:
+
+- **Accept record version 21.** The request document is unchanged.
+- **Accept `cannot tell` as a part's `ended`.** A part reads it when the call's wait ended on
+  neither the process exiting, a limit nor a stop, when the instruction call's exit was never
+  read, when a setup or closing call's box was not seen empty, or when a setup step failed after
+  it asked for the call's start and recorded no part.
+- **Read `setup_part.checks` as `cannot tell`** for a setup call, its box seen empty, that was not
+  started, not watched, stopped from outside,
+  or for which why its scope ended could not be told.
+- **Expect `execution_error`** for a setup call, its box seen empty, that was not started or not
+  watched, or for which why its scope ended could not be told.
+
 ## input 5, record 20, exit codes 1
 
 A new kind of entry in the receipt's `anomalies` list: `reply_stopped_at_length`, with the fact

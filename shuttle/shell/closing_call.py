@@ -97,7 +97,9 @@ def _instruction_part(state: RunState) -> dict[str, object]:
     return parts.part_record(
         True,
         None,
-        parts.how_a_call_ended(facts.get("wait"), facts.get("exit_code")),
+        parts.how_a_call_ended(
+            facts.get("wait"), facts.get("exit_code"), end_read="exit_code" in facts
+        ),
         answer,
         state.get("executor_duration"),
     )
