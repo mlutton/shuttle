@@ -118,8 +118,8 @@ def setup_check_states(
     states: Mapping[str, tuple[str, str]], start_asked: bool, ended: str | None, cause: str | None
 ) -> dict[str, tuple[str, str]]:
     """Each asked readiness check's (state, why): "cannot tell" where it is untold that the setup
-    call had no reply (`closing_answer_untold`), since nothing of what it did was looked for;
-    otherwise the pairs given."""
+    call had no reply (`closing_answer_untold`), since neither its reply nor its event stream was
+    read for a check; otherwise the pairs given."""
     if not closing_answer_untold(start_asked, ended, cause):
         return dict(states)
     unread = (fixed.CANNOT_TELL, "how the setup call ended was not read")

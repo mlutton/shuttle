@@ -106,9 +106,7 @@ def how_a_call_ended(
     that is not 0 is a failure of the call, never of the run's ending. A call whose scope was
     never seen to start (`started` false) did not end by itself, whatever its tool's exit code:
     only its limit or a signal still read as they were seen. "cannot tell" where the end was not
-    read: the wait ended on neither the process exiting, a limit nor a stop, the exit was never
-    read (`end_read` false), or the box was not seen empty (`empty` false, which ranks above every
-    other row)."""
+    read."""
     if not empty:
         return fixed.CANNOT_TELL
     if cause in ("time_limit", "memory_limit"):
