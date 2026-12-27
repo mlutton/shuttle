@@ -7,13 +7,11 @@ codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version 
 ## input 5, record 21, exit codes 1
 
 A part's `ended` gains the value `cannot tell`, and a setup call gains new readings of its checks
-and of the run's reason. Each entry below says when. What a caller must do:
+and of the run's reason. What a caller must do:
 
 - **Accept record version 21.** The request document is unchanged.
-- **Accept `cannot tell` as a part's `ended`.** A part reads it when the call's wait ended on
-  neither the process exiting, a limit nor a stop, when the instruction call's exit was never
-  read, when a setup or closing call's box was not seen empty, or when a setup step failed after
-  it asked for the call's start and recorded no part.
+- **Accept `cannot tell` as a part's `ended`.** `docs/runs.md`, "A run in three parts", says when
+  a part reads it.
 - **Read `setup_part.checks` as `cannot tell`** for a setup call, its box seen empty, that was not
   started, not watched, stopped from outside,
   or for which why its scope ended could not be told.
