@@ -73,7 +73,7 @@ def make_the_call(
             ),
         )
         cause = wait_for_the_end.wait_for(state, process)
-    except Exception:  # the call could not be made or watched: it failed
+    except Exception:  # the call could not be made or watched: its end is not read
         cause = "error"
     finally:  # whatever happened, nothing of this call is left running
         seen = box_not_empty.finish(state, scope, label)

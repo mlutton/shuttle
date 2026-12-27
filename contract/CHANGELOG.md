@@ -6,9 +6,8 @@ codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version 
 
 ## input 5, record 21, exit codes 1
 
-A part's `ended` gains the value `cannot tell`, for a call whose end was not read; the readiness
-checks of a setup call that was not left to end by itself read `cannot tell`; and a setup call
-whose end was not read ends the run `execution_error`. What a caller must do:
+A part's `ended` gains the value `cannot tell`, and a setup call gains new readings of its checks
+and of the run's reason. Each entry below says when. What a caller must do:
 
 - **Accept record version 21.** The request document is unchanged.
 - **Accept `cannot tell` as a part's `ended`.** A part reads it when the call's wait ended on
