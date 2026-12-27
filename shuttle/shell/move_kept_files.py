@@ -12,8 +12,8 @@ shape it is judged against is the request's own, and no field of it is read. The
 statement location, where nothing is replaced: a name taken there since the start is left as it is
 and does not change what was kept or judged. It is written into the folder the location's parent
 resolved to when the run began, and only when the stop is confirmed and the parent still resolves
-there; otherwise nowhere (a parent the executor swapped for a link is not followed). A failure in
-waiting for the executor also leaves the location empty, whatever was seen of the box afterwards. The
+there; otherwise nowhere (a parent the executor swapped for a link is not followed). After a failure
+in waiting for the executor the copy is not made either, whatever was seen of the box afterwards. The
 list of changed files belongs to a later step.
 
 The executor's standard output and standard error, and the final message its driver's tool left, are
