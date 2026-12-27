@@ -277,7 +277,6 @@ class TheSetupBox(unittest.TestCase):
 
 class AWaitThatFailed(unittest.TestCase):
     def worlds(self, **how):
-        """Each driver with a statement to copy; `how` are the tool's ways of going wrong."""
         text = statement_text()
         yield (
             "codex",
@@ -291,7 +290,6 @@ class AWaitThatFailed(unittest.TestCase):
         yield "command", text, command(writes={AREA_STATEMENT: text}, **how)
 
     def faulted(self):
-        """Each driver, with waiting for the executor failing at each of its two operations."""
         for operation in ("processes.wait", "processes.poll"):
             for name, text, world in self.worlds(hangs=True):
                 world.will_raise(operation, OSError("injected"), nth=1)
