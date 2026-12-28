@@ -56,15 +56,18 @@ check (`in part` when it holds only part of the rule).
 
 ## The run area
 
-- **B14.** A statement is copied to the document's location only if the stop is confirmed and the location's parent resolves as it did at the start.
-  Code: `shuttle/shell/move_kept_files.py`, `shuttle/core/statement.py`. Record: `docs/records.md`.
-  Check: `tests/by_value/test_statement.py`, in part.
+- **B14.** A statement is copied to the document's location only if `stop_is_confirmed` holds and the location's parent resolves as it did at the start.
+  Code: `shuttle/shell/move_kept_files.py`, `shuttle/core/statement.py`, `shuttle/core/steps.py`. Record: `docs/records.md`.
+  Check: `tests/by_value/test_statement.py`, `tests/by_value/test_a_call_that_may_still_be_writing.py`, in part.
 - **B15.** A new step removes nothing in the place; the setup call removes one name Shuttle chose, through a handle held before the call.
   Code: `shuttle/shell/setup_call.py`. Record: `docs/decisions/0003-one-run-is-one-session-and-a-fix-is-a-new-run.md`.
   Check: `tests/by_value/test_closing_call.py`, in part.
 - **B16.** A run removes another run's area only when the area is shown to be Shuttle's, its lock is free and no scope of that run is active.
   Code: `shuttle/core/sweep.py`, `shuttle/shell/sweep_run_areas.py`. Record: `docs/decisions/0005-a-run-sweeps-the-areas-of-runs-that-are-gone.md`.
   Check: `tests/by_value/test_sweep.py`.
+- **B32.** A new check of whether everything the executor started was seen to have stopped calls `stop_is_confirmed` in `shuttle/core/steps.py`.
+  Code: `shuttle/core/steps.py`. Record: `none`.
+  Check: `tests/by_value/test_step_table.py`, `tests/by_value/test_a_call_that_may_still_be_writing.py`, in part.
 
 ## Calls and delivery
 
