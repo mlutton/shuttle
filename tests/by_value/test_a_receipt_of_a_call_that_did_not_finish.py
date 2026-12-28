@@ -11,7 +11,8 @@ import os
 import sys
 import unittest
 
-from shuttle.core import fixed, run_area, unconfirmed
+from shuttle.core import decisions, fixed, parts, run_area, unconfirmed
+from shuttle.core import setup as core_setup
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
@@ -263,6 +264,207 @@ class TheDecisionsByValue(unittest.TestCase):
                 expected = {"state": fixed.VALUE, "value": held}
             with self.subTest(held=held, began=began, end_read=end_read):
                 self.assertEqual(unconfirmed.end_field(held, began, end_read), expected)
+
+
+def unseen_after_signal(start):
+    """A run of three calls stopped by a signal in its `start`th call, whose box stays."""
+    name = ("setup", "first", "closing")[start - 1]
+    world = tcc.asked_thrice(**{name: {"hangs": True, "survives_stop": True}})
+    world.on_call("processes.start", lambda: world.deliver("SIGTERM"), nth=start)
+    return world
+
+
+def every_field(world):
+    return {name: held for group in ran(world).values() for name, held in group.items()}
+
+
+class TheReadinessChecksOfACallThatDidNotEnd(unittest.TestCase):
+    def checks(self, world):
+        return ran(world)["execution"]["setup_part"]["checks"]
+
+    def all_read(self, world, state):
+        self.assertEqual(self.checks(world), dict.fromkeys(fixed.READINESS_CHECKS, state))
+
+    def test_a_call_that_could_not_be_started(self):
+        self.all_read(fault("processes.start", OSError, 1), UNKNOWN)
+
+    def test_a_call_that_could_not_be_watched(self):
+        self.all_read(box.broken("processes.poll"), UNKNOWN)
+
+    def test_a_call_stopped_by_a_signal(self):
+        self.all_read(during(1, "signal"), UNKNOWN)
+
+    def test_a_call_stopped_by_a_stop_record(self):
+        self.all_read(during(1, "stop_record"), UNKNOWN)
+
+    def test_unchanged_a_reply_of_the_right_shape(self):
+        self.all_read(tcc.asked_thrice(), "passed")
+
+    def test_unchanged_a_call_that_failed_or_passed_its_limit(self):
+        for setup_call in ({"times_out": True}, {"exit_code": 1}, {"cannot_exec": True}):
+            with self.subTest(setup=setup_call):
+                self.all_read(tcc.asked_thrice(setup=setup_call), "failed")
+
+    def test_unchanged_a_write_check_that_is_not_asked(self):
+        world = tcc.asked_thrice(doc=tcc.document(changes_to_place="not"))
+        world.will_raise("processes.start", OSError("injected"), nth=1)
+        self.assertEqual(self.checks(world)["write_file"], "not_asked")
+
+    def test_unchanged_a_box_that_was_not_seen_empty(self):
+        self.all_read(box.unseen(tcc.asked_thrice(), 1), "not_run")
+
+    def test_unchanged_the_write_checks_name_is_removed_once(self):
+        world = during(1, "signal")
+        ran(world)
+        self.assertEqual(len(world.calls("files.remove_in_held")), 1)
+
+
+class TheCallsWhoseEndWasNotRead(unittest.TestCase):
+    def ended(self, world, part):
+        return ran(world)["execution"][part]["ended"]
+
+    def test_the_part_says_the_end_was_not_read(self):
+        rows = {
+            "E1": (fault("processes.read_report", OSError, 2), "instruction_part"),
+            "E2": (fault("processes.wait", OSError, 2), "instruction_part"),
+            "IW": (fault("processes.poll", RuntimeError, 2), "instruction_part"),
+            "S1": (fault("processes.start", OSError, 1), "setup_part"),
+            "S2": (box.broken("processes.poll"), "setup_part"),
+            "P1": (fault("clock.now", RuntimeError, 7), "setup_part"),
+            "C1": (fault("processes.start", OSError, 3), "closing_part"),
+            "C2": (fault("processes.poll", RuntimeError, 3), "closing_part"),
+            "B1": (box.unseen(tcc.asked_thrice(), 1), "setup_part"),
+            "B2": (box.unseen(tcc.asked_thrice(), 2), "instruction_part"),
+            "B3": (box.unseen(tcc.asked_thrice(), 3), "closing_part"),
+        }
+        for row, (world, part) in rows.items():
+            with self.subTest(row=row):
+                self.assertEqual(self.ended(world, part), UNKNOWN)
+
+    def test_a_box_not_seen_empty_after_a_signal(self):
+        for row, start, part in (("BS", 1, "setup_part"), ("BC", 3, "closing_part")):
+            with self.subTest(row=row):
+                self.assertEqual(self.ended(unseen_after_signal(start), part), UNKNOWN)
+
+    def test_a_setup_call_whose_end_was_not_read_ends_the_run(self):
+        rows = {"S1": fault("processes.start", OSError, 1), "S2": box.broken("processes.poll")}
+        for row, world in rows.items():
+            with self.subTest(row=row):
+                got = every_field(world)
+                self.assertEqual(
+                    (got["reason"], got["failed_step"]), ("execution_error", "setup_call")
+                )
+                self.assertIn("how the setup call ended was not read", got["reason_text"])
+                self.assertNotIn("failed", got["reason_text"])
+
+    def test_unchanged_an_end_that_was_read(self):
+        rows = {
+            "IX": (tcc.asked_thrice(first={"exit_code": 1}), "instruction_part", "failed"),
+            "C4": (tcc.asked_thrice(closing={"exit_code": 1}), "closing_part", "failed"),
+            "IS": (during(2, "signal"), "instruction_part", "stopped"),
+            "IL": (tcc.asked_thrice(first={"times_out": True}), "instruction_part", "limit_passed"),
+            "OOM": (tcc.asked_thrice(first={"oom_kills": True}), "instruction_part", "failed"),
+        }
+        for row, (world, part, ended) in rows.items():
+            with self.subTest(row=row):
+                self.assertEqual(self.ended(world, part), ended)
+
+    def test_unchanged_a_setup_call_past_its_limit_or_failed(self):
+        rows = {
+            "S5": ({"times_out": True}, "limit_passed", "setup_limit_passed"),
+            "S6": ({"exit_code": 1}, "failed", "readiness_run_command_failed"),
+            "S9": ({"cannot_exec": True}, "failed", "readiness_run_command_failed"),
+        }
+        for row, (setup_call, ended, reason) in rows.items():
+            with self.subTest(row=row):
+                got = every_field(tcc.asked_thrice(setup=setup_call))
+                self.assertEqual((got["setup_part"]["ended"], got["reason"]), (ended, reason))
+
+    def test_unchanged_a_clock_that_fails_after_the_exit_was_read(self):
+        for row, operation, nth in (("K1", "clock.now", 13), ("K2", "clock.timestamp", 3)):
+            with self.subTest(row=row):
+                world = fault(operation, OSError, nth)
+                self.assertEqual(self.ended(world, "instruction_part"), "by_itself")
+
+    def test_unchanged_an_instruction_call_stopped_whose_box_was_not_seen_empty(self):
+        self.assertEqual(self.ended(unseen_after_signal(2), "instruction_part"), "stopped")
+
+
+ALL_CAUSES = (
+    "exited",
+    "error",
+    "cannot tell",
+    "time_limit",
+    "memory_limit",
+    "stop_record",
+    "signal",
+    None,
+)
+CALLS = tuple(itertools.product(ALL_CAUSES, (0, 1, None), (True, False), (True, False)))
+
+
+class TheNewDecisionsByValue(unittest.TestCase):
+    def test_how_a_call_ended(self):
+        for cause, code, started, end_read in CALLS:
+            if cause in ("time_limit", "memory_limit"):
+                expected = "limit_passed"
+            elif cause in ("stop_record", "signal"):
+                expected = "stopped"
+            elif cause != "exited" or not end_read:
+                expected = UNKNOWN
+            else:
+                expected = "by_itself" if code == 0 and started else "failed"
+            with self.subTest(cause=cause, code=code, started=started, end_read=end_read):
+                got = parts.how_a_call_ended(cause, code, started, end_read)
+                self.assertEqual(got, expected)
+
+    def test_a_box_not_seen_empty_ranks_above_every_cause(self):
+        for cause, code, started, end_read in CALLS:
+            with self.subTest(cause=cause, code=code, started=started, end_read=end_read):
+                got = parts.how_a_call_ended(cause, code, started, end_read, empty=False)
+                self.assertEqual(got, UNKNOWN)
+
+    def test_the_part_of_a_setup_step_that_recorded_no_call(self):
+        left = parts.part_record(False, None, None, "no_answer", None)
+        got = unconfirmed.failed_setup_part(left, True, False, False)
+        self.assertEqual(got["ended"], UNKNOWN)
+
+    def test_the_setup_checks_of_a_call(self):
+        given = {
+            "run_command": ("passed", ""),
+            "read_reference": ("failed", "a reason"),
+            "write_file": (UNKNOWN, "another"),
+        }
+        ends = (None, "by_itself", "limit_passed", "failed", "stopped", UNKNOWN)
+        for asked, ended, cause in itertools.product((True, False), ends, ALL_CAUSES):
+            unread = (
+                asked
+                and ended not in ("by_itself", "limit_passed")
+                and (ended, cause) != ("failed", "exited")
+            )
+            with self.subTest(asked=asked, ended=ended, cause=cause):
+                got = unconfirmed.setup_check_states(given, asked, ended, cause)
+                states = {check: state for check, (state, _) in got.items()}
+                if unread:
+                    self.assertEqual(states, dict.fromkeys(given, UNKNOWN))
+                else:
+                    self.assertEqual(got, given)
+
+    def test_the_verdict_on_a_setup_call_whose_end_was_not_read(self):
+        reason, _ = core_setup.verdict({"empty": True, "ended": UNKNOWN})
+        self.assertEqual(reason, "execution_error")
+        reason, _ = core_setup.verdict({"empty": False, "ended": UNKNOWN})
+        self.assertEqual(reason, "stop_not_confirmed")
+
+    def test_the_setup_call_can_end_a_run_with_an_execution_error(self):
+        self.assertIn("execution_error", fixed.SETUP_ENDINGS)
+
+    def test_unchanged_the_ending_of_a_setup_call_with_an_execution_error(self):
+        got = decisions.decide_ending({"id_claim": "ok", "setup_call": "execution_error"})
+        self.assertEqual(
+            (got["ending"], got["reason"], got["failed_step"]),
+            ("could_not_start", "execution_error", "setup_call"),
+        )
 
 
 if __name__ == "__main__":

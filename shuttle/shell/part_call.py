@@ -19,8 +19,8 @@ from shuttle.shell import box_not_empty, launch_executor, wait_for_the_end
 
 
 class CallResult(NamedTuple):
-    ended: str  # how the call ended (`shuttle.core.parts.how_a_call_ended`); "failed" when the box
-    # was not seen empty
+    ended: str  # how the call ended (`shuttle.core.parts.how_a_call_ended`); "cannot tell" when
+    # the box was not seen empty
     cause: str  # what ended the wait, refined by the scope's own reason
     seconds: float
     empty: bool  # the call's box was seen empty
@@ -73,7 +73,7 @@ def make_the_call(
             ),
         )
         cause = wait_for_the_end.wait_for(state, process)
-    except Exception:  # the call could not be made or watched: it failed
+    except Exception:  # the call could not be made or watched: its end is not read
         cause = "error"
     finally:  # whatever happened, nothing of this call is left running
         seen = box_not_empty.finish(state, scope, label)
@@ -83,7 +83,5 @@ def make_the_call(
     seconds = seen.the_seconds()  # a clock that could not be read fails the step, as it did
     empty = seen.empty
     code = seen.returncode
-    ended = parts.how_a_call_ended(cause, code, seen.why != boundary.NEVER_STARTED)
-    if not empty:
-        ended = "failed"
+    ended = parts.how_a_call_ended(cause, code, seen.why != boundary.NEVER_STARTED, empty=empty)
     return CallResult(ended, cause, seconds, empty)

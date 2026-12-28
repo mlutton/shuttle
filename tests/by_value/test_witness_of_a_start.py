@@ -210,7 +210,7 @@ class WhatTheSitesRecordForAScopeThatWasNeverMade(unittest.TestCase):
             ("memory_limit", "limit_passed"),
             ("signal", "stopped"),
             ("stop_record", "stopped"),
-            ("error", "failed"),
+            ("error", "cannot tell"),
         ):
             for started in (True, False):
                 with self.subTest(cause=cause, started=started):
