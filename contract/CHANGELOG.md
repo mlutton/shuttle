@@ -4,7 +4,7 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
-## input 5, record 20, exit codes 1: no copy of the statement after a failed wait
+## input 5, record 21, exit codes 1: no copy of the statement after a failed wait
 
 No shape changed and no version rose. A run in which waiting for the executor failed no longer
 copies the statement to the document's `statement_location`, even where the box was then seen empty.
@@ -12,6 +12,20 @@ What a caller must do:
 
 - **Read a kept statement from the records.** The receipt's `statement_location` names the copy
   beside them, and `statement_hash` is its hash.
+
+## input 5, record 21, exit codes 1
+
+A part's `ended` gains the value `cannot tell`, and a setup call gains new readings of its checks
+and of the run's reason. What a caller must do:
+
+- **Accept record version 21.** The request document is unchanged.
+- **Accept `cannot tell` as a part's `ended`.** `docs/runs.md`, "A run in three parts", says when
+  a part reads it.
+- **Read `setup_part.checks` as `cannot tell`** for a setup call, its box seen empty, that was not
+  started, not watched, stopped from outside,
+  or for which why its scope ended could not be told.
+- **Expect `execution_error`** for a setup call, its box seen empty, that was not started or not
+  watched, or for which why its scope ended could not be told.
 
 ## input 5, record 20, exit codes 1
 

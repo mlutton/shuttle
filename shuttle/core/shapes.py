@@ -561,7 +561,7 @@ class RunState(TypedDict, total=False):
     # the setup and closing calls whose scope start Shuttle asked for
     starts_asked: list[str]
     # how the setup call ended and what ended its wait, set once the call returned: a failed
-    # step's part says "failed" for a call it has no record of, so neither is read from there
+    # step's part reads "cannot tell" for a call it has no record of, so neither is read from there
     setup_call_end: tuple[str, str]
     setup_answer_judged: bool  # the setup call's reply was judged into its part
     # how the closing call ended and what ended its wait, set once the call returned, and what the

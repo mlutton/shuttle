@@ -17,7 +17,7 @@ OLDEST_INPUT_VERSION = 2
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 20
+RECORD_VERSION = 21
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -83,7 +83,7 @@ CLOSING_NOT_ASKED = (
     "closing_folder_not_made",  # set by the step: the folder for the call's files could not be made
 )
 # How a call ended, as the part's record says it (`parts.how_a_call_ended`).
-CALL_ENDINGS = ("by_itself", "failed", "limit_passed", "stopped")
+CALL_ENDINGS = ("by_itself", "failed", "limit_passed", "stopped", "cannot tell")
 
 # What the receipt's `anomalies` list may hold (`shuttle.core.anomalies`): each kind, in the order
 # entries are listed, with the fact an entry of that kind carries, which is also its key (an
@@ -110,8 +110,8 @@ ANOMALY_LIMIT = 8
 ANOMALY_CALLS = ("gate", "setup", "setup_freeze", "instruction", "freeze", "closing")
 
 # What the setup call can end a run before the instruction with: the reasons above that belong to
-# it, and "stop_not_confirmed" (the call's box was not seen empty), which is the ending of that
-# name. The first row of `shuttle.core.setup.verdict` that applies names one.
+# it, "stop_not_confirmed" (the call's box was not seen empty), which is the ending of that
+# name, and "execution_error" (how the call ended was not read). The first row of `shuttle.core.setup.verdict` that applies names one.
 SETUP_ENDINGS = (
     "readiness_run_command_failed",
     "readiness_read_reference_failed",
@@ -123,6 +123,7 @@ SETUP_ENDINGS = (
     "setup_call_not_made",
     "program_not_confirmed",
     "stop_not_confirmed",
+    "execution_error",
 )
 
 # The four states of a receipt field, in the one list. A field is a pair of a state and a value.

@@ -164,9 +164,9 @@ class HowACallEnded(unittest.TestCase):
             ("memory_limit", 137, "limit_passed"),
             ("signal", None, "stopped"),
             ("stop_record", 0, "stopped"),
-            ("error", None, "failed"),
-            ("cannot tell", 0, "failed"),
-            (None, 0, "failed"),
+            ("error", None, "cannot tell"),
+            ("cannot tell", 0, "cannot tell"),
+            (None, 0, "cannot tell"),
         ]
         for cause, code, ended in table_:
             with self.subTest(cause=cause, code=code):

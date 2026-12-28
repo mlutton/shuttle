@@ -275,6 +275,11 @@ def verdict(facts: Mapping[str, Any]) -> tuple[str | None, str]:
         return "stop_not_confirmed", boundary.not_seen_empty_line("setup")
     if facts.get("ended") == "limit_passed":
         return "setup_limit_passed", "the run's limit passed during the setup call"
+    if facts.get("ended") == CANNOT_TELL:
+        return (
+            "execution_error",
+            "how the setup call ended was not read; the instruction was not sent",
+        )
     states = facts.get("states") or {}
     for check in facts.get("checks") or ():
         state, why = states.get(check, (CANNOT_TELL, "the check was not judged"))

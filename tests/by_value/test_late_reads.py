@@ -271,6 +271,15 @@ def record_of(cell, inject=True):
     )
 
 
+def now_unread(expected):
+    """A part whose call's end was not read says so."""
+    for part in expected["parts"].values():
+        held = (part or {}).get("value")
+        if isinstance(held, dict) and held.get("ended") == "failed":
+            held["ended"] = "cannot tell"
+    return expected
+
+
 class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
     def test_the_table_has_the_cells_it_was_made_for(self):
         self.assertEqual(len(list(cells())), 3 * 2 * 4 + 4 * (4 * 2 * 4))
@@ -281,7 +290,8 @@ class WhatARunRecordsWhenAReadAfterTheStopFails(unittest.TestCase):
         self.assertEqual(sorted(expected), sorted(cell_id(c) for c in cells()))
         for cell in cells():
             with self.subTest(cell=cell_id(cell)):
-                self.check(cell, record_of(cell), now_listed(cell, expected[cell_id(cell)]))
+                wanted = now_unread(now_listed(cell, expected[cell_id(cell)]))
+                self.check(cell, record_of(cell), wanted)
 
     def check(self, cell, got, expected):
         site, ending, _, raised = cell
