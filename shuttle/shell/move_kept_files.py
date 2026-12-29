@@ -12,8 +12,8 @@ shape it is judged against is the request's own, and no field of it is read. The
 statement location, where nothing is replaced: a name taken there since the start is left as it is
 and does not change what was kept or judged. It is written into the folder the location's parent
 resolved to when the run began, and only when the stop is confirmed and the parent still resolves
-there; otherwise nowhere (a parent the executor swapped for a link is not followed). The list of changed
-files belongs to a later step.
+there; otherwise nowhere (a parent the executor swapped for a link is not followed). After a failure
+in waiting for the executor the copy is not made either, whatever was seen of the box afterwards.
 
 The executor's standard output and standard error, and the final message its driver's tool left, are
 each copied unedited to a name beside the statement's (shuttle.core.evidence), made readable and
@@ -395,7 +395,9 @@ def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
         # The folder the location's parent was at the start, looked at again just before the write.
         start = state.get("statement_parent")
         now = world.boundary.resolve(statement.location_parent(wanted)) if start else None
-        return statement.location_copy_target(wanted, start, now, facts.get("stop") == "confirmed")
+        return statement.location_copy_target(
+            wanted, start, now, decisions.stop_is_confirmed(facts)
+        )
 
     # the instruction was never sent when the setup call ended the run: nothing in the run area is
     # a statement or an output of it, whatever the setup call left there
