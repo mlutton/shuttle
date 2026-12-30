@@ -70,7 +70,11 @@ def refusals_in_the_place():
     def filtered(world):
         world.places[PLACE]["filtered"] = ["data.big"]
 
+    def attributes_gone(world):
+        world.places[PLACE]["attributes_missing"] = [".gitattributes"]
+
     return [
+        ("an attribute file cannot be read", attributes_gone, "place_attributes_not_readable"),
         ("a file has a filter attribute", filtered, "place_has_filter_attribute"),
         ("the place is not there", not_there, "place_missing"),
         ("the place is not a git checkout", not_a_checkout, "place_not_a_git_checkout"),
