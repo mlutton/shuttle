@@ -1,5 +1,3 @@
-"""The opening byte ids and freezing regular files, through real git."""
-
 import importlib
 import os
 import shutil

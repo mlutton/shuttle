@@ -174,7 +174,6 @@ def _filtered_paths(place: str, environment: Mapping[str, str]) -> list[str]:
 
 
 def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
-    """`_index_listing` with each path as text."""
     listed = _index_listing(place, environment)
     return [(tag, mode, named, os.fsdecode(path)) for tag, mode, named, path in listed]
 
@@ -210,7 +209,7 @@ def _index_listing(place: str, environment: Mapping[str, str]) -> list[tuple[str
 def opening_file_ids(
     place: str, environment: Mapping[str, str], regular_modes: Sequence[str]
 ) -> OpeningRead:
-    """Read the index and hash the bytes of its regular files in a single Git batch."""
+    """One git process hashes all the files, however many there are."""
     try:
         entries = _index_listing(place, environment)
     except OSError as error:

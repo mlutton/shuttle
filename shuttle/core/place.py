@@ -56,9 +56,9 @@ NEUTRAL_NAME = "Shuttle"
 # the same commit.
 _NEUTRAL_DATE = "946684800 +0000"
 
+REGULAR_MODES = ("100644", "100755")
 # The modes of an index entry that is a file or a link. A place whose index holds an entry of any
 # other mode is refused.
-REGULAR_MODES = ("100644", "100755")
 PLAIN_MODES = (*REGULAR_MODES, "120000")
 
 # How many names an explanation of what is unclean lists.
@@ -280,7 +280,7 @@ def opening_result(refusal: Found | None, facts: LookedPlace | None, seconds: fl
 def opening_files(read: OpeningRead) -> list[OpeningFileId]:
     """Each index entry with the id of its bytes on disk, or None where no file was asked.
 
-    Raises ValueError, naming the file, when git did not answer once for each file asked."""
+    Raises ValueError when git did not answer once for each file asked."""
     if len(read.ids) != len(read.paths):
         first = len(read.ids)
         named = "tracked files"
@@ -292,7 +292,6 @@ def opening_files(read: OpeningRead) -> list[OpeningFileId]:
 
 
 def opening_file_record(files: Sequence[OpeningFileId]) -> bytes:
-    """Record the raw ids that differ from the index's for ordinary regular files."""
     return b"".join(
         raw.encode("ascii") + b" " + path + b"\0"
         for path, tag, mode, indexed, raw in files
@@ -389,7 +388,7 @@ export GIT_INDEX_FILE="$scratch/index"
 git read-tree "$2"
 git add -A 2> "$scratch/warnings"
 if grep -q "^warning: could not open directory" "$scratch/warnings"; then exit 1; fi
-# The comparison reads NUL-delimited names as bytes, including names outside UTF-8.
+# Python, not shell: git's names are NUL-delimited bytes, in any encoding.
 "${5:-python3}" -I -S -B - "$2" "$scratch" 3<&0 <<'SHUTTLE_COMPARE'
 import os
 import subprocess

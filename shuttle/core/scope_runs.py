@@ -63,7 +63,7 @@ class FreezeRun:
     thread: str
     round_number: int
     opening_file_record: bytes = b""
-    interpreter: str = "python3"  # what the freeze's comparison is run with
+    interpreter: str = "python3"
 
 
 def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
