@@ -24,6 +24,8 @@ from shuttle.core.refusals import Found
 from shuttle.core.shapes import (
     FreezeAnswer,
     LookedPlace,
+    OpeningFileId,
+    OpeningRead,
     PackageFacts,
     Pair,
     Repository,
@@ -56,7 +58,8 @@ _NEUTRAL_DATE = "946684800 +0000"
 
 # The modes of an index entry that is a file or a link. A place whose index holds an entry of any
 # other mode is refused.
-PLAIN_MODES = ("100644", "100755", "120000")
+REGULAR_MODES = ("100644", "100755")
+PLAIN_MODES = (*REGULAR_MODES, "120000")
 
 # How many names an explanation of what is unclean lists.
 _NAMES_SHOWN = 3
@@ -274,6 +277,29 @@ def opening_result(refusal: Found | None, facts: LookedPlace | None, seconds: fl
     return {"ok": True, "fingerprint": facts["head"], "duration_seconds": seconds}
 
 
+def opening_files(read: OpeningRead) -> list[OpeningFileId]:
+    """Each index entry with the id of its bytes on disk, or None where no file was asked.
+
+    Raises ValueError, naming the file, when git did not answer once for each file asked."""
+    if len(read.ids) != len(read.paths):
+        first = len(read.ids)
+        named = (
+            f"tracked file {read.paths[first]!r}" if first < len(read.paths) else "tracked files"
+        )
+        raise ValueError(f"{named}: bytes cannot be read (another count of answers than asked)")
+    raw = dict(zip(read.paths, read.ids, strict=True))
+    return [(path, tag, mode, oid, raw.get(path)) for tag, mode, oid, path in read.entries]
+
+
+def opening_file_record(files: Sequence[OpeningFileId]) -> bytes:
+    """Record the raw ids that differ from the index's for ordinary regular files."""
+    return b"".join(
+        raw.encode("ascii") + b" " + path.encode("utf-8", "surrogateescape") + b"\0"
+        for path, tag, mode, indexed, raw in files
+        if tag == "H" and mode in REGULAR_MODES and raw is not None and raw != indexed
+    )
+
+
 def package_commit(facts: PackageFacts) -> str | None:
     """The commit Shuttle's own code is at, or None when it cannot be told: only a checkout whose
     top is the folder above the package, that tracks it and holds no change, says which code is
@@ -323,7 +349,9 @@ def own_commits(
 # whose object directory is the place's (so the objects land where the commit needs them). No
 # driver is defined there, whatever the place's own configuration, the executor's changes to it
 # or the user's and the system's configuration say (those are not read: see `git_environment`),
-# so an attribute naming a driver does nothing and a file is stored as the bytes on disk.
+# so an attribute naming a driver does nothing. A regular file with a differing added entry
+# keeps the opening object's id if the bytes on disk match that object or the bytes it had at the start.
+# It keeps the added mode. The raw ids that differed at the start arrive on standard input.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
 # place's as before. Only `symbolic-ref`, `update-ref` and, afterwards, the listing of the
 # commit's paths (`ls-tree`, which runs no filter) work in the place's own repository.
@@ -360,7 +388,80 @@ export GIT_INDEX_FILE="$scratch/index"
 git read-tree "$2"
 git add -A 2> "$scratch/warnings"
 if grep -q "^warning: could not open directory" "$scratch/warnings"; then exit 1; fi
-tree=$(git write-tree)
+# The comparison reads NUL-delimited names as bytes, including names outside UTF-8.
+"${5:-python3}" -I -S -B - "$2" "$scratch" 3<&0 <<'SHUTTLE_COMPARE'
+import os
+import subprocess
+import sys
+
+opening, scratch = sys.argv[1:]
+
+
+def git(*args, data=None):
+    result = subprocess.run(["git", *args], input=data, capture_output=True)
+    if result.returncode:
+        sys.exit(f"git {args[0]} failed with status {result.returncode}")
+    return result.stdout
+
+
+def hash_paths(paths, *options):
+    # The batch protocol accepts C strings. Encode its delimiters without splitting paths.
+    names = b"".join(
+        b'"' + path.replace(b"\\", b"\\\\").replace(b'"', b'\\"').replace(b"\n", b"\\n") + b'"\n'
+        for path in paths
+    )
+    return git("hash-object", *options, "--no-filters", "--stdin-paths", data=names).splitlines()
+
+
+with os.fdopen(3, "rb") as given:
+    start = {}
+    for record in given.read().split(b"\0")[:-1]:
+        oid, _, path = record.partition(b" ")
+        start[path] = oid
+
+diff = git("diff-index", "--cached", "--no-renames", "--raw", "--no-abbrev", "-z", opening)
+fields = diff.split(b"\0")[:-1]
+regular = (b"100644", b"100755")
+candidates = []
+for header, path in zip(fields[::2], fields[1::2], strict=True):
+    old_mode, mode, oid, _, _ = header[1:].split()
+    if old_mode in regular and mode in regular:
+        candidates.append((path, mode, oid))
+
+if candidates:
+    kept = []
+    for (path, mode, oid), raw in zip(
+        candidates, hash_paths(path for path, _, _ in candidates), strict=True
+    ):
+        if raw == oid or raw == start.get(path):
+            kept.append((path, mode, oid, raw))
+
+    if kept:
+        objects = git("cat-file", "--batch-check", data=b"".join(
+            oid + b"\n" for _, _, oid, _ in kept
+        ))
+        repair = []
+        for (path, _, oid, raw), line in zip(kept, objects.splitlines(), strict=True):
+            found, kind, *_ = line.split()
+            if found != oid or kind not in (b"blob", b"missing"):
+                sys.exit("git cat-file did not identify an opening blob")
+            if kind == b"missing":
+                if raw == oid:
+                    repair.append(path)
+                else:
+                    # The opening commit already names this object.
+                    open(os.path.join(scratch, "missing-ok"), "wb").close()
+        if repair:
+            hash_paths(repair, "-w")
+        git("update-index", "--info-only", "-z", "--index-info", data=b"".join(
+            mode + b" " + oid + b"\t" + path + b"\0" for path, mode, oid, _ in kept
+        ))
+SHUTTLE_COMPARE
+if [ -f "$scratch/missing-ok" ]; then
+    tree=$(git write-tree --missing-ok)
+else
+    tree=$(git write-tree)
+fi
 commit=$2
 if [ "$tree" != "$(git rev-parse "$2^{tree}")" ]; then
     commit=$(git commit-tree "$tree" -p "$2" -m "$4")
@@ -427,6 +528,7 @@ def freeze_argv(
     request_id: str,
     thread: str,
     round_number: int,
+    interpreter: str = "python3",
 ) -> list[str]:
     """The command that runs the freeze in a scope of its own with the limit on the scope.
 
@@ -446,6 +548,7 @@ def freeze_argv(
             opening,
             freeze_reference(request_id),
             freeze_message(request_id, thread, round_number),
+            interpreter,
         ],
     )
 

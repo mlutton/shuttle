@@ -8,11 +8,19 @@ import contextlib
 import os
 import re
 import signal
+import stat
 import subprocess
 import time
 from collections.abc import Mapping, Sequence
 
-from shuttle.core.shapes import FreezeAnswer, GitOperations, LimitPassed, PackageFacts, PlaceFacts
+from shuttle.core.shapes import (
+    FreezeAnswer,
+    GitOperations,
+    LimitPassed,
+    OpeningRead,
+    PackageFacts,
+    PlaceFacts,
+)
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -190,6 +198,56 @@ def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str
             tag, mode, named, path = (os.fsdecode(part) for part in found.groups())
             entries.append((tag, mode, named, path))
     return entries
+
+
+def opening_file_ids(
+    place: str, environment: Mapping[str, str], regular_modes: Sequence[str]
+) -> OpeningRead:
+    """Read the index and hash the bytes of its regular files in a single Git batch."""
+    try:
+        entries = _index_entries(place, environment)
+    except OSError as error:
+        raise OSError(f"tracked files could not be listed ({error.strerror or error})") from None
+    paths: list[str] = []
+    for _, mode, _, path in entries:
+        if mode not in regular_modes:
+            continue
+        full = os.path.join(place, path)
+        try:
+            parent = os.path.dirname(full)
+            if os.path.realpath(parent) == parent and stat.S_ISREG(os.lstat(full).st_mode):
+                paths.append(path)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            raise OSError(f"tracked file {path!r}: bytes cannot be read") from None
+
+    ids = _hash_paths(place, environment, paths) if paths else []
+    return OpeningRead(entries, paths, ids)
+
+
+def _hash_paths(place: str, environment: Mapping[str, str], paths: list[str]) -> list[str]:
+    # The batch protocol accepts C strings. These escapes preserve whole filesystem names.
+    names = b"".join(
+        b'"'
+        + os.fsencode(path).replace(b"\\", b"\\\\").replace(b'"', b'\\"').replace(b"\n", b"\\n")
+        + b'"\n'
+        for path in paths
+    )
+    try:
+        done = _git(place, environment, "hash-object", "--no-filters", "--stdin-paths", given=names)
+    except OSError:
+        raise OSError(
+            "tracked files: bytes cannot be read (git hash-object could not run)"
+        ) from None
+    ids = done.stdout.decode("ascii", "replace").splitlines()
+    if done.returncode:
+        # git answers in order, so the first name with no answer is the one it could not read
+        named = f"tracked file {paths[len(ids)]!r}" if len(ids) < len(paths) else "tracked files"
+        raise OSError(f"{named}: bytes cannot be read (git hash-object)")
+    if not all(_COMMIT_ID.fullmatch(oid) for oid in ids):
+        raise OSError("tracked files: bytes cannot be read (git hash-object gave no object id)")
+    return ids
 
 
 def _attributes_missing(
@@ -573,11 +631,13 @@ def freeze_reference_there(place: str, environment: Mapping[str, str], reference
     return bool(listed.stdout.strip())
 
 
-def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnswer:
+def freeze(
+    command: Sequence[str], environment: Mapping[str, str], record: bytes = b""
+) -> FreezeAnswer:
     done = subprocess.run(
         list(command),
         env=dict(environment),
-        stdin=subprocess.DEVNULL,
+        input=record,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
@@ -586,6 +646,7 @@ def freeze(command: Sequence[str], environment: Mapping[str, str]) -> FreezeAnsw
 
 GIT = GitOperations(
     look_at_place=look_at_place,
+    opening_file_ids=opening_file_ids,
     git_folders=git_folders,
     ref_tips=ref_tips,
     commits_beyond=commits_beyond,

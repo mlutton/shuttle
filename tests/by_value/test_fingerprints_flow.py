@@ -468,3 +468,61 @@ class TheToolsOwnCommits(unittest.TestCase):
         world.put_file(f"{PLACE}/new.txt", "new")  # an unclean place is refused
         scenes.run_in(world)
         self.assertEqual(world.counts.get("git.ref_tips", 0), 0)
+
+
+class OpeningBytes(unittest.TestCase):
+    def test_the_record_contains_only_differing_ordinary_regular_file_ids(self):
+        build = getattr(place, "opening_file_record", None)
+        self.assertIsNotNone(build)
+        oid, raw = "a" * 64, "b" * 64
+        for row, expected in (
+            (("same", "H", "100644", oid, oid), b""),
+            (("different", "H", "100644", oid, raw), raw.encode() + b" different\0"),
+            (("absent", "H", "100644", oid, None), b""),
+            (("link", "H", "120000", oid, raw), b""),
+            (("inner", "H", "160000", oid, raw), b""),
+            (("assumed", "h", "100644", oid, raw), b""),
+            (("skipped", "S", "100644", oid, raw), b""),
+            (("a b\nc", "H", "100755", oid, raw), raw.encode() + b" a b\nc\0"),
+        ):
+            with self.subTest(name=repr(row[0])):
+                self.assertEqual(build([row]), expected)
+
+    def test_both_freezes_receive_the_record_built_at_opening(self):
+        closing = importlib.import_module("by_value.test_closing_call")
+        world = closing.asked_thrice()
+        world.opening_raw_ids = {"README": "b" * 40}
+        scenes.run_in(world)
+        record = b"b" * 40 + b" README\0"
+        self.assertEqual(getattr(world, "freeze_inputs", []), [record, record])
+
+    def test_a_read_failure_or_short_answer_ends_the_opening_step(self):
+        name = "a\nb"
+        for failure in ("read", "short"):
+            with self.subTest(failure=failure):
+                world = a_world(files={"README": "the place\n", name: "one\n"})
+                if failure == "read":
+                    world.will_raise(
+                        "git.opening_file_ids",
+                        OSError(f"tracked file {name!r}: bytes cannot be read"),
+                    )
+                else:
+                    world.opening_ids_short = True
+                scenes.run_in(world)
+                self.assertEqual(ending_of(world), (CNS, "freeze_failed", "opening_freeze"))
+                self.assertEqual(world.started, [])
+                text = flat(scenes.outcome(world)["receipt"])["ending"]["reason_text"]
+                self.assertIn("bytes cannot be read", text)
+                self.assertNotIn("\n", text)
+                self.assertIn("tracked file", text)
+
+    def test_a_tracked_file_absent_at_the_read_has_no_record_and_the_run_continues(self):
+        world = a_world()
+
+        def remove_tracked_file():
+            del world.files[f"{PLACE}/old.txt"]
+
+        world.on_call("git.opening_file_ids", remove_tracked_file)
+        scenes.run_in(world)
+        self.assertEqual(getattr(world, "freeze_inputs", []), [b""])
+        self.assertTrue(world.started)

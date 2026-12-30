@@ -3,6 +3,7 @@
 import os
 import pwd
 import socket
+import sys
 import uuid
 
 from shuttle.core.shapes import IdentityOperations
@@ -38,6 +39,10 @@ def package_folder() -> str:
     return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
+def interpreter() -> str:
+    return sys.executable
+
+
 IDENTITY = IdentityOperations(
     host_name=host_name,
     new_id=new_id,
@@ -45,4 +50,5 @@ IDENTITY = IdentityOperations(
     home_folder=home_folder,
     runtime_folder=runtime_folder,
     package_folder=package_folder,
+    interpreter=interpreter,
 )
