@@ -1462,6 +1462,22 @@ class ContractCases:
         self.package(where)
         self.assertEqual(self.harness.everything_in(where), before)
 
+    def check_opening_file_ids(self):
+        read = getattr(self.world.git, "opening_file_ids", None)
+        self.assertIsNotNone(read)
+        where, _ = self.harness.checkout({"a": "one\n", "absent": "two\n"})
+        self.harness.edit(where, "a", "three\n")
+        self.harness.remove(where, "absent")
+        environment = place.git_environment(self.harness.environment()["PATH"])
+        got = read(where, environment, place.REGULAR_MODES)
+        rows = {path: (tag, mode, indexed) for tag, mode, indexed, path in got.entries}
+        self.assertEqual(set(rows), {"a", "absent"})
+        tag, mode, indexed = rows["a"]
+        self.assertEqual((tag, mode), ("H", "100644"))
+        self.assertEqual(got.paths, ["a"])
+        self.assertEqual(len(got.ids), 1)
+        self.assertNotEqual(indexed, got.ids[0])
+
     # --------------------------------------------------------------- git: freezing
 
     def freeze(self, where, opening, request_id="contract-1"):

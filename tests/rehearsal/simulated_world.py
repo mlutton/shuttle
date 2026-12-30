@@ -27,7 +27,7 @@ import posixpath
 import re
 import signal
 
-from shuttle.core import boundary
+from shuttle.core import boundary, shapes
 from shuttle.core import place as place_decisions
 from shuttle.core.shapes import (
     BoundaryOperations,
@@ -153,6 +153,9 @@ class SimulatedWorld:
         self.memory_cap = (
             "held"  # what a trial scope's cgroup shows: "held", "ignored" or "unreadable"
         )
+        self.freeze_inputs: list[bytes] = []
+        self.opening_raw_ids: dict[str, str | None] = {}
+        self.opening_ids_short = False
         self.the_freeze = None  # None, "fails" (git ends with an error) or "times_out" (the limit)
         self.refs = {}  # reference -> commit, as the freeze made them
         self.commits = {}  # commit -> {"files": name to bytes, "parent": commit or None}
@@ -262,9 +265,19 @@ class SimulatedWorld:
                     if "package_folder" in {f.name for f in dataclasses.fields(IdentityOperations)}
                     else {}
                 ),
+                **(
+                    {"interpreter": self._interpreter}
+                    if "interpreter" in {f.name for f in dataclasses.fields(IdentityOperations)}
+                    else {}
+                ),
             ),
             git=GitOperations(
                 look_at_place=self._look_at_place,
+                **(
+                    {"opening_file_ids": self._opening_file_ids}
+                    if "opening_file_ids" in {f.name for f in dataclasses.fields(GitOperations)}
+                    else {}
+                ),
                 git_folders=self._git_folders,
                 ref_tips=self._ref_tips,
                 commits_beyond=self._commits_beyond,
@@ -1179,6 +1192,25 @@ class SimulatedWorld:
         )
         return files
 
+    def _opening_file_ids(self, place, environment, regular_modes):
+        self._enter("git.opening_file_ids", place, dict(environment))
+        if place not in self.places:
+            raise OSError("tracked files could not be listed")
+        entries, paths, ids = [], [], []
+        for name, data in self.places[place]["committed"].items():
+            indexed = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+            entries.append(("H", "100644", indexed, name))
+            current = self.files.get(f"{place}/{name}")
+            if current is None:
+                continue
+            raw = hashlib.sha1(f"blob {len(current)}\0".encode() + current).hexdigest()
+            paths.append(name)
+            ids.append(self.opening_raw_ids.get(name, raw))
+        if self.opening_ids_short:
+            ids = ids[:-1]
+        # the shape is only known once the code that declares it is there
+        return shapes.OpeningRead(entries, paths, ids)
+
     def _look_at_place(self, place, environment, plain_modes):
         self._enter("git.look_at_place", place, dict(environment))
         nothing = {
@@ -1244,6 +1276,10 @@ class SimulatedWorld:
             "tracked_paths": sorted(committed),
             **({"attributes_missing": []} if "attributes_missing" in nothing else {}),
         }
+
+    def _interpreter(self):
+        self._enter("identity.interpreter")
+        return "/usr/bin/python3"
 
     def _package_folder(self):
         self._enter("identity.package_folder")
@@ -1393,10 +1429,11 @@ class SimulatedWorld:
             raise OSError("git could not find a commit at that id")
         return sorted(self.commits[commit]["files"])
 
-    def _freeze(self, command, environment):
+    def _freeze(self, command, environment, record=b""):
         """Run the freeze's command: the scope's tool around the freeze script. The files of the
         place now are what is frozen; what the real script prints is printed."""
         self._enter("git.freeze", list(command), dict(environment))
+        self.freeze_inputs.append(record)
         if not command or command[0] != "systemd-run":
             raise FileNotFoundError(command[0] if command else "")
         unit = next(p.split("=", 1)[1] for p in command if p.startswith("--unit=")) + ".scope"
