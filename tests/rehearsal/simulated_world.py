@@ -1208,7 +1208,6 @@ class SimulatedWorld:
             ids.append(self.opening_raw_ids.get(name, raw))
         if self.opening_ids_short:
             ids = ids[:-1]
-        # the shape is only known once the code that declares it is there
         return shapes.OpeningRead(entries, paths, ids)
 
     def _look_at_place(self, place, environment, plain_modes):
