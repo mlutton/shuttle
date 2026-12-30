@@ -339,8 +339,8 @@ def own_commits(
 # into one commit made to a reference of Shuttle's own: a temporary index (never the place's own)
 # is filled from the opening commit, then from every file in the place that the place's ignore
 # rules do not exclude, and written as a tree. A tree equal to the opening commit's is the
-# opening commit itself (nothing changed, no commit and no reference made); any other is committed with the opening
-# commit as its parent, under the neutral identity of `git_environment`.
+# opening commit itself (nothing changed, no commit and no reference made); any other is committed
+# with the opening commit as its parent, under the neutral identity of `git_environment`.
 #
 # No command from any configuration runs. A filter driver (`filter.<name>.clean`, `.smudge`,
 # `.process`) can only be defined in a configuration file, and git reads the configuration of
@@ -350,8 +350,9 @@ def own_commits(
 # driver is defined there, whatever the place's own configuration, the executor's changes to it
 # or the user's and the system's configuration say (those are not read: see `git_environment`),
 # so an attribute naming a driver does nothing. A regular file with a differing added entry
-# keeps the opening object's id if the bytes on disk match that object or the bytes it had at the start.
-# It keeps the added mode. The raw ids that differed at the start arrive on standard input.
+# keeps the opening object's id if the bytes on disk match that object or
+# the bytes it had at the start. It keeps the added mode. The raw ids that differed at the start
+# arrive on standard input.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
 # place's as before. Only `symbolic-ref`, `update-ref` and, afterwards, the listing of the
 # commit's paths (`ls-tree`, which runs no filter) work in the place's own repository.

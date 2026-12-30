@@ -278,6 +278,50 @@ class UntouchedFiles(unittest.TestCase):
                 self.counts(repo.freeze(record), 0, 1, 0)
 
 
+# (locale's character map, a name's bytes): the second name does not survive being decoded and
+# encoded again.
+ENCODINGS = (("ISO-8859-1", b"caf\xc3\xa9"), ("BIG5", b"\xa1\xfe"))
+
+READ_NAMES = """
+import sys
+from shuttle.core import place
+from shuttle.world import git
+environment = dict(a.split("=", 1) for a in sys.argv[2:])
+read = git.opening_file_ids(sys.argv[1], environment, place.REGULAR_MODES)
+print(*(path.hex() for path in read.paths))
+"""
+
+
+class NamesUnderOtherEncodings(unittest.TestCase):
+    def test_opening_read_keeps_the_bytes_of_a_name(self):
+        for charmap, name in ENCODINGS:
+            with self.subTest(charmap=charmap), tempfile.TemporaryDirectory() as tmp:
+                locales = Path(tmp) / "locales"
+                locales.mkdir()
+                locale = f"en_US.{charmap}"
+                localedef = shutil.which("localedef")
+                if localedef is None:
+                    self.skipTest("localedef is not installed, so no locale can be built")
+                subprocess.run(
+                    [localedef, "-i", "en_US", "-f", charmap, str(locales / locale)],
+                    capture_output=True,
+                    timeout=FREEZE_LIMIT_SECONDS,
+                )
+                if not (locales / locale).is_dir():
+                    self.skipTest(f"the {charmap} locale could not be built here")
+                repo = Checkout(tmp, {os.fsdecode(name): LF})
+                environment = [f"{key}={value}" for key, value in repo.environment().items()]
+                done = subprocess.run(
+                    [sys.executable, "-B", "-c", READ_NAMES, str(repo.folder), *environment],
+                    env={"LOCPATH": str(locales), "LC_ALL": locale},
+                    cwd=Path(__file__).resolve().parents[2],
+                    capture_output=True,
+                    timeout=FREEZE_LIMIT_SECONDS,
+                )
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.stdout.split(), [name.hex().encode()])
+
+
 class ReceiptsForUntouchedFiles(real_run.RealRun):
     def check_receipt(self, data, attributes=None, *, autocrlf=False):
         repo = Checkout(self.root, {"a.txt": data}, attributes, autocrlf=autocrlf)

@@ -174,7 +174,14 @@ def _filtered_paths(place: str, environment: Mapping[str, str]) -> list[str]:
 
 
 def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
+    """`_index_listing` with each path as text."""
+    listed = _index_listing(place, environment)
+    return [(tag, mode, named, os.fsdecode(path)) for tag, mode, named, path in listed]
+
+
+def _index_listing(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str, bytes]]:
     """Each entry of the index: its tag (`H` for an ordinary one), mode, object id and path.
+    A path is git's own bytes: text does not give them back under every encoding.
     Git leaves out the entries below a tree it cannot read and still exits 0, so any word on
     standard error is an error, a harmless warning included: a listing that may be short is not
     one to decide on. Any other shape of entry is an error, never a guess."""
@@ -195,8 +202,8 @@ def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str
             found = _INDEX_ENTRY.fullmatch(entry)
             if found is None:
                 raise OSError("git ls-files gave an entry of an unexpected shape")
-            tag, mode, named, path = (os.fsdecode(part) for part in found.groups())
-            entries.append((tag, mode, named, path))
+            tag, mode, named = (os.fsdecode(part) for part in found.groups()[:3])
+            entries.append((tag, mode, named, found[4]))
     return entries
 
 
@@ -205,26 +212,25 @@ def opening_file_ids(
 ) -> OpeningRead:
     """Read the index and hash the bytes of its regular files in a single Git batch."""
     try:
-        entries = _index_entries(place, environment)
+        entries = _index_listing(place, environment)
     except OSError as error:
         raise OSError(f"tracked files could not be listed ({error.strerror or error})") from None
     paths: list[bytes] = []
     for _, mode, _, path in entries:
         if mode not in regular_modes:
             continue
-        full = os.path.join(place, path)
+        full = os.path.join(os.fsencode(place), path)
         try:
             parent = os.path.dirname(full)
             if os.path.realpath(parent) == parent and stat.S_ISREG(os.lstat(full).st_mode):
-                paths.append(os.fsencode(path))
+                paths.append(path)
         except (FileNotFoundError, NotADirectoryError):
             continue
         except OSError:
-            raise OSError(f"tracked file {path!r}: bytes cannot be read") from None
+            raise OSError(f"tracked file {os.fsdecode(path)!r}: bytes cannot be read") from None
 
     ids = _hash_paths(place, environment, paths) if paths else []
-    listed = [(tag, mode, oid, os.fsencode(path)) for tag, mode, oid, path in entries]
-    return OpeningRead(listed, paths, ids)
+    return OpeningRead(entries, paths, ids)
 
 
 def _hash_paths(place: str, environment: Mapping[str, str], paths: list[bytes]) -> list[str]:
