@@ -17,7 +17,7 @@ OLDEST_INPUT_VERSION = 2
 # change that adds a field or a driver writes its row here as part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4}
-RECORD_VERSION = 21
+RECORD_VERSION = 22
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -171,6 +171,7 @@ REASONS_BY_ENDING = {
         "place_missing",
         "place_not_a_git_checkout",
         "place_has_filter_attribute",
+        "place_attributes_not_readable",
         "place_has_uncommitted_changes",
         "place_has_nested_repository",
         "statement_location_occupied",

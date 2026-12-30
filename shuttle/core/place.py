@@ -9,7 +9,8 @@ given them; a place whose git folder could be moved from inside the place is ref
 
 Every git call Shuttle makes is given exactly the environment built here, so it reads nothing of
 the caller's: not their global or system configuration, hooks, signing settings, identity,
-editor, ignore file or attributes, and never asks a question. Settings written in the place's
+editor, ignore file or attributes, and never asks a question. A git call fetches nothing: an
+object the repository lacks is one git cannot read. Settings written in the place's
 own repository configuration are overridden the same way (git reads configuration passed through
 `GIT_CONFIG_COUNT` last).
 """
@@ -44,6 +45,8 @@ _FIXED_SETTINGS = (
     ("tag.gpgsign", "false"),
     ("gc.auto", "0"),
     ("maintenance.auto", "false"),
+    # a listing of the index with nothing wrong writes nothing to standard error
+    ("advice.sparseIndexExpanded", "false"),
 )
 
 NEUTRAL_NAME = "Shuttle"
@@ -72,6 +75,9 @@ def git_environment(path: str | None, repository: Repository | None = None) -> d
             "GIT_ATTR_NOSYSTEM": "1",
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_OPTIONAL_LOCKS": "0",  # looking never rewrites the caller's index
+            "GIT_NO_LAZY_FETCH": "1",
+            # no transport at all, which holds for a git that does not know the variable above
+            "GIT_ALLOW_PROTOCOL": "",
             "GIT_EDITOR": ":",
             "GIT_ASKPASS": ":",
             "GIT_CONFIG_COUNT": str(len(_FIXED_SETTINGS)),
@@ -217,6 +223,13 @@ def _contents_refusal(place: object, facts: LookedPlace) -> Found | None:
             f"{facts['filtered'][0]!r}; filter drivers are not supported and never run; remove "
             "the attribute from the repository",
         )
+    if facts["attributes_missing"]:
+        return _refused(
+            "place_attributes_not_readable",
+            f"the place {place!r} was not run on: git can read no object for "
+            f"{_shown(facts['attributes_missing'])}, which the place tracks, so whether a file "
+            "has a filter attribute could not be established",
+        )
     if facts["submodule_entries"]:
         return _refused(
             "place_has_nested_repository",
@@ -272,6 +285,7 @@ def package_commit(facts: PackageFacts) -> str | None:
         and not facts["marked"]
         and not facts["submodules"]
         and not facts["filtered"]
+        and not facts["attributes_missing"]
         and facts["changed"] is False
     )
     return facts["head"] if told else None

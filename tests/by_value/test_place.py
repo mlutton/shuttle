@@ -53,6 +53,7 @@ def facts(**changes):
         "unclean": [],
         "nested": [],
         "filtered": [],
+        "attributes_missing": [],
         "submodule_entries": [],
         "tracked_paths": [],
         "at": "/p",
@@ -64,6 +65,15 @@ def facts(**changes):
 
 
 class TheEnvironmentOfEveryGitCall(unittest.TestCase):
+    def test_a_git_call_fetches_nothing_and_may_use_no_transport(self):
+        kept = {"git_dir": "/r/.git/worktrees/p", "common_dir": "/r/.git", "work_tree": "/p"}
+        for path in ("/bin", None):
+            for repository in (None, kept):
+                with self.subTest(path=path, repository=repository):
+                    env = place.git_environment(path, repository)
+                    self.assertEqual(env.get("GIT_NO_LAZY_FETCH"), "1")
+                    self.assertEqual(env.get("GIT_ALLOW_PROTOCOL"), "")
+
     def test_it_holds_path_and_what_makes_the_call_independent_of_the_callers_git(self):
         env = place.git_environment("/bin")
         self.assertEqual(env["PATH"], "/bin")
@@ -233,6 +243,30 @@ class TheRefusals(unittest.TestCase):
         self.assertIn("filter drivers are not supported", refusal["problem"])
         self.assertIn("'data.big'", refusal["problem"])
 
+    def test_an_attribute_file_git_cannot_read_refuses_the_place_naming_it(self):
+        found = facts(attributes_missing=["sub/.gitattributes"])
+        self.assertEqual(self.reason("/p", found), ("place_attributes_not_readable", "input_check"))
+        problem = place.check_place("/p", found)["problem"]
+        self.assertIn("'sub/.gitattributes'", problem)
+        self.assertIn("was not run on", problem)
+        self.assertIn("could not be established", problem)
+
+    def test_it_comes_after_a_filter_attribute_and_before_every_other_refusal_of_the_files(self):
+        missing = {"attributes_missing": [".gitattributes"]}
+        after = facts(**missing, filtered=["data.big"])
+        self.assertEqual(self.reason("/p", after), ("place_has_filter_attribute", "input_check"))
+        before = facts(**missing, submodule_entries=["dep"], nested=["inner"], unclean=["a"])
+        self.assertEqual(
+            self.reason("/p", before), ("place_attributes_not_readable", "input_check")
+        )
+
+    def test_four_attribute_files_show_three_and_say_one_more(self):
+        found = facts(attributes_missing=[f"d{n}/.gitattributes" for n in range(4)])
+        problem = place.check_place("/p", found)
+        self.assertIsNotNone(problem)
+        self.assertIn("'d2/.gitattributes' and 1 more", problem["problem"])
+        self.assertNotIn("d3/", problem["problem"])
+
     def test_a_submodule_entry_refuses_the_place_naming_its_path_before_nested_and_unclean(self):
         found = facts(submodule_entries=["lib/dep"], unclean=["a"], nested=["inner"])
         self.assertEqual(self.reason("/p", found), ("place_has_nested_repository", "input_check"))
@@ -262,8 +296,11 @@ class TheRefusals(unittest.TestCase):
             facts(filtered=["x"]),
             facts(submodule_entries=["x"]),
             facts(unclean=["x"]),
+            facts(attributes_missing=["x"]),
         ):
-            reason, step = self.reason("/p", found)
+            given = self.reason("/p", found)
+            self.assertIsNotNone(given)
+            reason, step = given
             self.assertIn(reason, fixed.REASONS_BY_ENDING["could_not_start"])
             self.assertIn(step, fixed.STEPS_FOR_REASON[reason])
 
@@ -273,6 +310,7 @@ class TheRefusals(unittest.TestCase):
                 facts(unclean=[name]),
                 facts(nested=[name]),
                 facts(submodule_entries=[name]),
+                facts(attributes_missing=[name]),
             ):
                 with self.subTest(name):
                     refusal = place.check_place(name, found)
@@ -672,6 +710,7 @@ class TheCommitShuttleItselfIsAt(unittest.TestCase):
         "marked": False,
         "submodules": False,
         "filtered": False,
+        "attributes_missing": False,
         "changed": False,
     }
 
@@ -686,6 +725,7 @@ class TheCommitShuttleItselfIsAt(unittest.TestCase):
             ("marked", True),
             ("submodules", True),
             ("filtered", True),
+            ("attributes_missing", True),
             ("changed", True),
             ("changed", None),
         ):

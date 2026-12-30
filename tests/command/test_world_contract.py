@@ -206,6 +206,10 @@ class RealHarness:
         os.makedirs(folder, exist_ok=True)
         real_place.git(folder, "init", "-q")
 
+    def lose_object(self, where, name):
+        made = real_place.git(where, "rev-parse", f"HEAD:{name}")
+        os.remove(os.path.join(where, ".git", "objects", made[:2], made[2:]))
+
     def filter_attribute(self, where, name):
         real_place.write(where, ".gitattributes", f"{name} filter=anything\n")
         real_place.commit_everything(where)

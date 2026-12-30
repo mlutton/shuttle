@@ -4,6 +4,17 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 5, record 22, exit codes 1
+
+A place that tracks a `.gitattributes` git can read no object for is not run on, and Shuttle's git
+work fetches nothing. A place is also not run on when git writes anything to
+standard error while it lists the index, a warning about a repository setting included. What a
+caller must do:
+
+- **Accept record version 22.** The request document is unchanged.
+- **Treat `place_attributes_not_readable` as a refusal to start** (`could_not_start`, failed step
+  `input_check`). `reason_text` names the file.
+
 ## input 5, record 21, exit codes 1: no copy of the statement after a failed wait
 
 No shape changed and no version rose. A run in which waiting for the executor failed no longer

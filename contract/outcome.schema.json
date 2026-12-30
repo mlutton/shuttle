@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle outcome record: <request id>.outcome.json",
-  "x-contract-version": 21,
+  "x-contract-version": 22,
   "description": "The record Shuttle writes when a run ends or is refused. Every receipt field is a pair of a state and a value: `value` holds the value; `none` (looked, found nothing), `cannot tell` (could not look) and `not built` (its step is not built yet) hold null. A field lists the states it can be in.",
   "type": "object",
   "properties": {
@@ -44,7 +44,7 @@
           "type": "string"
         },
         "record_version": {
-          "const": 21
+          "const": 22
         }
       },
       "required": [
@@ -642,6 +642,7 @@
                 "place_missing",
                 "place_not_a_git_checkout",
                 "place_has_filter_attribute",
+                "place_attributes_not_readable",
                 "place_has_uncommitted_changes",
                 "place_has_nested_repository",
                 "statement_location_occupied",
@@ -2349,6 +2350,7 @@
       "place_missing",
       "place_not_a_git_checkout",
       "place_has_filter_attribute",
+      "place_attributes_not_readable",
       "place_has_uncommitted_changes",
       "place_has_nested_repository",
       "statement_location_occupied",
@@ -2598,6 +2600,9 @@
       "input_check"
     ],
     "place_has_filter_attribute": [
+      "input_check"
+    ],
+    "place_attributes_not_readable": [
       "input_check"
     ],
     "place_has_uncommitted_changes": [

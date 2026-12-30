@@ -41,6 +41,8 @@ from shuttle.core.shapes import (
     LimitsOperations,
     NotARegularFile,
     Operations,
+    PackageFacts,
+    PlaceFacts,
     PoolOperations,
     ProcessOperations,
     ScopeMeans,
@@ -1187,6 +1189,12 @@ class SimulatedWorld:
             "filtered": [],
             "submodule_entries": [],
             "tracked_paths": [],
+            # conditional: this file also loads before the facts have the field
+            **(
+                {"attributes_missing": []}
+                if "attributes_missing" in PlaceFacts.__annotations__
+                else {}
+            ),
         }
         if place not in self.folders:
             return {"exists": False, **nothing}
@@ -1200,6 +1208,14 @@ class SimulatedWorld:
                 "is_checkout": True,
                 "head": held["head"],
                 "filtered": sorted(held["filtered"]),
+            }
+        if held.get("attributes_missing"):
+            return {
+                **nothing,
+                "exists": True,
+                "is_checkout": True,
+                "head": held["head"],
+                "attributes_missing": sorted(held["attributes_missing"]),
             }
         if held.get("submodule_entries"):
             return {
@@ -1226,6 +1242,7 @@ class SimulatedWorld:
             "filtered": [],
             "submodule_entries": [],
             "tracked_paths": sorted(committed),
+            **({"attributes_missing": []} if "attributes_missing" in nothing else {}),
         }
 
     def _package_folder(self):
@@ -1234,8 +1251,8 @@ class SimulatedWorld:
 
     def _look_at_package(self, folder, environment):
         """A package is in a checkout when the folder above it is a place. A place may be marked
-        `marked` (a path git was told not to look at), `submodules` or `filtered`: git is not
-        asked whether anything changed in one."""
+        `marked` (a path git was told not to look at), `submodules`, `filtered` or
+        `attributes_missing`: git is not asked whether anything changed in one."""
         self._enter("git.look_at_package", folder, dict(environment))
         facts = {
             "top_is_parent": False,
@@ -1245,6 +1262,11 @@ class SimulatedWorld:
             "submodules": False,
             "filtered": False,
             "changed": None,
+            **(
+                {"attributes_missing": False}
+                if "attributes_missing" in PackageFacts.__annotations__
+                else {}
+            ),
         }
         top, _, name = folder.rpartition("/")
         held = self.places.get(top)
@@ -1253,9 +1275,12 @@ class SimulatedWorld:
         facts["top_is_parent"] = True
         facts["head"] = held["head"]
         facts["tracked"] = f"{name}/__init__.py" in held["committed"]
-        for key in ("marked", "submodules", "filtered"):
-            facts[key] = bool(held.get(key))
-        if not (facts["marked"] or facts["submodules"] or facts["filtered"]):
+        for key in ("marked", "submodules", "filtered", "attributes_missing"):
+            if key in facts:
+                facts[key] = bool(held.get(key))
+        if not any(
+            facts.get(key) for key in ("marked", "submodules", "filtered", "attributes_missing")
+        ):
             facts["changed"] = self._in_place(top) != held["committed"]
         return facts
 

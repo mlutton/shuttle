@@ -141,6 +141,9 @@ class SimulatedHarness:
     def nested_repository(self, where, name):
         self.world.places[where]["nested"].append(name)
 
+    def lose_object(self, where, name):
+        self.world.places[where].setdefault("attributes_missing", []).append(name)
+
     def filter_attribute(self, where, name):
         self.world.places[where]["filtered"].append(name)
 

@@ -934,8 +934,8 @@ class IdentityOperations:
 class PackageFacts(TypedDict):
     """What looking at the checkout around Shuttle's package found. When the folder above the
     package is not the top of a checkout, nothing else is looked at; when a path is marked,
-    there is a submodule, a path has a filter attribute or there is no commit, git is not asked
-    what changed."""
+    there is a submodule, a path has a filter attribute, git can read no object for an attribute
+    file or there is no commit, git is not asked what changed."""
 
     top_is_parent: bool
     tracked: bool  # the package's `__init__.py` is tracked
@@ -943,6 +943,7 @@ class PackageFacts(TypedDict):
     marked: bool  # a path git was told to assume unchanged or to skip
     submodules: bool
     filtered: bool  # a tracked path has a `filter` attribute
+    attributes_missing: bool  # git can read no object for a tracked `.gitattributes`
     changed: bool | None  # a changed, staged, deleted or new unignored file; None: not asked
 
 
@@ -956,6 +957,9 @@ class PlaceFacts(TypedDict):
     unclean: list[str]  # names git reports as changed, or new and not ignored
     nested: list[str]  # folders, below the top, that hold a git repository of their own
     filtered: list[str]  # tracked paths with a `filter` attribute; when any, git looked no further
+    attributes_missing: list[
+        str
+    ]  # tracked `.gitattributes` files git can read no object for; when any, git looked no further
     tracked_paths: list[str]  # every index path, once; empty when git looked no further
     submodule_entries: list[
         str

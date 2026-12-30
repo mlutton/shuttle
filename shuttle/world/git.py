@@ -16,6 +16,11 @@ from shuttle.core.shapes import FreezeAnswer, GitOperations, LimitPassed, Packag
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
+_INDEX_ENTRY = re.compile(
+    rb"([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) [0-3]\t(.+)", re.DOTALL
+)
+_SUBMODULE_MODE = "160000"
+
 # How long git is given to end after the stop signal before it is killed, and how long the group
 # is waited for after the kill. Git removes its own lock file when it is stopped by the signal, and
 # leaves it when it is killed; under the reftable backend a lock left behind blocks every later
@@ -160,16 +165,61 @@ def _filtered_paths(place: str, environment: Mapping[str, str]) -> list[str]:
     return sorted({os.fsdecode(path) for path, value in triples if value != b"unspecified"})
 
 
-def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str, str]]:
-    listed = _git(place, environment, "ls-files", "-s", "-z")
+def _index_entries(place: str, environment: Mapping[str, str]) -> list[tuple[str, str, str, str]]:
+    """Each entry of the index: its tag (`H` for an ordinary one), mode, object id and path.
+    Git leaves out the entries below a tree it cannot read and still exits 0, so any word on
+    standard error is an error, a harmless warning included: a listing that may be short is not
+    one to decide on. Any other shape of entry is an error, never a guess."""
+    listed = _run(
+        ["git", "-C", place, "ls-files", "-v", "-s", "-z"],
+        environment,
+        None,
+        None,
+        subprocess.PIPE,
+    )
     if listed.returncode != 0:
         raise OSError(f"git ls-files failed with status {listed.returncode}")
+    if listed.stderr:
+        raise OSError("git ls-files reported a problem with the index")
     entries = []
     for entry in listed.stdout.split(b"\0"):
         if entry:
-            metadata, _, path = entry.partition(b"\t")
-            entries.append((os.fsdecode(metadata.partition(b" ")[0]), os.fsdecode(path)))
+            found = _INDEX_ENTRY.fullmatch(entry)
+            if found is None:
+                raise OSError("git ls-files gave an entry of an unexpected shape")
+            tag, mode, named, path = (os.fsdecode(part) for part in found.groups())
+            entries.append((tag, mode, named, path))
     return entries
+
+
+def _attributes_missing(
+    place: str, environment: Mapping[str, str], entries: Sequence[tuple[str, str, str, str]]
+) -> list[str]:
+    """The tracked `.gitattributes` files git can read no object for, each once. Asked of the
+    index and not of the working files: git reads attributes from the object wherever it does not
+    take them from the file, and reads a missing one as no attributes. A submodule entry of the
+    name is not an attribute file."""
+    asked = [
+        (named, path)
+        for _, mode, named, path in entries
+        if mode != _SUBMODULE_MODE and path.rsplit("/", 1)[-1] == ".gitattributes"
+    ]
+    if not asked:
+        return []
+    given = "".join(f"{named}\n" for named, _ in asked).encode()
+    answered = _git(place, environment, "cat-file", "--batch-check=%(objecttype)", given=given)
+    if answered.returncode != 0:
+        raise OSError(f"git cat-file failed with status {answered.returncode}")
+    lines = os.fsdecode(answered.stdout).split("\n")
+    if lines.pop() != "" or len(lines) != len(asked):
+        raise OSError("git cat-file gave another count of answers than asked")
+    missing: list[str] = []
+    for (named, path), line in zip(asked, lines, strict=True):
+        if line == f"{named} missing":
+            missing.append(path)
+        elif line != "blob":
+            raise OSError("git cat-file gave an answer of an unexpected kind")
+    return list(dict.fromkeys(missing))
 
 
 def look_at_place(
@@ -182,6 +232,7 @@ def look_at_place(
         "unclean": [],
         "nested": [],
         "filtered": [],
+        "attributes_missing": [],
         "submodule_entries": [],
         "tracked_paths": [],
     }
@@ -207,12 +258,28 @@ def look_at_place(
             "unclean": [],
             "nested": [],
             "filtered": filtered,
+            "attributes_missing": [],
+            "submodule_entries": [],
+            "tracked_paths": [],
+        }
+    index = _index_entries(place, environment)
+    attributes_missing = _attributes_missing(place, environment, index)
+    if attributes_missing:
+        return {
+            "exists": True,
+            "is_checkout": True,
+            "head": head,
+            "unclean": [],
+            "nested": [],
+            "filtered": [],
+            "attributes_missing": attributes_missing,
             "submodule_entries": [],
             "tracked_paths": [],
         }
     # before the status: comparing a submodule with its entry reads the repository at its path
-    index = _index_entries(place, environment)
-    submodule_entries = list(dict.fromkeys(path for mode, path in index if mode not in plain_modes))
+    submodule_entries = list(
+        dict.fromkeys(path for _, mode, _, path in index if mode not in plain_modes)
+    )
     if submodule_entries:
         return {
             "exists": True,
@@ -221,6 +288,7 @@ def look_at_place(
             "unclean": [],
             "nested": [],
             "filtered": [],
+            "attributes_missing": [],
             "submodule_entries": submodule_entries,
             "tracked_paths": [],
         }
@@ -243,8 +311,9 @@ def look_at_place(
         "unclean": entries,
         "nested": _nested_repositories(place),
         "filtered": [],
+        "attributes_missing": [],
         "submodule_entries": [],
-        "tracked_paths": list(dict.fromkeys(path for _, path in index)),
+        "tracked_paths": list(dict.fromkeys(path for _, _, _, path in index)),
     }
 
 
@@ -268,6 +337,7 @@ def look_at_package(folder: str, environment: Mapping[str, str]) -> PackageFacts
         "marked": False,
         "submodules": False,
         "filtered": False,
+        "attributes_missing": False,
         "changed": None,
     }
     parent, name = os.path.split(folder)
@@ -281,23 +351,18 @@ def look_at_package(folder: str, environment: Mapping[str, str]) -> PackageFacts
     text = os.fsdecode(commit.stdout).strip()
     if commit.returncode == 0 and _COMMIT_ID.fullmatch(text):
         facts["head"] = text
-    # `-v` tags each path ("H" for an ordinary one) and `-s` gives its mode
-    listed = _git(parent, environment, "ls-files", "-v", "-s", "-z")
-    if listed.returncode != 0:
-        raise OSError(f"git ls-files failed with status {listed.returncode}")
-    wanted = os.fsencode(f"{name}/__init__.py")
-    for entry in listed.stdout.split(b"\0"):
-        if not entry:
-            continue
-        head, _, path = entry.partition(b"\t")
-        tag, mode = head.split(b" ")[:2]
-        facts["tracked"] = facts["tracked"] or path == wanted
-        facts["marked"] = facts["marked"] or tag != b"H"
-        facts["submodules"] = facts["submodules"] or mode == b"160000"
+    index = _index_entries(parent, environment)
+    wanted = f"{name}/__init__.py"
+    facts["tracked"] = any(path == wanted for _, _, _, path in index)
+    facts["marked"] = any(tag != "H" for tag, _, _, _ in index)
+    facts["submodules"] = any(mode == _SUBMODULE_MODE for _, mode, _, _ in index)
     # before the status: comparing a file with a driver's attribute would run the driver, and
     # a submodule's own filters are not seen from here
     facts["filtered"] = bool(_filtered_paths(parent, environment))
     if facts["head"] is None or facts["marked"] or facts["submodules"] or facts["filtered"]:
+        return facts
+    facts["attributes_missing"] = bool(_attributes_missing(parent, environment, index))
+    if facts["attributes_missing"]:
         return facts
     status = _git(parent, environment, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
     if status.returncode != 0:
