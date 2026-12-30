@@ -19,7 +19,7 @@ import re
 import sys
 
 from shuttle.core import place, scope_names
-from shuttle.core.shapes import NotARegularFile
+from shuttle.core.shapes import NotARegularFile, PackageFacts, PlaceFacts
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NAMES = importlib.import_module("hostile.names_table").NAMES
@@ -51,6 +51,16 @@ TRY_SECONDS = 0.05
 def ended(world, process):
     """Wait on the process until it has ended; False if it had not after TRIES tries."""
     return any(world.processes.wait(process, TRY_SECONDS) is not None for _ in range(TRIES))
+
+
+# What a look says of attribute objects when none is missing, once the facts have the field: this
+# file also loads before they do.
+NONE_MISSING = (
+    {"attributes_missing": []} if "attributes_missing" in PlaceFacts.__annotations__ else {}
+)
+NO_ATTRIBUTES_MISSING = (
+    {"attributes_missing": False} if "attributes_missing" in PackageFacts.__annotations__ else {}
+)
 
 
 class ContractCases:
@@ -1218,6 +1228,7 @@ class ContractCases:
                 "filtered": [],
                 "submodule_entries": [],
                 "tracked_paths": [],
+                **NONE_MISSING,
             },
         )
 
@@ -1234,6 +1245,7 @@ class ContractCases:
                 "filtered": [],
                 "submodule_entries": [],
                 "tracked_paths": [],
+                **NONE_MISSING,
             },
         )
 
@@ -1257,6 +1269,7 @@ class ContractCases:
                 "filtered": [],
                 "submodule_entries": [],
                 "tracked_paths": ["a", "dir/b"],
+                **NONE_MISSING,
             },
         )
 
@@ -1333,7 +1346,26 @@ class ContractCases:
                 "filtered": [],
                 "submodule_entries": ["inner"],
                 "tracked_paths": [],
+                **NONE_MISSING,
             },
+        )
+
+    def test_a_place_with_an_attribute_object_gone_names_the_file_and_looks_no_further(self):
+        if not NONE_MISSING:
+            self.skipTest("the facts have no such field yet")
+        where, _ = self.harness.checkout({".gitattributes": "*.x text\n", "a": "1\n"})
+        self.harness.submodule(where, "inner")
+        self.harness.lose_object(where, ".gitattributes")
+        self.harness.edit(where, "new", "n\n")
+        found = self.look(where)
+        self.assertEqual(
+            (
+                found["attributes_missing"],
+                found["unclean"],
+                found["submodule_entries"],
+                found["tracked_paths"],
+            ),
+            ([".gitattributes"], [], [], []),
         )
 
     def test_looking_changes_nothing_in_the_checkout_not_even_its_index(self):
@@ -1355,6 +1387,7 @@ class ContractCases:
         return self.world.git.look_at_package(f"{where}/shuttle", environment)
 
     NO_CHECKOUT = {
+        **NO_ATTRIBUTES_MISSING,
         "top_is_parent": False,
         "tracked": False,
         "head": None,
@@ -1411,6 +1444,16 @@ class ContractCases:
                 put(where)
                 found = self.package(where)
                 self.assertEqual((found[key], found["changed"]), (True, None))
+
+    def test_a_package_with_an_attribute_object_gone_is_not_asked_what_changed(self):
+        if not NO_ATTRIBUTES_MISSING:
+            self.skipTest("the facts have no such field yet")
+        where, _ = self.harness.checkout({**self.A_PACKAGE, ".gitattributes": "*.x text\n"})
+        self.package(where)
+        self.harness.lose_object(where, ".gitattributes")
+        self.harness.edit(where, "new", "n\n")
+        found = self.package(where)
+        self.assertEqual((found["attributes_missing"], found["changed"]), (True, None))
 
     def test_looking_at_a_package_changes_nothing_in_its_checkout_not_even_its_index(self):
         where, _ = self.harness.checkout(self.A_PACKAGE)
