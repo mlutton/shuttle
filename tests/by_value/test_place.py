@@ -298,7 +298,9 @@ class TheRefusals(unittest.TestCase):
             facts(unclean=["x"]),
             facts(attributes_missing=["x"]),
         ):
-            reason, step = self.reason("/p", found)
+            given = self.reason("/p", found)
+            self.assertIsNotNone(given)
+            reason, step = given
             self.assertIn(reason, fixed.REASONS_BY_ENDING["could_not_start"])
             self.assertIn(step, fixed.STEPS_FOR_REASON[reason])
 
