@@ -16,7 +16,6 @@ from shuttle.core.shapes import FreezeAnswer, GitOperations, LimitPassed, Packag
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
-# One entry of `ls-files -v -s -z`: the tag, the mode, the object's id, the stage and the path.
 _INDEX_ENTRY = re.compile(
     rb"([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) [0-3]\t(.+)", re.DOTALL
 )

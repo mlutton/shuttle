@@ -934,8 +934,8 @@ class IdentityOperations:
 class PackageFacts(TypedDict):
     """What looking at the checkout around Shuttle's package found. When the folder above the
     package is not the top of a checkout, nothing else is looked at; when a path is marked,
-    there is a submodule, a path has a filter attribute, an attribute file cannot be read or
-    there is no commit, git is not asked what changed."""
+    there is a submodule, a path has a filter attribute, git can read no object for an attribute
+    file or there is no commit, git is not asked what changed."""
 
     top_is_parent: bool
     tracked: bool  # the package's `__init__.py` is tracked

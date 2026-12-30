@@ -46,12 +46,10 @@ def oid(where, revision):
 
 
 def lose(main, made):
-    """The object's loose file is removed: the repository no longer holds it."""
     os.remove(os.path.join(main, ".git", "objects", made[:2], made[2:]))
 
 
 def fetch_program(folder):
-    """A script that says it was run, and its marker."""
     marker = os.path.join(folder, "asked")
     program = os.path.join(folder, "asked.sh")
     with open(program, "w") as f:
@@ -85,7 +83,6 @@ def remote_helper(program):
 
 
 def promise(main, settings):
-    """The repository names a promisor remote, reached as `settings` say."""
     for name, value in (
         ("core.repositoryformatversion", "1"),
         ("extensions.partialclone", "origin"),
@@ -96,8 +93,6 @@ def promise(main, settings):
 
 
 class Repository:
-    """A repository of the caller's and a linked working copy of it."""
-
     def __init__(self, case, files=None):
         self.root = temporary_folder(case)
         self.main = os.path.join(self.root, "main")
@@ -178,7 +173,6 @@ def look(repository, env):
 
 
 def raised(call, repository, env):
-    """What the call gave: its answer, or the OSError it raised."""
     try:
         return call(repository, env)
     except OSError as error:
@@ -507,7 +501,6 @@ class AnAttributeFileGitCanReadNoObjectFor(unittest.TestCase):
 
 
 def stand_in(case, body):
-    """A folder to put first on PATH, whose `git` runs `body` and then the real git."""
     folder = temporary_folder(case)
     path = os.path.join(folder, "git")
     with open(path, "w") as f:
