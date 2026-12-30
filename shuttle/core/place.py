@@ -283,9 +283,9 @@ def opening_files(read: OpeningRead) -> list[OpeningFileId]:
     Raises ValueError, naming the file, when git did not answer once for each file asked."""
     if len(read.ids) != len(read.paths):
         first = len(read.ids)
-        named = (
-            f"tracked file {read.paths[first]!r}" if first < len(read.paths) else "tracked files"
-        )
+        named = "tracked files"
+        if first < len(read.paths):
+            named = f"tracked file {read.paths[first].decode('utf-8', 'backslashreplace')!r}"
         raise ValueError(f"{named}: bytes cannot be read (another count of answers than asked)")
     raw = dict(zip(read.paths, read.ids, strict=True))
     return [(path, tag, mode, oid, raw.get(path)) for tag, mode, oid, path in read.entries]
@@ -294,7 +294,7 @@ def opening_files(read: OpeningRead) -> list[OpeningFileId]:
 def opening_file_record(files: Sequence[OpeningFileId]) -> bytes:
     """Record the raw ids that differ from the index's for ordinary regular files."""
     return b"".join(
-        raw.encode("ascii") + b" " + path.encode("utf-8", "surrogateescape") + b"\0"
+        raw.encode("ascii") + b" " + path + b"\0"
         for path, tag, mode, indexed, raw in files
         if tag == "H" and mode in REGULAR_MODES and raw is not None and raw != indexed
     )
@@ -339,7 +339,7 @@ def own_commits(
 # into one commit made to a reference of Shuttle's own: a temporary index (never the place's own)
 # is filled from the opening commit, then from every file in the place that the place's ignore
 # rules do not exclude, and written as a tree. A tree equal to the opening commit's is the
-# opening commit itself (nothing changed, nothing made); any other is committed with the opening
+# opening commit itself (nothing changed, no commit and no reference made); any other is committed with the opening
 # commit as its parent, under the neutral identity of `git_environment`.
 #
 # No command from any configuration runs. A filter driver (`filter.<name>.clean`, `.smudge`,

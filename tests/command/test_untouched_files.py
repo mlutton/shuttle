@@ -202,7 +202,7 @@ class UntouchedFiles(unittest.TestCase):
         files = {name: f"line {i}\r\n".encode() for i, name in enumerate(names)}
         repo = self.checkout(files, "* text\n")
         print(f"Opening filenames refused by the filesystem: {repo.skipped}")
-        got = {name: raw for name, _, _, _, raw in self.opening_rows(repo)}
+        got = {os.fsdecode(name): raw for name, _, _, _, raw in self.opening_rows(repo)}
         self.assertEqual(got, {name: repo.raw_id(name) for name in [*repo.names, ".gitattributes"]})
 
     def test_opening_read_refuses_unreadable_bytes(self):

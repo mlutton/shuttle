@@ -5,7 +5,7 @@ recorded here, before any executor exists.
 The place was looked at by the input checks before anything started; it is
 looked at again here, since the gates ran in between, and a place that is not clean now (or not
 there, or not a checkout) is a failed opening freeze: no fingerprint, and the executor does not
-start.
+start. So is a place with a tracked file whose bytes cannot be read.
 """
 
 from shuttle.core import place

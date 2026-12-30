@@ -208,7 +208,7 @@ def opening_file_ids(
         entries = _index_entries(place, environment)
     except OSError as error:
         raise OSError(f"tracked files could not be listed ({error.strerror or error})") from None
-    paths: list[str] = []
+    paths: list[bytes] = []
     for _, mode, _, path in entries:
         if mode not in regular_modes:
             continue
@@ -216,22 +216,21 @@ def opening_file_ids(
         try:
             parent = os.path.dirname(full)
             if os.path.realpath(parent) == parent and stat.S_ISREG(os.lstat(full).st_mode):
-                paths.append(path)
+                paths.append(os.fsencode(path))
         except (FileNotFoundError, NotADirectoryError):
             continue
         except OSError:
             raise OSError(f"tracked file {path!r}: bytes cannot be read") from None
 
     ids = _hash_paths(place, environment, paths) if paths else []
-    return OpeningRead(entries, paths, ids)
+    listed = [(tag, mode, oid, os.fsencode(path)) for tag, mode, oid, path in entries]
+    return OpeningRead(listed, paths, ids)
 
 
-def _hash_paths(place: str, environment: Mapping[str, str], paths: list[str]) -> list[str]:
+def _hash_paths(place: str, environment: Mapping[str, str], paths: list[bytes]) -> list[str]:
     # The batch protocol accepts C strings. These escapes preserve whole filesystem names.
     names = b"".join(
-        b'"'
-        + os.fsencode(path).replace(b"\\", b"\\\\").replace(b'"', b'\\"').replace(b"\n", b"\\n")
-        + b'"\n'
+        b'"' + path.replace(b"\\", b"\\\\").replace(b'"', b'\\"').replace(b"\n", b"\\n") + b'"\n'
         for path in paths
     )
     try:
@@ -243,7 +242,9 @@ def _hash_paths(place: str, environment: Mapping[str, str], paths: list[str]) ->
     ids = done.stdout.decode("ascii", "replace").splitlines()
     if done.returncode:
         # git answers in order, so the first name with no answer is the one it could not read
-        named = f"tracked file {paths[len(ids)]!r}" if len(ids) < len(paths) else "tracked files"
+        named = "tracked files"
+        if len(ids) < len(paths):
+            named = f"tracked file {os.fsdecode(paths[len(ids)])!r}"
         raise OSError(f"{named}: bytes cannot be read (git hash-object)")
     if not all(_COMMIT_ID.fullmatch(oid) for oid in ids):
         raise OSError("tracked files: bytes cannot be read (git hash-object gave no object id)")

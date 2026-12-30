@@ -1004,14 +1004,15 @@ class FreezeAnswer(NamedTuple):
     output: bytes
 
 
-OpeningFileId = tuple[str, str, str, str, str | None]  # path, tag, mode, index id, raw id
+# path (the name's own bytes), tag, mode, index id, raw id
+OpeningFileId = tuple[bytes, str, str, str, str | None]
 
 
 class OpeningRead(NamedTuple):
     """What the place's index lists, the files asked to be hashed, and the ids git answered."""
 
-    entries: list[tuple[str, str, str, str]]  # tag, mode, index id, path
-    paths: list[str]
+    entries: list[tuple[str, str, str, bytes]]  # tag, mode, index id, path
+    paths: list[bytes]
     ids: list[str]
 
 

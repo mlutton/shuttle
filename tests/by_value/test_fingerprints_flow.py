@@ -476,14 +476,16 @@ class OpeningBytes(unittest.TestCase):
         self.assertIsNotNone(build)
         oid, raw = "a" * 64, "b" * 64
         for row, expected in (
-            (("same", "H", "100644", oid, oid), b""),
-            (("different", "H", "100644", oid, raw), raw.encode() + b" different\0"),
-            (("absent", "H", "100644", oid, None), b""),
-            (("link", "H", "120000", oid, raw), b""),
-            (("inner", "H", "160000", oid, raw), b""),
-            (("assumed", "h", "100644", oid, raw), b""),
-            (("skipped", "S", "100644", oid, raw), b""),
-            (("a b\nc", "H", "100755", oid, raw), raw.encode() + b" a b\nc\0"),
+            ((b"same", "H", "100644", oid, oid), b""),
+            ((b"different", "H", "100644", oid, raw), raw.encode() + b" different\0"),
+            ((b"absent", "H", "100644", oid, None), b""),
+            ((b"link", "H", "120000", oid, raw), b""),
+            ((b"inner", "H", "160000", oid, raw), b""),
+            ((b"assumed", "h", "100644", oid, raw), b""),
+            ((b"skipped", "S", "100644", oid, raw), b""),
+            ((b"a b\nc", "H", "100755", oid, raw), raw.encode() + b" a b\nc\0"),
+            # the name's own bytes, whatever encoding they are or are not in
+            ((b"caf\xe9 \xc3\xa9", "H", "100644", oid, raw), raw.encode() + b" caf\xe9 \xc3\xa9\0"),
         ):
             with self.subTest(name=repr(row[0])):
                 self.assertEqual(build([row]), expected)
@@ -514,7 +516,9 @@ class OpeningBytes(unittest.TestCase):
                 text = flat(scenes.outcome(world)["receipt"])["ending"]["reason_text"]
                 self.assertIn("bytes cannot be read", text)
                 self.assertNotIn("\n", text)
-                self.assertIn("tracked file", text)
+                self.assertIn(
+                    f"tracked file {name!r}" if failure == "read" else "tracked file", text
+                )
 
     def test_a_tracked_file_absent_at_the_read_has_no_record_and_the_run_continues(self):
         world = a_world()
