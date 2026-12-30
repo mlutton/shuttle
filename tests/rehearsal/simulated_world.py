@@ -1199,12 +1199,12 @@ class SimulatedWorld:
         entries, paths, ids = [], [], []
         for name, data in self.places[place]["committed"].items():
             indexed = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
-            entries.append(("H", "100644", indexed, name))
+            entries.append(("H", "100644", indexed, name.encode()))
             current = self.files.get(f"{place}/{name}")
             if current is None:
                 continue
             raw = hashlib.sha1(f"blob {len(current)}\0".encode() + current).hexdigest()
-            paths.append(name)
+            paths.append(name.encode())
             ids.append(self.opening_raw_ids.get(name, raw))
         if self.opening_ids_short:
             ids = ids[:-1]

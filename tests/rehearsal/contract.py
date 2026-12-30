@@ -1471,10 +1471,10 @@ class ContractCases:
         environment = place.git_environment(self.harness.environment()["PATH"])
         got = read(where, environment, place.REGULAR_MODES)
         rows = {path: (tag, mode, indexed) for tag, mode, indexed, path in got.entries}
-        self.assertEqual(set(rows), {"a", "absent"})
-        tag, mode, indexed = rows["a"]
+        self.assertEqual(set(rows), {b"a", b"absent"})
+        tag, mode, indexed = rows[b"a"]
         self.assertEqual((tag, mode), ("H", "100644"))
-        self.assertEqual(got.paths, ["a"])
+        self.assertEqual(got.paths, [b"a"])
         self.assertEqual(len(got.ids), 1)
         self.assertNotEqual(indexed, got.ids[0])
 
