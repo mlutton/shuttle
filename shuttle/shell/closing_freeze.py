@@ -2,8 +2,8 @@
 
 The hook name readings share the freeze limit and happen outside the scope, before the script.
 The script runs in a scope of its own with the limit on the scope, the way a gate is run
-(shuttle.shell.gates). Afterwards the scope is
-stopped by name and seen empty, and why it ended is read from it (`shuttle.shell.scoped_run`).
+(shuttle.shell.gates). Afterwards the scope is stopped
+by name and seen empty, and why it ended is read from it (`shuttle.shell.scoped_run`).
 The step runs only when the executor's scope was seen empty, so nothing is writing the place. A
 freeze that does not give a whole answer is a failed closing freeze: no closing fingerprint, the opening one stands.
 A freeze whose own scope was not seen empty (or whose stop raised) is that too, and also ends the

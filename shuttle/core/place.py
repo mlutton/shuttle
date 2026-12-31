@@ -368,7 +368,7 @@ def own_commits(
 # the bytes it had at the start. It keeps the added mode. The raw ids that differed at the start
 # arrive on standard input.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
-# place's rules. The hook name listing (`config`) runs in the place's repository before the
+# place's as before. The hook name listing (`config`) runs in the place's repository before the
 # script. In the script, only `symbolic-ref` and `update-ref` work there; afterwards the
 # commit's paths are listed there (`ls-tree`, which runs no filter).
 # `symbolic-ref` asks whether a link is at the reference's name, because a git may read a link to
