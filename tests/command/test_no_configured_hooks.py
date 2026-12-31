@@ -112,6 +112,7 @@ class ALinkedPlace:
         return subprocess.run(
             ["sh", "-c", place.FREEZE_SCRIPT, "sh", self.folder, self.opening, FREEZE, "freeze"],
             env=environment,
+            input=b"",  # the script reads its standard input to the end
             capture_output=True,
             timeout=SECONDS,
         )
