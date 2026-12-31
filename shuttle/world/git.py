@@ -23,6 +23,7 @@ from shuttle.core.shapes import (
 )
 
 _COMMIT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+_HOOK_KEY = re.compile(rb"hook\.(?:(.*)\.)?[a-z][a-z0-9-]*", re.DOTALL)
 
 _INDEX_ENTRY = re.compile(
     rb"([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) [0-3]\t(.+)", re.DOTALL
@@ -548,6 +549,38 @@ def branch_tips(
     return {name: commit for name, commit, _ in lines}
 
 
+def configured_hooks(
+    place: str, environment: Mapping[str, str], seconds: float | None
+) -> list[str]:
+    """Read NUL-terminated hook keys. A section and variable alone have no name; a subsection
+    between them is the name, even if empty. Preserve the subsection's bytes for git."""
+    listed = _git(
+        place,
+        environment,
+        "config",
+        "-z",
+        "--name-only",
+        "--get-regexp",
+        r"^hook\.",
+        deadline=_deadline(seconds),
+    )
+    if listed.returncode == 1:
+        return []
+    if listed.returncode != 0:
+        raise OSError(f"git config failed with status {listed.returncode}")
+    keys = listed.stdout.split(b"\0")
+    if len(keys) < 2 or keys.pop() != b"":
+        raise OSError("git config gave a listing of an unexpected shape")
+    names = []
+    for key in keys:
+        matched = _HOOK_KEY.fullmatch(key)
+        if matched is None:
+            raise OSError("git config gave a key of an unexpected shape")
+        if matched[1] is not None:
+            names.append(os.fsdecode(matched[1]))
+    return names
+
+
 def symbolic_branches(
     place: str, environment: Mapping[str, str], names: Sequence[str]
 ) -> list[str]:
@@ -660,6 +693,7 @@ GIT = GitOperations(
     look_at_package=look_at_package,
     freeze_reference_there=freeze_reference_there,
     branch_tips=branch_tips,
+    configured_hooks=configured_hooks,
     checked_out_branches=checked_out_branches,
     symbolic_branches=symbolic_branches,
     update_ref=update_ref,

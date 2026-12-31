@@ -17,7 +17,7 @@ own repository configuration are overridden the same way (git reads configuratio
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from shuttle.core import boundary, pairs, refusals
 from shuttle.core.refusals import Found
@@ -101,6 +101,20 @@ def git_environment(path: str | None, repository: Repository | None = None) -> d
         environment["GIT_COMMON_DIR"] = repository["common_dir"]
         environment["GIT_WORK_TREE"] = repository["work_tree"]
     return environment
+
+
+def without_hooks(environment: Mapping[str, str], names: Sequence[str]) -> dict[str, str]:
+    """Switch off each named hook, preserving the given settings and the names verbatim."""
+    result = dict(environment)
+    if not names:
+        return result
+    start = int(environment["GIT_CONFIG_COUNT"])
+    distinct = dict.fromkeys(names)
+    for number, name in enumerate(distinct, start):
+        result[f"GIT_CONFIG_KEY_{number}"] = f"hook.{name}.enabled"
+        result[f"GIT_CONFIG_VALUE_{number}"] = "false"
+    result["GIT_CONFIG_COUNT"] = str(start + len(distinct))
+    return result
 
 
 def movable_repository(at: str, git_link: bool, git_folders: Sequence[str]) -> bool:
@@ -341,7 +355,8 @@ def own_commits(
 # opening commit itself (nothing changed, no commit and no reference made); any other is committed
 # with the opening commit as its parent, under the neutral identity of `git_environment`.
 #
-# No command from any configuration runs. A filter driver (`filter.<name>.clean`, `.smudge`,
+# No command from any configuration runs. Shuttle switches off each hook a configuration names
+# before writing a reference. A filter driver (`filter.<name>.clean`, `.smudge`,
 # `.process`) can only be defined in a configuration file, and git reads the configuration of
 # the repository it works in. So the files are added in a repository made empty for the purpose:
 # a scratch git directory, with no configuration of its own, whose working tree is the place and
@@ -353,8 +368,9 @@ def own_commits(
 # the bytes it had at the start. It keeps the added mode. The raw ids that differed at the start
 # arrive on standard input.
 # `info/attributes` and `info/exclude` are copied in, so the ignore and attribute rules are the
-# place's as before. Only `symbolic-ref`, `update-ref` and, afterwards, the listing of the
-# commit's paths (`ls-tree`, which runs no filter) work in the place's own repository.
+# place's rules. The hook name listing (`config`) runs in the place's repository before the
+# script. In the script, only `symbolic-ref` and `update-ref` work there; afterwards the
+# commit's paths are listed there (`ls-tree`, which runs no filter).
 # `symbolic-ref` asks whether a link is at the reference's name, because a git may read a link to
 # a missing branch as absent and replace it, which `update-ref` alone would not refuse.
 # The script is given the repository recorded before any executor in `GIT_DIR`,
@@ -362,8 +378,8 @@ def own_commits(
 # they are set; they are unset before the scratch repository is made, since `git init` would
 # take them for the repository to make.
 # A folder git cannot enter is a warning and not an error, so it is turned into a failure here,
-# as an unreadable file is. The script is the whole of the freeze's git work, so one scope with
-# one limit holds it. It is given the place, the opening commit, the reference and the message
+# as an unreadable file is. A scope holds the script to its limit. The script is given the
+# place, the opening commit, the reference and the message
 # as arguments, never pasted into the text of the script. It ends by printing `done`.
 FREEZE_SCRIPT = (
     "unset "
@@ -551,6 +567,20 @@ def freeze_argv(
             interpreter,
         ],
     )
+
+
+def freeze_time_left(limit_seconds: float, elapsed_seconds: float) -> float:
+    """The seconds left to list configured hook names, with zero meaning the limit has passed."""
+    return max(0.0, limit_seconds - elapsed_seconds)
+
+
+def freeze_hook_read_failed(timed_out: bool, elapsed_seconds: float) -> StepResult:
+    why = (
+        "it ran out of its limit"
+        if timed_out
+        else "the names of configured hooks could not be read"
+    )
+    return {"ok": False, "duration_seconds": elapsed_seconds, "problem": _failure(why)}
 
 
 def _count(value: str) -> int | None:

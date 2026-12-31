@@ -381,7 +381,7 @@ class TheCallsWhoseEndWasNotRead(unittest.TestCase):
                 self.assertEqual((got["setup_part"]["ended"], got["reason"]), (ended, reason))
 
     def test_unchanged_a_clock_that_fails_after_the_exit_was_read(self):
-        for row, operation, nth in (("K1", "clock.now", 13), ("K2", "clock.timestamp", 3)):
+        for row, operation, nth in (("K1", "clock.now", 16), ("K2", "clock.timestamp", 3)):
             with self.subTest(row=row):
                 world = fault(operation, OSError, nth)
                 self.assertEqual(self.ended(world, "instruction_part"), "by_itself")

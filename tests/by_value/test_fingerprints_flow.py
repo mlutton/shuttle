@@ -14,6 +14,7 @@ import sys
 import unittest
 
 from shuttle.core import boundary, place, scope_names
+from shuttle.core.shapes import LimitPassed
 from shuttle.shell import check_form
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -348,6 +349,59 @@ class TheClosingFreeze(unittest.TestCase):
         before = world._in_place(PLACE)
         scenes.run_in(world)
         self.assertEqual(world._in_place(PLACE), before)
+
+
+class HookNamesForTheFreeze(unittest.TestCase):
+    def world(self):
+        world = a_world(scenes.document(limit=12, freeze_limit_seconds=8))
+        world.places[PLACE]["git_folders"] = ["/repo/.git/worktrees/place", "/repo/.git"]
+        TheClosingFreeze().change_the_place(world, creates=("made",))
+        return world
+
+    def test_failure_of_either_listing_leaves_no_freeze_reference(self):
+        for nth in (1, 2):
+            for error, text in (
+                (OSError, "the names of configured hooks could not be read"),
+                (LimitPassed, "it ran out of its limit"),
+            ):
+                with self.subTest(nth=nth, error=error):
+                    world = self.world()
+                    world.will_raise("git.configured_hooks", error("listing"), nth=nth)
+                    scenes.run_in(world)
+                    self.assertEqual(
+                        ending_of(world), (EF, "closing_freeze_failed", "closing_freeze")
+                    )
+                    ending = flat(scenes.outcome(world)["receipt"])["ending"]
+                    self.assertIn(text, ending["reason_text"])
+                    self.assertEqual(world.calls("git.freeze"), [])
+                    self.assertEqual(world.refs, {})
+
+    def test_the_second_listing_uses_time_left_and_its_names_reach_the_freeze(self):
+        world = self.world()
+        world.places[PLACE]["configured_hooks"] = {"/repo/.git": ["common"]}
+        world.on_call("git.configured_hooks", lambda: setattr(world, "t", world.t + 3))
+        scenes.run_in(world)
+        calls = world.calls("git.configured_hooks")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(
+            [(args[1]["GIT_DIR"], args[2]) for args, _ in calls],
+            [("/repo/.git/worktrees/place", 8), ("/repo/.git", 5)],
+        )
+        (((_, environment), _),) = world.calls("git.freeze")
+        index = int(environment["GIT_CONFIG_COUNT"]) - 1
+        self.assertEqual(environment[f"GIT_CONFIG_KEY_{index}"], "hook.common.enabled")
+        self.assertEqual(environment[f"GIT_CONFIG_VALUE_{index}"], "false")
+
+    def test_with_no_seconds_left_the_freeze_makes_no_second_listing_and_starts_no_command(self):
+        world = self.world()
+        world.on_call("git.configured_hooks", lambda: setattr(world, "t", world.t + 8))
+        scenes.run_in(world)
+        self.assertEqual(len(world.calls("git.configured_hooks")), 1)
+        self.assertEqual(world.calls("git.freeze"), [])
+        self.assertEqual(world.refs, {})
+        ending = flat(scenes.outcome(world)["receipt"])["ending"]
+        self.assertEqual(ending["reason"], "closing_freeze_failed")
+        self.assertIn("it ran out of its limit", ending["reason_text"])
 
 
 class WhichShuttleRan(unittest.TestCase):
