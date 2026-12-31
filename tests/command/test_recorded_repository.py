@@ -58,6 +58,7 @@ class TheFreezeIsToldWhereTheRepositoryIs(unittest.TestCase):
         done = subprocess.run(
             ["sh", "-c", git_place.FREEZE_SCRIPT, "sh", place, opening, reference, "frozen"],
             env=environment,
+            input=b"",
             capture_output=True,
             timeout=60,
         )
@@ -118,6 +119,7 @@ class TheFreezeOnlyCreatesTheReference(unittest.TestCase):
                 "m",
             ],
             env=environment,
+            input=b"",
             capture_output=True,
             timeout=60,
         )

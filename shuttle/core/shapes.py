@@ -611,6 +611,7 @@ class RunState(TypedDict, total=False):
     setup_reply: str  # the file the setup call's reply was written to, in `setup_work`
     # set by the opening fingerprint; every later git call and box takes the repository from here
     repository: Repository
+    opening_file_record: bytes
     # set with it: the paths a box is built from, resolved before any executor, so that what an
     # executor does to the names that led to them moves no later box
     reach: "RecordedReach"
@@ -819,8 +820,8 @@ class ScopeMeans:
     # names may not be one. OSError, ValueError
     start_process: Starter
     freeze_folder: Callable[
-        [Sequence[str], Mapping[str, str]], "FreezeAnswer"
-    ]  # (command, environment): run the freeze's command to its end; OSError when it cannot be started
+        [Sequence[str], Mapping[str, str], bytes], "FreezeAnswer"
+    ]  # (command, environment, standard input): run to its end; OSError when it cannot be started
 
 
 @dataclass(frozen=True, slots=True)
@@ -929,6 +930,7 @@ class IdentityOperations:
     package_folder: Callable[
         [], str
     ]  # the folder of the Shuttle package that is running, links resolved
+    interpreter: Callable[[], str]  # the path of the Python that is running Shuttle
 
 
 class PackageFacts(TypedDict):
@@ -1002,15 +1004,30 @@ class FreezeAnswer(NamedTuple):
     output: bytes
 
 
+# path (the name's own bytes), tag, mode, index id, raw id
+OpeningFileId = tuple[bytes, str, str, str, str | None]
+
+
+class OpeningRead(NamedTuple):
+    """What the place's index lists, the files asked to be hashed, and the ids git answered."""
+
+    entries: list[tuple[str, str, str, bytes]]  # tag, mode, index id, path
+    paths: list[bytes]
+    ids: list[str]
+
+
 @dataclass(frozen=True, slots=True)
 class GitOperations:
     """The place's repository. Every call is made with exactly the environment it is given (so
-    nothing of the caller's git configuration is read), reads its input from nowhere and never
+    nothing of the caller's git configuration is read) and never
     asks a question."""
 
     look_at_place: Callable[
         [str, Mapping[str, str], Sequence[str]], PlaceFacts
     ]  # (place, environment, the index modes of a file or a link); looks only, changes nothing there, not even the index; OSError when git cannot answer
+    opening_file_ids: Callable[
+        [str, Mapping[str, str], Sequence[str]], OpeningRead
+    ]  # (place, environment, the index modes of a regular file): the index, the regular files on disk and the id of the bytes of each, no filter applied. Looks only; OSError if the bytes cannot be read
     git_folders: Callable[
         [str, Mapping[str, str]], list[str]
     ]  # (place, environment): the place's own git folder and the one it shares with the checkout it was made from (the same folder for a plain checkout), absolute with links resolved, without duplicates; none when git cannot say. Looks only

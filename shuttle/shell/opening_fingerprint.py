@@ -5,7 +5,7 @@ recorded here, before any executor exists.
 The place was looked at by the input checks before anything started; it is
 looked at again here, since the gates ran in between, and a place that is not clean now (or not
 there, or not a checkout) is a failed opening freeze: no fingerprint, and the executor does not
-start.
+start. So is a place with a tracked file whose bytes cannot be read.
 """
 
 from shuttle.core import place
@@ -18,13 +18,27 @@ def step(state: RunState) -> None:
     started = world.clock.now()
     facts = the_place.look(world, raw)
     refusal = place.check_place(raw.get("place"), facts)
-    result = place.opening_result(refusal, facts, world.clock.now() - started)
+    problem = refusal["problem"] if refusal else None
+    if refusal is None and facts is not None:
+        repository = place.recorded_repository(facts)
+        environment = place.git_environment(world.environment.read_variable("PATH"), repository)
+        try:
+            read = world.git.opening_file_ids(
+                repository["work_tree"], environment, place.REGULAR_MODES
+            )
+            files = place.opening_files(read)
+        except (OSError, ValueError) as error:
+            problem = str(error)
+        else:
+            state["repository"] = repository
+            state["opening_file_record"] = place.opening_file_record(files)
+    seen = None if problem else facts  # a place whose files cannot be read has no fingerprint
+    result = place.opening_result(refusal, seen, world.clock.now() - started)
     state["stand_ins"]["opening_fingerprint"] = result
     state["facts"]["opening_freeze"] = "ok" if result["ok"] else "failed"
-    if refusal:
-        state["problems"]["opening_freeze"] = refusal["problem"]
-    elif facts is not None:
-        state["repository"] = place.recorded_repository(facts)
+    if problem is not None:
+        state["problems"]["opening_freeze"] = problem
+    if result["ok"]:
         source = state["facts"]["header_source"]
         if source is None:
             raise RuntimeError("no header source: the document was not read")

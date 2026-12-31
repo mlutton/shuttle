@@ -375,7 +375,7 @@ class _OneScope:
             return self._means.start_process(argv, run.environment, report)
         if isinstance(run, FreezeRun):
             argv = scope_command(self._name, run)
-            return self._means.freeze_folder(argv, run.environment)
+            return self._means.freeze_folder(argv, run.environment, run.opening_file_record)
         argv = scope_command(self._name, run)
         return self._means.start_process(
             argv, run.environment, run.report, run.input_from, run.output_to, run.error_to

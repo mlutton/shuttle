@@ -287,6 +287,9 @@ class RealHarness:
 
 
 class RealOperationsHoldTheContract(contract.ContractCases, unittest.TestCase):
+    def test_opening_file_ids_report_the_index_and_the_bytes_on_disk(self):
+        self.check_opening_file_ids()
+
     def setUp(self):
         self.world = real.OPERATIONS
         self.means = real.MEANS

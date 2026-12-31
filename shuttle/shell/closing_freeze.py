@@ -46,6 +46,8 @@ def freeze(state: RunState, kind: ScopeKind) -> StepResult:
         environment,
         raw["thread"],
         raw["round"],
+        state.get("opening_file_record", b""),
+        world.identity.interpreter(),
     )
     try:
         answer = scopes.start(scope, run)

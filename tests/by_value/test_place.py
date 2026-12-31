@@ -361,7 +361,8 @@ class TheFreezeCommand(unittest.TestCase):
         self.assertEqual(inside[4:6], ["/p", COMMIT])
         self.assertEqual(inside[6], "refs/shuttle/freeze/req-1")
         self.assertIn("req-1", inside[7])
-        self.assertEqual(len(inside), 8)
+        self.assertEqual(inside[8], "python3")
+        self.assertEqual(len(inside), 9)
 
     def test_the_message_holds_the_request_id_the_thread_and_the_round_in_a_fixed_form(self):
         self.assertEqual(

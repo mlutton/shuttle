@@ -62,6 +62,8 @@ class FreezeRun:
     environment: Mapping[str, str]
     thread: str
     round_number: int
+    opening_file_record: bytes = b""
+    interpreter: str = "python3"
 
 
 def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
@@ -92,5 +94,6 @@ def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
             run.request_id,
             run.thread,
             run.round_number,
+            run.interpreter,
         )
     raise TypeError(f"no command is known for {type(run).__name__}")
