@@ -378,9 +378,8 @@ def own_commits(
 # they are set; they are unset before the scratch repository is made, since `git init` would
 # take them for the repository to make.
 # A folder git cannot enter is a warning and not an error, so it is turned into a failure here,
-# as an unreadable file is. A scope holds the script to its limit. The script is given the
-# place, the opening commit, the reference and the message
-# as arguments, never pasted into the text of the script. It ends by printing `done`.
+# as an unreadable file is. The script is given the place, the opening commit, the reference and
+# the message as arguments, never pasted into the text of the script. It ends by printing `done`.
 FREEZE_SCRIPT = (
     "unset "
     + " ".join(boundary.BUS_VARIABLES)

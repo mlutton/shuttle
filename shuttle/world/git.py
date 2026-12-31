@@ -552,8 +552,8 @@ def branch_tips(
 def configured_hooks(
     place: str, environment: Mapping[str, str], seconds: float | None
 ) -> list[str]:
-    """Read NUL-terminated hook keys. A section and variable alone have no name; a subsection
-    between them is the name, even if empty. Preserve the subsection's bytes for git."""
+    """A section and variable alone have no name; a subsection between them is the name, even if
+    empty. Preserve the subsection's bytes for git."""
     listed = _git(
         place,
         environment,

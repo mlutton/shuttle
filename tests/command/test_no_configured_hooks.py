@@ -221,7 +221,7 @@ class ReferenceWrites(unittest.TestCase):
         self.assertTrue(callable(getattr(the_place, "reference_write_environment", None)))
         with tempfile.TemporaryDirectory() as folder:
             checkout = self.fixture(folder)
-            name = "a" * 200_000  # characters in the hook name
+            name = "a" * 200_000
             append(checkout.config, hook(name, checkout.marker))
             self.assert_both_writes_refuse(checkout)
 
