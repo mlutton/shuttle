@@ -68,7 +68,7 @@ def _write(
     commits: tuple[str, str],
     started: float,
 ) -> tuple[str, str] | None:
-    """The branch and reason of the write that went through, or None when every attempt failed.
+    """The branch and reason of the write that went through, or None when no write went through.
     A call that passes the step's limit raises LimitPassed, and no other attempt follows: the time
     is spent, and the earlier write may or may not have gone through."""
     opening, closing = commits
