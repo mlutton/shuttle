@@ -298,6 +298,11 @@ class SimulatedWorld:
                     else {}
                 ),
                 **(
+                    {"configured_hooks": self._configured_hooks}
+                    if "configured_hooks" in {f.name for f in dataclasses.fields(GitOperations)}
+                    else {}
+                ),
+                **(
                     {
                         "branch_tips": self._branch_tips,
                         "checked_out_branches": self._checked_out_branches,
@@ -1353,6 +1358,12 @@ class SimulatedWorld:
         if held is None or held.get("refs_unreadable"):
             raise OSError("git cannot say whether the reference is there")
         return any(name == reference or name.startswith(f"{reference}/") for name in self.refs)
+
+    def _configured_hooks(self, place, environment, seconds):
+        """Names supplied by the scene for the git folder being read."""
+        self._enter("git.configured_hooks", place, dict(environment), seconds)
+        by_folder = self.places.get(place, {}).get("configured_hooks", {})
+        return list(by_folder.get(environment.get("GIT_DIR"), ()))
 
     def _branch_tips(self, place, environment, seconds):
         """Each branch of the place and its commit: the place's `refs`, as the scene set them. A

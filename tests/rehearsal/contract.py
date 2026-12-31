@@ -1215,6 +1215,14 @@ class ContractCases:
         environment = place.git_environment(self.harness.environment()["PATH"])
         return self.world.git.look_at_place(where, environment, place.PLAIN_MODES)
 
+    def test_unchanged_a_checkout_with_no_hooks_gives_no_hook_names_when_listed(self):
+        listing = getattr(self.world.git, "configured_hooks", None)
+        if listing is None:
+            return
+        where, _ = self.harness.checkout({"a": "1\n"})
+        environment = place.git_environment(self.harness.environment()["PATH"])
+        self.assertEqual(listing(where, environment, None), [])
+
     def test_a_folder_that_is_not_there_has_no_facts_to_find(self):
         found = self.look(f"{self.harness.folder()}/absent")
         self.assertEqual(
