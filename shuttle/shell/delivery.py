@@ -10,8 +10,8 @@ call is given the time left and stops git when it passes, so a hang cannot stop 
 from collections.abc import Mapping
 
 from shuttle.core import decisions, delivery, parts, place
-from shuttle.core.shapes import LimitPassed, Operations, RunState, StepResult
-from shuttle.shell import launch_executor, stop_record
+from shuttle.core.shapes import LimitPassed, Operations, Repository, RunState, StepResult
+from shuttle.shell import launch_executor, stop_record, the_place
 
 
 def deliver(state: RunState) -> StepResult:
@@ -38,9 +38,10 @@ def deliver(state: RunState) -> StepResult:
     environment = place.git_environment(
         world.environment.read_variable("PATH"), state["repository"]
     )
-    where = state["repository"]["work_tree"]
     try:
-        written = _write(world, where, environment, chosen, request_id, (opening, closing), started)
+        written = _write(
+            world, state["repository"], environment, chosen, request_id, (opening, closing), started
+        )
     except LimitPassed:
         return delivery.not_confirmed(world.clock.now() - started)
     if written is None:
@@ -60,23 +61,30 @@ def _seconds_left(world: Operations, started: float) -> float:
 
 def _write(
     world: Operations,
-    where: str,
+    repository: Repository,
     environment: Mapping[str, str],
     chosen: tuple[str, str],
     request_id: str,
     commits: tuple[str, str],
     started: float,
 ) -> tuple[str, str] | None:
-    """The branch and reason of the write that went through, or None when every attempt failed.
+    """The branch and reason of the write that went through, or None when no write went through.
     A call that passes the step's limit raises LimitPassed, and no other attempt follows: the time
     is spent, and the earlier write may or may not have gone through."""
     opening, closing = commits
+    where = repository["work_tree"]
     try:
         tips: dict[str, str] | None = world.git.branch_tips(
             where, environment, _seconds_left(world, started)
         )
     except OSError:
         tips = None  # the named branch is not tried: what it must be now is not known
+    try:
+        environment = the_place.reference_write_environment(
+            world.git, repository, environment, lambda: _seconds_left(world, started)
+        )
+    except OSError:
+        return None
     for branch, reason in delivery.attempts(chosen, request_id):
         if reason == delivery.ASKED_BRANCH and tips is None:
             continue

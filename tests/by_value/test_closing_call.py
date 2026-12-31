@@ -16,6 +16,7 @@ import sys
 import unittest
 
 from shuttle.core import exit_codes
+from shuttle.core.shapes import LimitPassed
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
@@ -183,6 +184,24 @@ def asked_thrice(setup=None, first=None, closing=None, doc=None):
     answer.update(closing or {})
     world.program_next(PROGRAM, **answer)
     return world
+
+
+class HookNamesForTheSetupComparison(unittest.TestCase):
+    def test_failure_of_either_listing_leaves_the_place_uncompared(self):
+        for nth in (1, 2):
+            for error in (OSError, LimitPassed):
+                with self.subTest(nth=nth, error=error):
+                    world = asked_thrice()
+                    world.places[scenes.PLACE]["git_folders"] = [
+                        "/repo/.git/worktrees/place",
+                        "/repo/.git",
+                    ]
+                    world.will_raise("git.configured_hooks", error("listing"), nth=nth)
+                    scenes.run_in(world)
+                    receipt = flat(scenes.outcome(world)["receipt"])
+                    self.assertEqual(receipt["ending"]["reason"], "place_not_compared_after_setup")
+                    self.assertEqual(world.calls("git.freeze"), [])
+                    self.assertEqual(world.refs, {})
 
 
 class TheClosingCall(unittest.TestCase):

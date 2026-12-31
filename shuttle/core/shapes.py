@@ -1049,6 +1049,9 @@ class GitOperations:
     branch_tips: Callable[
         [str, Mapping[str, str], float | None], dict[str, str]
     ]  # (place, environment, seconds): each branch of the repository (its name without `refs/heads/`) and the commit it leads to. Looks only; OSError when git cannot answer or answers in a shape not asked for. `seconds` bounds the call (None: no bound): git is stopped when it passes and LimitPassed is raised
+    configured_hooks: Callable[
+        [str, Mapping[str, str], float | None], list[str]
+    ]  # (place, environment, seconds): the hook names in configuration visible to git, each name whole. Looks only; OSError when git cannot answer or answers in a shape not asked for. `seconds` bounds the call (None: no bound): git is stopped when it passes and LimitPassed is raised
     symbolic_branches: Callable[
         [str, Mapping[str, str], Sequence[str]], list[str]
     ]  # (place, environment, branch names): which of them are links to another branch (`git symbolic-ref`), a link that leads nowhere included, which a listing leaves out. Looks only; ValueError for a name that is not a branch name to ask about, OSError when git cannot answer

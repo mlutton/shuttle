@@ -1,7 +1,30 @@
 """Looking at the place the document names: the one place the shell gathers its facts."""
 
+from collections.abc import Callable, Mapping
+
 from shuttle.core import place
-from shuttle.core.shapes import Document, LookedPlace, Operations, PlaceFacts
+from shuttle.core.shapes import (
+    Document,
+    GitOperations,
+    LookedPlace,
+    Operations,
+    PlaceFacts,
+    Repository,
+)
+
+
+def reference_write_environment(
+    git: GitOperations,
+    repository: Repository,
+    environment: Mapping[str, str],
+    seconds_left: Callable[[], float],
+) -> dict[str, str]:
+    """Both git folders can bring different settings into view, so both contribute names."""
+    where = repository["work_tree"]
+    names = git.configured_hooks(where, environment, seconds_left())
+    common = {**environment, "GIT_DIR": repository["common_dir"]}
+    names_from_common = git.configured_hooks(where, common, seconds_left())
+    return place.without_hooks(environment, names + names_from_common)
 
 
 def _nothing_read(exists: bool, is_checkout: bool) -> PlaceFacts:

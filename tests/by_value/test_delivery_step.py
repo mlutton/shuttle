@@ -315,5 +315,62 @@ class WhatEachGitCallOfDeliveryIsGiven(unittest.TestCase):
         self.assertEqual(write[-1], fixed.DELIVERY_LIMIT_SECONDS - taken)
 
 
+class HookNamesForDelivery(unittest.TestCase):
+    def world(self):
+        world = a_world(NAMED)
+        world.places[PLACE]["git_folders"] = ["/repo/.git/worktrees/place", "/repo/.git"]
+        return world
+
+    def test_failure_of_either_listing_leaves_all_branches_unwritten(self):
+        for nth in (3, 4):
+            for error, text in ((OSError, "git did not write"), (LimitPassed, "may or may not")):
+                with self.subTest(nth=nth, error=error):
+                    world = self.world()
+                    world.will_raise("git.configured_hooks", error("listing"), nth=nth)
+                    scenes.run_in(world)
+                    receipt = receipt_of(world)
+                    self.assertEqual(receipt["ending"]["reason"], "delivery_failed")
+                    self.assertIn(text, receipt["ending"]["reason_text"])
+                    self.assertEqual(receipt["execution"]["delivered"], "cannot tell")
+                    self.assertEqual(world.calls("git.update_ref"), [])
+
+    def test_the_second_listing_and_the_write_use_time_left_and_the_second_names_reach_the_write(
+        self,
+    ):
+        world = self.world()
+        world.on_call(
+            "git.configured_hooks",
+            lambda: world.places[PLACE].update(configured_hooks={"/repo/.git": ["common"]}),
+            nth=4,
+        )
+        limit = fixed.DELIVERY_LIMIT_SECONDS
+        taken = limit / 4
+        world.on_call("git.configured_hooks", lambda: setattr(world, "t", world.t + taken), nth=3)
+        scenes.run_in(world)
+        calls = world.calls("git.configured_hooks")
+        self.assertEqual(len(calls), 4)
+        _, _, (first, _), (second, _) = calls
+        self.assertEqual(first[1]["GIT_DIR"], "/repo/.git/worktrees/place")
+        self.assertEqual(second[1]["GIT_DIR"], "/repo/.git")
+        self.assertLessEqual(first[2], limit)
+        self.assertEqual(second[2], limit - taken)
+        (((_, environment, *_, seconds), _),) = world.calls("git.update_ref")
+        self.assertEqual(seconds, limit - taken)
+        index = int(environment["GIT_CONFIG_COUNT"]) - 1
+        self.assertEqual(environment[f"GIT_CONFIG_KEY_{index}"], "hook.common.enabled")
+        self.assertEqual(environment[f"GIT_CONFIG_VALUE_{index}"], "false")
+
+    def test_with_no_seconds_left_delivery_makes_no_second_listing_and_no_write(self):
+        world = self.world()
+        limit = fixed.DELIVERY_LIMIT_SECONDS
+        world.on_call("git.configured_hooks", lambda: setattr(world, "t", world.t + limit), nth=3)
+        scenes.run_in(world)
+        self.assertEqual(len(world.calls("git.configured_hooks")), 3)
+        self.assertEqual(world.calls("git.update_ref"), [])
+        ending = receipt_of(world)["ending"]
+        self.assertEqual(ending["reason"], "delivery_failed")
+        self.assertIn("may or may not", ending["reason_text"])
+
+
 if __name__ == "__main__":
     unittest.main()

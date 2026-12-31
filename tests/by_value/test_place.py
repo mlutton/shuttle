@@ -760,5 +760,31 @@ class TheFreezeReference(unittest.TestCase):
         self.assertIn('update-ref --no-deref "$3" "$commit" ""', place.FREEZE_SCRIPT)
 
 
+class SettingsForReferenceWrites(unittest.TestCase):
+    def test_each_distinct_hook_name_gets_one_pair_after_the_fixed_settings(self):
+        without_hooks = getattr(place, "without_hooks", None)
+        self.assertTrue(callable(without_hooks))
+        given = place.git_environment("/bin")
+        before = given.copy()
+        names = ["a b", "a.b", "a=b", 'a"b', "a\\b", "a\tb", "a\rb", "", "a\udcffb"]
+        count = int(given["GIT_CONFIG_COUNT"])
+        expected = {**given, "GIT_CONFIG_COUNT": str(count + len(names))}
+        for index, name in enumerate(names, count):
+            expected[f"GIT_CONFIG_KEY_{index}"] = f"hook.{name}.enabled"
+            expected[f"GIT_CONFIG_VALUE_{index}"] = "false"
+        self.assertEqual(without_hooks(given, [*names, names[0], ""]), expected)
+        empty = without_hooks(given, [])
+        self.assertEqual(empty, before)
+        self.assertIsNot(empty, given)
+        self.assertEqual(given, before)
+
+    def test_the_time_left_for_hook_listings_is_never_below_zero_seconds(self):
+        time_left = getattr(place, "freeze_time_left", None)
+        self.assertTrue(callable(time_left))
+        for taken, left in ((0, 8), (3, 5), (8, 0), (9, 0)):
+            with self.subTest(taken_seconds=taken):
+                self.assertEqual(time_left(8, taken), left)
+
+
 if __name__ == "__main__":
     unittest.main()
