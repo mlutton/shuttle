@@ -301,7 +301,7 @@ def event_facts(environ: dict[str, str]) -> dict[str, str]:
 
 
 def log_line(facts: Facts) -> str:
-    """One line for the job log (the report itself goes to the summary and the artifact)."""
+    """One line for the job log."""
     return (
         f"report: {len(facts.tests)} tests run in {facts.total_seconds:.3f} s under coverage "
         f"(Python {facts.python})"
