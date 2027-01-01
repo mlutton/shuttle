@@ -390,6 +390,8 @@ class TheDataAndTheDrivers(unittest.TestCase):
         )
         cannot = [(name, driver) for name, driver in table.DRIVERS.items() if not driver.RESUMES]
         for (name, driver), (function, arguments) in itertools.product(cannot, calls):
+            if function == "call_reply" and driver.REPLY_IN_OUTPUT:
+                continue
             with self.subTest(driver=name, function=function), self.assertRaises(RuntimeError):
                 getattr(driver, function)(*arguments)
 
@@ -474,3 +476,23 @@ class TheDataAndTheDrivers(unittest.TestCase):
 
     def test_the_closing_limit_is_one_fixed_number(self):
         self.assertGreater(fixed.CLOSING_LIMIT_SECONDS, 0)
+
+
+class ReplyFromOutput(unittest.TestCase):
+    def test_only_a_whole_saved_reply_is_kept(self):
+        for launched, stopped, look, found, saved, expected in (
+            (True, True, "file", "replied", True, "copy"),
+            (True, True, "file", "none", False, "none"),
+            (True, True, "file", "unreadable", False, "cannot tell"),
+            (True, True, "file", "replied", False, "cannot tell"),
+            (True, True, "file", None, False, "cannot tell"),
+            (True, True, "link", None, False, "cannot tell"),
+            (True, False, "file", "replied", True, "cannot tell"),
+            (False, False, "unlooked", None, False, "none"),
+        ):
+            with self.subTest(
+                launched=launched, stopped=stopped, look=look, found=found, saved=saved
+            ):
+                self.assertEqual(
+                    parts.output_reply_to_keep(launched, stopped, look, found, saved), expected
+                )

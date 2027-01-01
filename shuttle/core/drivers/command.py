@@ -34,6 +34,7 @@ STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
 # The command has no session to ask again: a run on it is one call, whatever its kind.
 RESUMES = False
+REPLY_IN_OUTPUT = False
 # The file of the words a resuming driver's tool is sent (setup and closing text); this one has none.
 WORDING = ""
 

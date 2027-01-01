@@ -104,6 +104,8 @@ class DriverFacts(TypedDict):
     login_found: bool  # whether the name `login_path` gave is there; the login is never opened
     network: bool | None  # the document's standard settings; None when it gave none
     changes_allowed: bool | None
+    names_environment: NotRequired[bool]
+    names_references: NotRequired[bool]
     kind: str  # as the document gives it
     memory_limit_bytes: int | None  # None when the document names no cap
 
@@ -168,15 +170,15 @@ class Observed(TypedDict):
 # final message is the statement.
 StatementArrival = Literal["file", "reply"]
 SetupAction = Literal["copy", "leave_out", "write", "writable", "variable"]
-SetupStepKind = Literal["folder", "copy", "write", "writable"]
+SetupStepKind = Literal["folder", "copy", "write", "writable", "read_variable"]
 
 
 class SetupRequest(TypedDict, total=False):
     """One thing a driver asks of the run area (shuttle.core.run_area). `action` says which; the
     other fields are those that action reads: `name` (the path made, or acted on, inside the
     area), `source` (the absolute path a copy comes from), `text` (a written file's),
-    and for a variable, `variable` with either `value` or `in_run_area` (the name whose path is
-    the value). A copy may be `optional`."""
+    and for a variable, `variable` with `value`, `in_run_area` (the name whose path is
+    the value), or `from_file` (the path of the file holding the value). A copy may be `optional`."""
 
     action: SetupAction
     name: str
@@ -185,6 +187,8 @@ class SetupRequest(TypedDict, total=False):
     variable: str
     value: str
     in_run_area: str
+    from_file: str
+    check_after_run: bool
     optional: bool  # a copy only: left out, not an error, when its source is not there
     follow: bool  # a copy only: the source may be a link, and the file it leads to is copied
 
@@ -193,6 +197,8 @@ class SetupStep(TypedDict, total=False):
     """What the shell does for one request, with every path whole."""
 
     do: SetupStepKind
+    variable: str
+    check_after_run: bool
     source: str
     target: str
     leave_out: list[str]  # for a copy: names relative to the source
@@ -540,6 +546,10 @@ class RunState(TypedDict, total=False):
     run_area: str  # the run's own folder, once made
     statement_parent: str  # what the statement location's parent folder resolved to at the start
     setup_variables: dict[str, str]  # what the driver's setup passes to the executor
+    checked_file: tuple[str, bytes]
+    reply_work: str
+    stdout_reply: str
+    output_reply_to_keep: str
     executor_duration: float
     # what the instruction call left, kept before the closing call starts (a run of two calls)
     instruction_call_kept: StepResult
@@ -645,6 +655,10 @@ class NotARegularFile(OSError):
     class, so the shell can tell "not a file" from a look that failed."""
 
 
+class ReadLines(Protocol):
+    def __call__(self, path: str, limit: int, follow: bool = True, /) -> Iterator[Line]: ...
+
+
 @dataclass(frozen=True, slots=True)
 class FileOperations:
     """Files, by name. Text is UTF-8."""
@@ -660,7 +674,9 @@ class FileOperations:
     # `limit` of them, and whether it was cut: a longer line gives its first `limit` bytes and
     # True, and the rest of it is skipped, never held. A file that ends without a line end gives
     # its last line as it is; an empty file gives none. Raises, when called, as `read` does
-    read_lines: Callable[[str, int], Iterator[tuple[bytes, bool]]]
+    read_lines: ReadLines
+    # read_bounded: (name, maximum bytes to return, follow the final name)
+    read_bounded: Callable[[str, int, bool], bytes]
     exists: Callable[[str], bool]  # a name is there, even if it leads nowhere
     # The name is a folder, or a link that leads to one; looks, never opens or lists. False for
     # a name that is not there, for a file and for a link that leads nowhere

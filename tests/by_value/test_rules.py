@@ -586,6 +586,7 @@ RESERVED_CALLS = frozenset({"subprocess_exec", "subprocess_shell"})
 REVIEWED_REHEARSAL = frozenset(
     {
         "caller_environment",
+        "claude_tool",
         "contract",
         "driver_fixtures",
         "pi_tool",
@@ -2310,11 +2311,11 @@ class TestNoByValueProcess(unittest.TestCase):
             with self.subTest(phrase):
                 self.assertIn(phrase, doc.replace("Computed", "computed"))
 
-    def test_the_reviewed_rehearsal_modules_are_the_nine_the_by_value_tests_use(self):
-        nine = ["caller_environment", "contract", "driver_fixtures", "pi_tool", "published_samples"]
-        nine += ["receipts", "scene", "simulated_world", "statements"]
-        self.assertEqual(sorted(REVIEWED_REHEARSAL), sorted(nine))
-        for name in nine:
+    def test_the_reviewed_rehearsal_modules_are_the_ones_the_by_value_tests_use(self):
+        modules = ["caller_environment", "claude_tool", "contract", "driver_fixtures", "pi_tool"]
+        modules += ["published_samples", "receipts", "scene", "simulated_world", "statements"]
+        self.assertEqual(sorted(REVIEWED_REHEARSAL), sorted(modules))
+        for name in modules:
             folder = os.path.join(ROOT, "tests", "rehearsal")
             with self.subTest(name):
                 self.assertTrue(

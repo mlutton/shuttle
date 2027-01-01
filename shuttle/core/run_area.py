@@ -9,10 +9,10 @@ steps it becomes), found by name in `ACTIONS`. The rules that hold between reque
 `plan`, which calls the blocks.
 
 The area also holds the executor's own home and temporary folders (`home` and `tmp`, made first,
-empty): the box binds `tmp` as the executor's `/tmp` and points `HOME` at `home`, so a driver puts
-what its tool needs from the caller (a login, a settings file) under `home` by copy, and all of it
-goes when the area does. Nothing is shared by link: the box hides the caller's own folders, so a
-link to one would lead nowhere inside it, and a copy cannot write back to the original.
+empty): the box binds `tmp` as the executor's `/tmp` and points `HOME` at `home`. Files a driver
+copies under `home` go when the area does. A variable read from a file needs no copy. Nothing
+is shared by link: the box hides the caller's own folders, so a link to one would lead nowhere
+inside it, and a copy cannot write back to the original.
 
 Why the refusals are what they are: a name is plain and relative so nothing a request names can
 be outside the area; a source is only handed on, never split or quoted.
@@ -22,8 +22,8 @@ import re
 from collections.abc import Sequence
 from typing import Literal, cast
 
-from shuttle.core import boundary, fixed
-from shuttle.core.shapes import SetupAction, SetupPlan, SetupRequest, SetupStep
+from shuttle.core import boundary, fixed, pairs
+from shuttle.core.shapes import Pair, SetupAction, SetupPlan, SetupRequest, SetupStep
 
 # The run area's name: this prefix, then the run's own part of its scope names (the id of its
 # request record), so a later run that finds the folder can ask whether a scope of that run is
@@ -62,6 +62,8 @@ _NAME = re.compile(f"{_PART}(?:/{_PART})*")
 # how a program starts (the dynamic loader's): no request may pass one.
 _OWN_VARIABLES = ("PATH", *boundary.BUS_VARIABLES)
 _LOADER_PREFIX = "LD_"
+VARIABLE_LIMIT_BYTES = 4096
+VARIABLE_READ_BYTES = VARIABLE_LIMIT_BYTES + 2
 
 
 def area_name(run_part: str) -> str:
@@ -81,6 +83,31 @@ def valid_name(name: object) -> bool:
 
 def valid_source(source: object) -> bool:
     return isinstance(source, str) and source.startswith("/") and "\0" not in source
+
+
+def variable_from_file(data: bytes) -> str | None:
+    line = data.removesuffix(b"\n")
+    if (
+        not 0 < len(line) <= VARIABLE_LIMIT_BYTES
+        or line.startswith(b"{")
+        or any(not 32 <= byte <= 126 for byte in line)
+    ):
+        return None
+    return line.decode("ascii")
+
+
+def variable_file_problem(source: str) -> str:
+    return (
+        f"setup could not read a variable from {source!r}; give a readable regular file "
+        f"holding one line of 1 to {VARIABLE_LIMIT_BYTES} bytes of printable ASCII "
+        "that does not start with '{'; nothing was launched"
+    )
+
+
+def checked_file_changed(seen_empty: bool, look: str, expected: bytes, read: bytes | None) -> Pair:
+    if not seen_empty or look == "unlooked" or (look == "file" and read is None):
+        return pairs.cannot_tell()
+    return pairs.value(look != "file" or read != expected)
 
 
 def _under(name: str, folder: str) -> bool:
@@ -269,10 +296,10 @@ class _Write(_Action):
 
     def steps(self, request: SetupRequest, area: str, leave_out: Sequence[str]) -> list[SetupStep]:
         name = request["name"]
-        return [
-            *_folder_above(name, area),
-            {"do": "write", "target": _inside(area, name), "text": request["text"]},
-        ]
+        write: SetupStep = {"do": "write", "target": _inside(area, name), "text": request["text"]}
+        if request.get("check_after_run"):
+            write["check_after_run"] = True
+        return [*_folder_above(name, area), write]
 
 
 class _Writable(_Action):
@@ -295,19 +322,35 @@ class _Variable(_Action):
             or name.startswith(_LOADER_PREFIX)
         ):
             return f"setup request {index + 1} (variable): the variable's name is not usable"
-        if ("value" in request) == ("in_run_area" in request):
-            return (
-                f"setup request {index + 1} (variable): give exactly one of value and in_run_area"
-            )
+        if sum(field in request for field in ("value", "in_run_area", "from_file")) != 1:
+            return f"setup request {index + 1} (variable): give exactly one of value, in_run_area and from_file"
         if "value" in request and not isinstance(request["value"], str):
             return f"setup request {index + 1} (variable): value is not text"
+        if "from_file" in request and not valid_source(request["from_file"]):
+            return f"setup request {index + 1} (variable): from_file is not an absolute path"
         if "in_run_area" in request:
             return _name_problem(index, request, "in_run_area")
         return None
 
     def variables(self, request: SetupRequest, area: str) -> dict[str, str]:
+        if "from_file" in request:
+            return {}
         value = request.get("value") or _inside(area, request.get("in_run_area", ""))
         return {request["variable"]: value}
+
+    def steps(self, request: SetupRequest, area: str, leave_out: Sequence[str]) -> list[SetupStep]:
+        if "from_file" not in request:
+            return []
+        return [
+            {
+                "do": "read_variable",
+                "source": request["from_file"],
+                "variable": request["variable"],
+            }
+        ]
+
+    def required_source(self, request: SetupRequest) -> str | None:
+        return request.get("from_file")
 
 
 # From an action's name to its block. A new action also needs its name in `SetupAction` and its
@@ -389,9 +432,11 @@ def _one(
     block = ACTIONS[request["action"]]
     if block.role == "passes":
         passed = block.variables(request, area)
-        if passed.keys() & variables.keys():
+        name = request["variable"]
+        if name in variables or any(step.get("variable") == name for step in steps):
             return f"setup request {index + 1}: the variable is passed twice"
         variables.update(passed)
+        steps.extend(block.steps(request, area, leave_out))
         return None
     if block.role == "edits":
         problem = _writable_problem(index, request, made)
@@ -437,10 +482,14 @@ def refusal(requests: Sequence[SetupRequest]) -> str | None:
 
 
 def followed_sources(requests: Sequence[SetupRequest]) -> list[str]:
-    """The sources of copies that follow a link: the shell resolves each before it looks at it
-    or copies it, so a file kept elsewhere and linked to (a dotfile manager's) is copied as it
-    would be without the link."""
-    return [r["source"] for r in requests if r.get("action") == "copy" and r.get("follow")]
+    """The sources that are followed for copying or for reading a variable, so the check
+    refuses a link that leads nowhere the same way the setup does."""
+    return [
+        r["from_file"] if r["action"] == "variable" else r["source"]
+        for r in requests
+        if (r["action"] == "copy" and r.get("follow"))
+        or (r["action"] == "variable" and "from_file" in r)
+    ]
 
 
 def required_sources(requests: Sequence[SetupRequest]) -> list[str]:

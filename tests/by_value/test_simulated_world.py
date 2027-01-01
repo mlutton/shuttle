@@ -23,6 +23,7 @@ OPTION = "--expand-environment=no"  # the scope tool's own text, not read from t
 # How to call each operation: its arguments (None: the handle `start` returned, the first).
 CALLS = {
     "files.read": ("/f",),
+    "files.read_bounded": ("/f", 5, True),
     "files.read_lines": ("/f", 5),
     "files.exists": ("/f",),
     "files.write_new": ("/f", "text"),

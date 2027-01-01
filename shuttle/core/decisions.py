@@ -721,6 +721,8 @@ def driver_facts(raw: Mapping[str, Any], tool_found: bool, login_found: bool) ->
         "changes_allowed": changes,
         "kind": raw["kind"],
         "memory_limit_bytes": raw.get("memory_limit_bytes"),
+        "names_environment": bool(raw.get("environment")),
+        "names_references": bool(raw.get("references")),
     }
 
 

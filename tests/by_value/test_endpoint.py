@@ -72,7 +72,7 @@ class EndpointSettings(unittest.TestCase):
 
     def test_the_setting_starts_with_the_new_input_version(self):
         drivers = ((command, COMMAND), (pi, PI))
-        for (driver, settings), version in itertools.product(drivers, range(2, 7)):
+        for (driver, settings), version in itertools.product(drivers, range(2, 8)):
             with self.subTest(driver=driver.NAME, version=version):
                 doc = scene.document(
                     format_version=version,
@@ -84,7 +84,7 @@ class EndpointSettings(unittest.TestCase):
                 refusal = decisions.validate_document(doc)["refusal"]
                 self.assertEqual(
                     None if refusal is None else refusal["reason"],
-                    "unknown_setting" if version < 6 else None,
+                    "unknown_setting" if version < 7 else None,
                 )
         unchanged = scene.document(format_version=5)
         self.assertIsNone(decisions.validate_document(unchanged)["refusal"])
@@ -151,9 +151,11 @@ class EndpointLaunch(unittest.TestCase):
             "-p",
             "TimeoutStopSec=3s",
             "--",
+            "setsid",
             "bwrap",
             "--unshare-pid",
             "--die-with-parent",
+            "--new-session",
             "--json-status-fd",
             "3",
             *boundary.box_arguments(REACH),

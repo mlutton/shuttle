@@ -7,7 +7,7 @@ from shuttle.core import decisions as core
 from shuttle.core import fixed
 
 GOOD = {
-    "format_version": 6,
+    "format_version": 7,
     "request_id": "req-1",
     "records_location": "/some/records",
     "thread": "t-1",
@@ -79,7 +79,7 @@ class ValidateDocument(unittest.TestCase):
         no_args = copy.deepcopy(GOOD)
         del no_args["executor"]["settings"]["arguments"]
         other_executor = copy.deepcopy(GOOD)
-        other_executor["executor"]["name"] = "claude"
+        other_executor["executor"]["name"] = "other-tool"
         cases = [
             ("unknown field", with_change(surprise=1), "unknown_field"),
             ("other version", with_change(format_version=1), "unknown_format_version"),

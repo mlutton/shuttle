@@ -13,5 +13,5 @@
     "executor_name": "command",
     "record_version": 22
   },
-  "input": "{\"format_version\": 6, \"request_id\": \"inj-1\", \"records_location\": \"/records\", \"place\": \"/place\", \"thread\": \"t\", \"round\": 1, \"kind\": \"plain\", \"time_limit_seconds\": 30, \"executor\": {\"name\": \"command\", \"settings\": {\"command\": \"tool\", \"arguments\": []}}, \"destination\": {\"kind\": \"branch\", \"branch\": \"work\"}}"
+  "input": "{\"format_version\": 7, \"request_id\": \"inj-1\", \"records_location\": \"/records\", \"place\": \"/place\", \"thread\": \"t\", \"round\": 1, \"kind\": \"plain\", \"time_limit_seconds\": 30, \"executor\": {\"name\": \"command\", \"settings\": {\"command\": \"tool\", \"arguments\": []}}, \"destination\": {\"kind\": \"branch\", \"branch\": \"work\"}}"
 }

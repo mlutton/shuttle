@@ -33,6 +33,7 @@ def remove(state: RunState) -> StepResult:
         state.pop("setup_work", None),
         state.pop("instruction_work", None),
         state.pop("closing_work", None),
+        state.pop("reply_work", None),
     ]
     finished, result, seconds = bounded.within(
         state["world"], "tear_down", lambda world: _remove_all(world, area, held, works)

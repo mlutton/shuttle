@@ -42,6 +42,7 @@ from shuttle.core.shapes import (
     HeaderSource,
     Operations,
     OutputFiles,
+    Pair,
     Receipt,
     RunState,
     SavedOutput,
@@ -368,17 +369,18 @@ def run_gates_failed(name: str, error: BaseException, state: RunState) -> None:
 def step_observe(state: RunState) -> None:
     """Ask the driver what the tool left. A final message that is the statement is noted where
     the tool left it, for the step that keeps it: nothing is written in the run area."""
-    world, raw = state["world"], state["raw"]
+    raw = state["raw"]
     driver = the_driver.of(raw)
-    area = state.get("run_area")
     record = session_record.of(state)[1] or None
     files, in_area = the_driver.instruction_files(state)
-    if not in_area:
+    if driver.REPLY_IN_OUTPUT:
+        _keep_reply_from_area(state, files.get("standard_output"))
+    elif not in_area:
         _keep_the_instruction_reply(state, files)
     if the_driver.instruction_reply_unknown(state):
         # a reply not known whole is not handed to the driver, so `waiting_question` reads "cannot tell"
         files = cast(OutputFiles, {k: v for k, v in files.items() if k != "last_message"})
-    saved = the_driver.saved_output(world, driver, area, record, files, in_area) if area else None
+    saved = the_driver.saved_instruction_output(state, files, record, in_area)
     no_output: SavedOutput = {"events": None, "last_message": None, "session_record": None}
     observed = driver.observe(raw["executor"]["settings"], saved or no_output)
     named = observed["group"]["session_id"]  # what the stream said, for the merge below
@@ -387,6 +389,8 @@ def step_observe(state: RunState) -> None:
         observed["group"] = driver.observe(raw["executor"]["settings"], no_output)["group"]
     # The driver reads what the tool left; whether it made commits is Shuttle's to see in the place.
     observed["group"]["tool_made_own_commits"] = own_commits.after(state)
+    if "checked_file" in state:
+        observed["group"]["changed_self_loaded_file"] = _check_loaded_file(state)
     state["executor_driver_observations"] = observed["group"]
     state["session_ids"] = observed["session_ids"]
     state["length_stops"] = observed["length_stops"]
@@ -398,19 +402,69 @@ def step_observe(state: RunState) -> None:
             setup_id,
             named["value"] if named["state"] == fixed.VALUE else None,
         )
-    reply = files.get("last_message") if in_area else None
-    if reply and area:
+    _note_statement_source(state, files, in_area, observed["reply_given"])
+    quota_save.save(state, observed["group"])
+    state["observe_finished"] = True
+
+
+def _note_statement_source(state: RunState, files: OutputFiles, in_area: bool, given: bool) -> None:
+    area = state.get("run_area")
+    world, raw = state["world"], state["raw"]
+    driver = the_driver.of(raw)
+    reply = state.get("stdout_reply") or files.get("last_message")
+    if in_area and reply and area:
         inner = run_area.statement_path(area)
         if decisions.copy_reply_to_statement(
             driver.STATEMENT,
             raw.get("statement_location") is not None,
             world.files.exists(inner),
-            observed["reply_given"] and inside_area.look(world, area, reply) == "file",
+            # a reply read from the output is in a private folder, not in the run area
+            reply == state.get("stdout_reply")
+            or (given and inside_area.look(world, area, reply) == "file"),
             launch_executor.statement_flow(state) == parts.CLOSING_CALL,
         ):
             state["statement_source"] = reply
-    quota_save.save(state, observed["group"])
-    state["observe_finished"] = True
+
+
+def _check_loaded_file(state: RunState) -> Pair:
+    path, expected = state["checked_file"]
+    seen_empty = decisions.stop_is_confirmed(state["facts"])
+    world = state["world"]
+    look = inside_area.look(world, state["run_area"], path) if seen_empty else inside_area.UNLOOKED
+    data = None
+    if look == "file":
+        with contextlib.suppress(OSError):
+            data = world.files.read_bounded(path, len(expected) + 1, False)
+    return run_area.checked_file_changed(seen_empty, look, expected, data)
+
+
+def _write_private_reply(state: RunState, text: str) -> None:
+    folder = state.get("reply_work")
+    if folder is not None:
+        reply = parts.reply_path(folder)
+        state["world"].files.write_new(reply, text)
+        state["stdout_reply"] = reply
+
+
+def _keep_reply_from_area(state: RunState, output: str | None) -> None:
+    facts = state["facts"]
+    launched = facts.get("launch") == "ok"
+    seen_empty = decisions.stop_is_confirmed(facts)
+    world = state["world"]
+    look = inside_area.UNLOOKED
+    found = text = None
+    if launched and seen_empty and output is not None:
+        look = inside_area.look(world, state["run_area"], output)
+    if look == "file" and output is not None:
+        with contextlib.suppress(OSError):
+            found, text = the_driver.of(state["raw"]).call_reply(
+                world.files.read_lines(output, the_driver.LINE_LIMIT, False)
+            )
+            if found == "replied" and text is not None:
+                _write_private_reply(state, text)
+    state["output_reply_to_keep"] = parts.output_reply_to_keep(
+        launched, seen_empty, look, found, "stdout_reply" in state
+    )
 
 
 def _keep_the_instruction_reply(state: RunState, files: OutputFiles) -> None:

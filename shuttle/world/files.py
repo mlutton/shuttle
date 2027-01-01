@@ -63,7 +63,7 @@ def _must_be_regular(mode: int, path: str) -> None:
         raise NotARegularFile(errno.EINVAL, "not a regular file", path)
 
 
-def _open_regular(path: str, follow: bool) -> tuple[BinaryIO, int]:
+def _open_regular(path: str, follow: bool, buffering: int = -1) -> tuple[BinaryIO, int]:
     """The file opened for reading, and its size now. Looks first (so a device is not opened),
     opens without waiting (so a pipe nobody writes does not block), without following a link
     unless `follow`, and looks again at what was opened: a name swapped in between is caught."""
@@ -78,7 +78,7 @@ def _open_regular(path: str, follow: bool) -> tuple[BinaryIO, int]:
     try:
         seen = os.fstat(descriptor)
         _must_be_regular(seen.st_mode, path)
-        return os.fdopen(descriptor, "rb"), seen.st_size
+        return os.fdopen(descriptor, "rb", buffering=buffering), seen.st_size
     except BaseException:
         os.close(descriptor)
         raise
@@ -88,6 +88,18 @@ def read(path: str) -> bytes:
     source, _ = _open_regular(path, follow=True)
     with source:
         return source.read()
+
+
+def read_bounded(path: str, limit: int, follow: bool) -> bytes:
+    source, _ = _open_regular(path, follow, buffering=0)
+    data = bytearray()
+    with source:
+        while len(data) < limit:
+            chunk = source.read(limit - len(data))
+            if not chunk:
+                break
+            data.extend(chunk)
+    return bytes(data)
 
 
 def _lines(source: BinaryIO, limit: int) -> Iterator[tuple[bytes, bool]]:
@@ -104,8 +116,8 @@ def _lines(source: BinaryIO, limit: int) -> Iterator[tuple[bytes, bool]]:
                 chunk = source.readline(_BLOCK)
 
 
-def read_lines(path: str, limit: int) -> Iterator[tuple[bytes, bool]]:
-    source, _ = _open_regular(path, follow=True)
+def read_lines(path: str, limit: int, follow: bool = True) -> Iterator[tuple[bytes, bool]]:
+    source, _ = _open_regular(path, follow=follow)
     return _lines(source, limit)
 
 
@@ -555,6 +567,7 @@ def release_held(path: str) -> None:
 FILES = FileOperations(
     follow=follow,
     read=read,
+    read_bounded=read_bounded,
     read_lines=read_lines,
     exists=exists,
     is_folder=is_folder,
