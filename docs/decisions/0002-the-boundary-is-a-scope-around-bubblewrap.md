@@ -101,3 +101,7 @@ Route: a correction, as `docs/decisions/README.md` describes one (a pull request
 ## Amendment: the stop and status forms are built
 
 Written 2026-12-26; no code changed. The status line and the Consequences say the stop and status forms are not built, which was true of `main` at `71aa930`. Both are built since: `python3 -m shuttle stop` writes a stop record that the run looks for, and `python3 -m shuttle status` answers for one run ([0009](0009-a-run-holds-a-liveness-file-in-the-records-folder.md)); the [records guide](../records.md#the-records) describes both. The earlier wording is kept. A correction, as `docs/decisions/README.md` describes one, which the maintainers are to carry back to their notes.
+
+## Amendment: a box call has sessions of its own
+
+Decided and built 2026-12-31. The scope runs `setsid`, which starts `bwrap`, and `bwrap` is given `--new-session`: a box call has no controlling terminal and is outside Shuttle's session, and the boxed program is outside the host `bwrap`'s process group. Both commands that start the box exec in place, so `bwrap` stays the process Shuttle started and `--die-with-parent` holds. What a caller sees is in the [boundary guide](../boundary.md#how-a-scope-ends). A gate and a freeze have no box and their commands are as they were. The machine needs `setsid` (util-linux) besides what the Consequences list; without it the run ends "could not start" with reason `launch_failed`.
