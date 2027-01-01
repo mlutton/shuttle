@@ -68,6 +68,15 @@ time.sleep(30)
 """
 
 
+def cmdline(pid):
+    """The command line of the process `pid`, empty when it has ended."""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+
 class OwnSession(real_run.RealRun):
     def start_apart(self, doc, terminal=None, shell=False, variables=None):
         """The command in a session of its own, under the harness's limits; with `terminal` (the
@@ -186,6 +195,14 @@ class NothingIsLeft(OwnSession):
         pipe_wait.read_until_closed(up)
         return proc
 
+    def handles_of(self, marker):
+        """A handle on each process that carries `marker`, to block on until it has ended."""
+        found = []
+        for name in os.listdir("/proc"):
+            if name.isdigit() and int(name) != os.getpid() and marker.encode() in cmdline(name):
+                found.append(os.pidfd_open(int(name)))
+        return found
+
     def test_unchanged_after_a_time_limit(self):
         proc = self.started(limit=10)
         _, lines, err = self.finish(proc)
@@ -201,16 +218,7 @@ class NothingIsLeft(OwnSession):
 
     def test_unchanged_after_a_sigkill_of_shuttles_group(self):
         proc = self.started()
-        handles = []
-        for name in os.listdir("/proc"):
-            if not name.isdigit():
-                continue
-            try:
-                with open(f"/proc/{name}/cmdline", "rb") as f:
-                    if self.mark.encode() in f.read() and int(name) != os.getpid():
-                        handles.append(os.pidfd_open(int(name)))
-            except OSError:
-                continue
+        handles = self.handles_of(self.mark)
         # the boxed program and its child, both carrying the marker
         self.assertGreaterEqual(len(handles), 2)
         os.killpg(proc.pid, signal.SIGKILL)
