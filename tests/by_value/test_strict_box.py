@@ -1,8 +1,6 @@
 """By value: a strict box, from the input document to the receipt.
 
-A document's `box` is checked as a word, then against the machine (a trial, `try_strict_box`) and
-the driver, then goes to the box as bubblewrap's options; `execution.box` says which box the
-instruction call was given. The real runs are tests/boundary/test_strict_box.py.
+The real runs are tests/boundary/test_strict_box.py.
 """
 
 import importlib
@@ -116,7 +114,7 @@ class TheStrictBoxIsTheOrdinaryOnePlusThreeOptions(unittest.TestCase):
             scenes.run_in(world)
             (argv,) = launched_argv(world)
             runs[name] = argv[argv.index("bwrap") :]
-        # each run has its own report descriptor and area, so compare what differs only
+        # each run has its own report descriptor and area, so no two commands are equal in full
         self.assertEqual(len(runs["unnamed"]), len(runs["ordinary"]))
         self.assertFalse(set(OPTIONS) & set(runs["unnamed"]))
         self.assertFalse(set(OPTIONS) & set(runs["ordinary"]))

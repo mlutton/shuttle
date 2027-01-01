@@ -108,7 +108,7 @@ class DriverFacts(TypedDict):
     names_references: NotRequired[bool]
     kind: str  # as the document gives it
     memory_limit_bytes: int | None  # None when the document names no cap
-    strict_box: NotRequired[bool]  # the document asks for `box: "strict"`
+    strict_box: NotRequired[bool]
 
 
 class LaunchContext(TypedDict):
@@ -462,8 +462,8 @@ class ReceiptFacts(TypedDict):
     # by a form that launches nothing
     start_returned: NotRequired[bool]
     end_read: NotRequired[bool]
-    # what says which box ran (`execution.box`): the launch fact; whether bubblewrap's report, once
-    # read, said the box was forked (None when the report was not read); and what was asked
+    # for `execution.box`. `child_reported` is whether bubblewrap's report, once read, said the box
+    # was forked; None when the report was not read
     launch: NotRequired[object]
     child_reported: NotRequired[bool | None]
     strict_box: NotRequired[bool]

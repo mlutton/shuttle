@@ -173,12 +173,12 @@ class Reach(Shown):
     tmp: str
     place_writable: bool
     records: str
-    strict_box: bool  # the document asked for `box: "strict"` (`STRICT_BOX_OPTIONS`)
+    strict_box: bool
 
 
 # What a strict box adds: a user namespace of its own, in which no further one can be made.
-# bubblewrap fails before it executes the program when that did not take hold. The one list: the
-# launch takes it from here, and so does the trial of a machine (`STRICT_BOX_TRIAL`).
+# bubblewrap fails before it executes the program when that did not take hold. One list, so that the
+# trial of a machine (`STRICT_BOX_TRIAL`) asks for what the launch asks for.
 STRICT_BOX_OPTIONS = ("--unshare-user", "--disable-userns", "--assert-userns-disabled")
 
 # The arguments of the trial that says whether a machine can make a strict box. `true` is not
@@ -196,9 +196,8 @@ STRICT_BOX_TRIAL = (
 
 
 def strict_box_held(trial_status: int | None) -> bool:
-    """Whether the trial showed that this machine makes a strict box: it ended with status 0. None
-    (it could not be run or did not answer) is not held: a machine that cannot be shown to lock a
-    box is not taken to."""
+    """Whether the trial showed that this machine makes a strict box. None (it could not be run or
+    did not answer) is not held: a machine that cannot be shown to lock a box is not taken to."""
     return trial_status == 0
 
 

@@ -1071,10 +1071,8 @@ def _program_pairs(look: ProgramLook | None) -> tuple[Pair, Pair, Pair]:
 
 
 def box_that_ran(launch: object, started: bool, child_reported: bool | None, strict: bool) -> Pair:
-    """`execution.box`: the box the instruction call was given. "none" when there was no such call
-    or it never got its program: its start did not return, or the launch fact says so. "cannot
-    tell" when bubblewrap's report was not read, or named no child. Otherwise the box that was
-    asked for; it does not show that the program ran in it."""
+    """`execution.box`: the box the instruction call was given. It does not show that the program
+    ran in it."""
     if not started or launch != "ok":
         return pairs.none()
     if not child_reported:
