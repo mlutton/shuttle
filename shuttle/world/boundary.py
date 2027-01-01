@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import signal
 import subprocess
 import uuid
 from collections.abc import Mapping, Sequence
@@ -121,18 +122,24 @@ def try_memory_cap(
 
 
 def try_strict_box(arguments: Sequence[str], timeout: float = _ANSWER_SECONDS) -> int:
+    # no pipe is kept open, so a process left holding one cannot hold the wait past its limit
+    process = subprocess.Popen(
+        ["bwrap", *arguments],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     try:
-        # no pipe is kept open, so a process left holding one cannot hold the wait past its limit
-        done = subprocess.run(
-            ["bwrap", *arguments],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=timeout,
-        )
-    except subprocess.SubprocessError as error:
+        return process.wait(timeout)
+    except subprocess.TimeoutExpired as error:
         raise OSError(f"the trial box did not answer ({type(error).__name__})") from error
-    return done.returncode
+    finally:
+        if process.returncode is None:
+            # The whole group: --die-with-parent does not end what bwrap started on every machine.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
 
 
 BOUNDARY = BoundaryOperations(

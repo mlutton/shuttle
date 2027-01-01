@@ -171,9 +171,12 @@ class AMachineThatCannotLockIsRefused(StrictBox):
         reader = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
         self.addCleanup(os.close, reader)
         holds = (
-            "import sys, time; f = open(sys.argv[1], 'w'); f.write('x'); f.flush(); time.sleep(600)"
+            "import sys, time; f = open(sys.argv[1], 'w'); f.write('x'); f.flush(); time.sleep(90)"
         )
-        trial = [*boundary.STRICT_BOX_TRIAL[:-1], real_run.INTERPRETER, "-c", holds, pipe]
+        # Without --die-with-parent, which does not work on every machine: the end of the wait has
+        # to stop the program by itself.
+        options = [a for a in boundary.STRICT_BOX_TRIAL[:-1] if a != "--die-with-parent"]
+        trial = [*options, real_run.INTERPRETER, "-c", holds, pipe]
         with self.assertRaises(OSError):
             real_boundary.try_strict_box(trial, timeout=10)
         self.assertEqual(os.read(reader, 1), b"x")
