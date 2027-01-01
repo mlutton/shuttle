@@ -7,6 +7,7 @@ passes or fails the stage it is told to, so these tests do not run the real suit
 import concurrent.futures
 import contextlib
 import itertools
+import json
 import os
 import re
 import resource
@@ -45,11 +46,39 @@ STAND_IN = """#!/bin/sh
 # RENDEZVOUS (first or second) makes two stand-ins in two checks meet through the FIFOs FIFO_A and FIFO_B
 # after they wrote their marker and before either fails. DESCRIPTOR_LOG gets each discovery's descriptor
 # number, the mode and the path of the file on it.
+coverage=plain
+case "$1:$2:$3" in
+  -m:coverage:run) coverage=covered; shift 4 ;;
+esac
 case "$1" in *stage_tests.py) marker_fd=$2 ;; esac
 case "$*" in
   "-m ruff --version")  [ "$MISSING" = ruff ] && { echo "No module named ruff" >&2; exit 1; }; exit 0 ;;
   "-m mypy --version")  [ "$MISSING" = mypy ] && { echo "No module named mypy" >&2; exit 1; }; exit 0 ;;
   "-m coverage --version")  [ "$MISSING" = coverage ] && { echo "No module named coverage" >&2; exit 1; }; exit 0 ;;
+  "checks/report.py prepare "*)
+    case "$REPORT_PREPARE_FAIL" in
+      error) exit 1 ;;
+      empty) exit 0 ;;
+    esac
+    echo config > "$3/coverage.toml"
+    exit 0 ;;
+  "checks/report.py render "*)
+    case "$REPORT_RENDER" in
+      fail) echo partial; exit 7 ;;
+      hang) trap '' TERM; exec sleep 60 ;;
+    esac
+    for discovery in by_value command boundary; do
+      if [ ! -s "$3/$discovery.json" ]; then
+        echo "The test report could not be produced: missing records for $discovery"
+        exit 1
+      fi
+    done
+    if [ -n "$4" ]; then
+      echo "The test report could not be produced: coverage data may be incomplete after the $4 stage timed out"
+      exit 1
+    fi
+    echo "complete report"
+    exit 0 ;;
   *commitmsgs.py)       stage=commits ;;
   "-m ruff check"*)     stage=lint ;;
   "-m ruff format"*)    stage=format ;;
@@ -61,6 +90,13 @@ case "$*" in
   *fixmode.py)          echo "fix: stand-in"; exit "${FIX_EXIT:-0}" ;;
   *) echo "unexpected call: $*" >&2; exit 99 ;;
 esac
+if [ -n "$REPORT_CALLS" ]; then
+  printf '%s %s %s %s\n' "${folder:-$stage}" "$coverage"\\
+    "${SHUTTLE_CHECK_REPORT-unset}" "${SHUTTLE_CHECK_RECORDS##*/}" >> "$REPORT_CALLS"
+fi
+if [ -n "$SHUTTLE_CHECK_RECORDS" ] && { [ "${FAIL_CODE:-1}" != 124 ] || [ "$FAIL_STAGE" != "$stage" ] || [ -n "$REPORT_WHOLE_TIMEOUT" ]; }; then
+  echo "whole records" > "$SHUTTLE_CHECK_RECORDS"
+fi
 if [ "$folder" = command ] && [ -n "$BOUNDARY_READY" ]; then
   timeout 30 sh -c 'read -r ready < "$1"' sh "$BOUNDARY_READY" || exit 98
 fi
@@ -132,10 +168,10 @@ class CheckScriptTest(unittest.TestCase):
     def check(self, **env):
         return self.check_args(**env)
 
-    def check_args(self, *args, **env):
+    def check_args(self, *args, cwd=REPO, **env):
         full = {"PATH": os.environ["PATH"], "PYTHON": self.stand_in, **env}
         return subprocess.run(
-            [SCRIPT, *args], capture_output=True, text=True, env=full, cwd=REPO, timeout=60
+            [SCRIPT, *args], capture_output=True, text=True, env=full, cwd=cwd, timeout=60
         )
 
     def last_line(self, result):
@@ -160,6 +196,145 @@ class CheckScriptTest(unittest.TestCase):
                 "check: passed",
             ],
         )
+
+    def test_report_paths_and_failures_preserve_the_check_verdict(self):
+        refusal = "The test report could not be produced: "
+        rows = (
+            ("passing", {}, "complete report"),
+            ("failed tests", {"FAIL_STAGE": "tests"}, refusal + "missing records for command"),
+            ("failed real", {"FAIL_STAGE": "real"}, "complete report"),
+            (
+                "timed out",
+                {"FAIL_STAGE": "real", "FAIL_CODE": "124"},
+                refusal + "missing records for command",
+            ),
+            (
+                "timed out after recording",
+                {"FAIL_STAGE": "real", "FAIL_CODE": "124", "REPORT_WHOLE_TIMEOUT": "1"},
+                refusal + "coverage data may be incomplete after the real stage timed out",
+            ),
+            ("bad setup", {"REPORT_PREPARE_FAIL": "error"}, refusal + "coverage settings"),
+            ("setup exits early", {"REPORT_PREPARE_FAIL": "empty"}, refusal + "coverage settings"),
+            ("bad render", {"REPORT_RENDER": "fail"}, refusal + "the renderer failed"),
+            ("unwritable", {}, None),
+        )
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        scratch = os.path.join(work.name, "scratch")
+        os.mkdir(scratch)
+        for label, env, expected in rows:
+            with self.subTest(label=label):
+                destination = os.path.join(work.name, "report.md")
+                if expected is None:
+                    destination = os.path.join(work.name, "missing", "report.md")
+                plain = self.check(TMPDIR=scratch, **env)
+                result = self.check(
+                    cwd=work.name,
+                    TMPDIR=scratch,
+                    SHUTTLE_CHECK_REPORT=os.path.relpath(destination, REPO),
+                    **env,
+                )
+                self.assertEqual(
+                    (result.stdout, result.returncode), (plain.stdout, plain.returncode)
+                )
+                self.assertEqual(os.listdir(scratch), [])
+                if expected is None:
+                    self.assertIn("report.md", result.stderr)
+                    continue
+                self.assertTrue(os.path.isfile(destination), result.stderr)
+                with open(destination) as stream:
+                    lines = stream.read().splitlines()
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith(expected), lines)
+                os.remove(destination)
+
+    def test_a_report_is_removed_even_when_the_check_fails_at_lint(self):
+        with tempfile.TemporaryDirectory() as work:
+            destination = os.path.join(work, "report.md")
+            with open(destination, "w") as stream:
+                stream.write("earlier report")
+            result = self.check(SHUTTLE_CHECK_REPORT=destination, FAIL_STAGE="lint")
+            self.assertEqual(self.last_line(result), "check: failed: lint")
+            self.assertFalse(os.path.exists(destination))
+
+    def test_unchanged_behaviour_fix_and_argument_refusal_leave_existing_file_alone(self):
+        with tempfile.TemporaryDirectory() as work:
+            destination = os.path.join(work, "report.md")
+            with open(destination, "w") as stream:
+                stream.write("earlier report")
+            for argument, code in (("--fix", 0), ("unknown", 3)):
+                result = self.check_args(argument, SHUTTLE_CHECK_REPORT=destination)
+                self.assertEqual(result.returncode, code)
+                with open(destination) as stream:
+                    self.assertEqual(stream.read(), "earlier report")
+
+    def test_empty_report_request_and_a_stale_destination_that_cannot_be_removed(self):
+        with tempfile.TemporaryDirectory() as work:
+            plain = self.check()
+            for destination in ("", work):
+                result = self.check(SHUTTLE_CHECK_REPORT=destination)
+                self.assertEqual(
+                    (result.stdout, result.returncode), (plain.stdout, plain.returncode)
+                )
+                if destination:
+                    self.assertIn(work, result.stderr)
+                else:
+                    self.assertEqual(result.stderr, plain.stderr)
+                self.assertEqual(os.listdir(work), [])
+
+    def test_an_earlier_report_that_cannot_be_removed_is_said_and_then_overwritten(self):
+        if os.geteuid() == 0:
+            self.skipTest("root removes a file from a folder it may not write")
+        with tempfile.TemporaryDirectory() as work:
+            held = os.path.join(work, "held")
+            os.mkdir(held)
+            destination = os.path.join(held, "report.md")
+            with open(destination, "w") as stream:
+                stream.write("earlier report")
+            os.chmod(held, 0o500)
+            try:
+                result = self.check(SHUTTLE_CHECK_REPORT=destination)
+            finally:
+                os.chmod(held, 0o700)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("an earlier report could not be removed", result.stderr)
+            with open(destination) as stream:
+                self.assertEqual(stream.read(), "complete report\n")
+
+    def test_a_renderer_ignoring_term_is_killed_and_leaves_a_failure_line(self):
+        with tempfile.TemporaryDirectory() as work:
+            scratch = os.path.join(work, "scratch")
+            os.mkdir(scratch)
+            scripts = os.path.join(work, "checks")
+            os.mkdir(scripts)
+            script = os.path.join(scripts, "all.sh")
+            with open(SCRIPT) as original, open(script, "w") as copy:
+                copy.write(original.read().replace("REPORT_SECONDS=120", "REPORT_SECONDS=1"))
+            destination = os.path.join(work, "report.md")
+            env = {"PATH": os.environ["PATH"], "PYTHON": self.stand_in, "TMPDIR": scratch}
+            plain = subprocess.run(
+                ["sh", script], env=env, capture_output=True, text=True, timeout=10
+            )
+            try:
+                result = subprocess.run(
+                    ["sh", script],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    env={**env, "SHUTTLE_CHECK_REPORT": destination, "REPORT_RENDER": "hang"},
+                )
+            except subprocess.TimeoutExpired:
+                self.fail("the renderer outlived its report budget")
+            self.assertEqual((result.stdout, result.returncode), (plain.stdout, plain.returncode))
+            self.assertTrue(os.path.isfile(destination), result.stderr)
+            with open(destination) as stream:
+                self.assertEqual(
+                    stream.read().splitlines(),
+                    [
+                        "The test report could not be produced: rendering exceeded 1 seconds; see standard error."
+                    ],
+                )
+            self.assertEqual(os.listdir(scratch), [])
 
     def test_the_count_line_says_so_when_the_test_output_holds_no_count(self):
         result = self.check(NO_COUNT="1")
@@ -686,6 +861,50 @@ class SecondPassTest(unittest.TestCase):
             ],
         )
 
+    def test_coverage_only_wraps_the_three_first_pass_discoveries(self):
+        self.environment()
+        calls = os.path.join(self.root, "calls")
+        destination = os.path.join(self.root, "report.md")
+        plain = self.check(REPORT_CALLS=calls)
+        self.assertFalse(os.path.exists(destination))
+        with open(calls) as stream:
+            plain_calls = stream.read().splitlines()
+        os.remove(calls)
+        covered = self.check(REPORT_CALLS=calls, SHUTTLE_CHECK_REPORT=destination)
+        self.assertEqual((covered.stdout, covered.returncode), (plain.stdout, plain.returncode))
+        with open(calls) as stream:
+            covered_calls = stream.read().splitlines()
+        self.assertCountEqual(
+            plain_calls,
+            [
+                f"{label} plain unset "
+                for label in (
+                    "commits",
+                    "lint",
+                    "format",
+                    "types",
+                    "tests",
+                    "command",
+                    "boundary",
+                    "tests",
+                )
+            ],
+        )
+        self.assertCountEqual(
+            covered_calls,
+            [
+                "commits plain unset ",
+                "lint plain unset ",
+                "format plain unset ",
+                "types plain unset ",
+                "tests covered unset by_value.json",
+                "tests plain unset ",
+                "command covered unset command.json",
+                "boundary covered unset boundary.json",
+            ],
+        )
+        self.assertTrue(os.path.isfile(destination), covered.stderr)
+
     def test_unchanged_behaviour_a_warm_environment_does_not_call_uv(self):
         self.environment()
         self.check()
@@ -991,6 +1210,41 @@ class StageTestsTest(unittest.TestCase):
 
         code, _, err = self.run_through(preexec_fn=ignore_signals)
         self.assertEqual(code, 0, err)
+
+    def test_a_skip_reason_that_is_not_text_is_recorded_and_the_suite_still_passes(self):
+        self.add(
+            "test_odd_reason.py",
+            "import unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    @unittest.skip(ValueError('odd reason'))\n"
+            "    def test_skipped(self):\n"
+            "        pass\n",
+        )
+        records = os.path.join(self.root, "records.json")
+        code, _, err = self.run_through(SHUTTLE_CHECK_RECORDS=records)
+        self.assertEqual(code, 0, err)
+        with open(records) as f:
+            self.assertEqual(json.load(f)["tests"][0]["reason"], "odd reason")
+
+    def test_records_that_cannot_be_written_leave_the_suites_verdict(self):
+        passing = (
+            "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+        )
+        rows = (
+            ("the path", passing, os.path.join(self.root, "missing", "records.json")),
+            (
+                "the writer",
+                "import json\njson.dump = None\n" + passing,
+                os.path.join(self.root, "records.json"),
+            ),
+        )
+        for label, suite, records in rows:
+            with self.subTest(label=label):
+                self.add("test_plain.py", suite)
+                code, _, err = self.run_through(SHUTTLE_CHECK_RECORDS=records)
+                self.assertEqual(code, 0, err)
+                self.assertIn("could not write test records", err)
+                self.assertNotIn("Traceback", err)
 
     def test_it_holds_each_tests_whole_line_while_it_runs_and_nothing_after_it_stops(self):
         self.add("test_observers.py", OBSERVERS)

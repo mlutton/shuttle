@@ -21,7 +21,6 @@ import os
 import re
 import sys
 import tempfile
-import tomllib
 import unittest
 import unittest.mock
 
@@ -622,7 +621,7 @@ class ReportTest(RowsTest):
         files = tuple(report.FileCoverage(n, 1, (1,), ()) for n in labels)
         markers = tuple(report.Marker(n, 7, n) for n in labels)
         # a test id's first dotted part is a folder, which the report prints
-        tests = tuple(report.TestRecord(f"{n}.test_x", 0.5, "skipped", n) for n in labels)
+        tests = tuple(report.TestRecord(f"{n}.test_x", 0.5, "skipped", n, n) for n in labels)
         return report.Facts(
             commit="abc123",
             command=report.COMMAND,
@@ -668,6 +667,7 @@ class ReportTest(RowsTest):
         self.each("report.render_report", NO_NUL, check)
 
     def test_coverage_config_keeps_a_root_and_a_data_file_whole_in_the_toml_file(self):
+        coverage = importlib.import_module("coverage")
         pyproject = {"tool": {"coverage": {"run": {"source": ["shuttle"], "branch": True}}}}
         with tempfile.TemporaryDirectory() as folder:
             config = os.path.join(folder, "coverage.toml")
@@ -678,14 +678,44 @@ class ReportTest(RowsTest):
                 try:  # the file the report writes, as it writes it
                     with open(config, "w", encoding="utf-8") as f:
                         f.write(text)
-                    with open(config, "rb") as f:
-                        run = tomllib.load(f)["tool"]["coverage"]["run"]
-                except (UnicodeEncodeError, tomllib.TOMLDecodeError) as error:
+                    run = coverage.Coverage(config_file=config).config
+                except (UnicodeEncodeError, coverage.CoverageException) as error:
                     return f"not a TOML file: {error}"
-                same = run["source"] == [os.path.join("/r/" + name, "shuttle")]
-                return None if same and run["data_file"] == "/d/" + name else f"changed: {run!r}"
+                same = run.source == [os.path.join("/r/" + name, "shuttle")]
+                return (
+                    None
+                    if same and run.data_file == "/d/" + name
+                    else f"changed: {run.source!r}, {run.data_file!r}"
+                )
 
             self.each("report.coverage_config", NO_NUL, check)
+
+    def test_prepare_keeps_the_project_and_scratch_paths_whole(self):
+        self.assertTrue(hasattr(report, "prepare"), "the check prepares coverage settings")
+        coverage = importlib.import_module("coverage")
+
+        def check(row):
+            label = row["name"]
+            with tempfile.TemporaryDirectory() as folder:
+                root = os.path.join(folder, "source", label)
+                scratch = os.path.join(folder, "scratch", label)
+                os.makedirs(root)
+                os.makedirs(scratch)
+                with open(os.path.join(root, "pyproject.toml"), "w", encoding="utf-8") as stream:
+                    stream.write('[tool.coverage.run]\nsource = ["shuttle"]\n')
+                if any(0xDC80 <= ord(char) <= 0xDCFF for char in label):
+                    with self.assertRaises(UnicodeEncodeError):
+                        report.prepare(root, scratch)
+                    return None
+                report.prepare(root, scratch)
+                cfg = coverage.Coverage(config_file=os.path.join(scratch, "coverage.toml")).config
+                if cfg.source != [os.path.join(root, "shuttle")] or cfg.data_file != (
+                    os.path.join(scratch, "data", ".coverage")
+                ):
+                    return f"settings changed {names.escape_name(label)}"
+                return None
+
+        self.each("report.prepare", HOLDABLE, check)
 
     def test_a_report_that_cannot_write_its_settings_ends_in_one_failure_line_and_exit_1(self):
         # the truth the coverage_config gap rests on: the write raises, main says so once

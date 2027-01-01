@@ -12,8 +12,10 @@ shown as escapes; before a test starts and after it ends the file is empty. The 
 and flushed in one step when the test starts and removed when it ends, so a process that is
 killed in between holds the whole line of the test it was in or nothing, and all.sh names a
 test only from a whole line. The file is emptied when this script starts, so a record left by an
-earlier discovery never outlives it. The script reads no file and takes no file name: all.sh owns
-the file and reads it after the stage.
+earlier discovery never outlives it. all.sh owns the marker and reads it after the stage.
+When SHUTTLE_CHECK_RECORDS is set, a completed discovery also writes its timing and outcomes
+to that path. The variable is removed before loading tests. A write failure leaves the
+unittest verdict in force.
 
 Exit codes: those of `python -m unittest` (0 every test passed, 1 a test failed or errored,
 5 no test ran); 2 the arguments or the descriptor cannot be used (one line on standard error says
@@ -27,10 +29,13 @@ import functools
 import os
 import signal
 import sys
+import time
 import unittest
+from collections.abc import Callable
 from typing import Any, TextIO
 
 from names import escape_name
+from timed_tests import RecordingResult, write_records
 
 USAGE = "usage: stage_tests.py <descriptor> unittest <arguments of unittest>"
 
@@ -67,15 +72,30 @@ class MarkerResult(unittest.TextTestResult):
         super().stopTest(test)
 
 
-def runner_class(marker: TextIO) -> type[unittest.TextTestRunner]:
+class RecordedMarkerResult(MarkerResult, RecordingResult):
+    pass
+
+
+def runner_class(
+    marker: TextIO, record: Callable[[RecordingResult], None] | None = None
+) -> type[unittest.TextTestRunner]:
     """The runner `python -m unittest` makes, whose result keeps `marker`. It is a class, not an
     instance, because unittest.main gives its warnings, verbosity and other settings only to a
     class it makes the runner from."""
 
     class MarkerRunner(unittest.TextTestRunner):
         def __init__(self, **settings: Any) -> None:
-            settings["resultclass"] = functools.partial(MarkerResult, marker=marker)
+            result = MarkerResult if record is None else RecordedMarkerResult
+            settings["resultclass"] = functools.partial(result, marker=marker)
             super().__init__(**settings)
+
+        def run(self, test: Any) -> unittest.TextTestResult:
+            if record is None:
+                return super().run(test)
+            result = super().run(test)
+            assert isinstance(result, RecordingResult)
+            record(result)
+            return result
 
     return MarkerRunner
 
@@ -101,6 +121,7 @@ def open_marker(descriptor: int) -> TextIO | None:
 
 
 def main(argv: list[str]) -> int:
+    destination = os.environ.pop("SHUTTLE_CHECK_RECORDS", "")
     parsed = parse(argv)
     if parsed is None:
         print(USAGE, file=sys.stderr)
@@ -119,12 +140,28 @@ def main(argv: list[str]) -> int:
     # Background shell jobs inherit ignored SIGINT and SIGQUIT.
     signal.signal(signal.SIGINT, signal.default_int_handler)
     signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+
+    # A discovery's wall time includes loading its tests.
+    started = time.perf_counter() if destination else 0.0
+
+    def record(result: RecordingResult) -> None:
+        seconds = time.perf_counter() - started
+        try:
+            with open(destination, "w", encoding="utf-8") as stream:
+                write_records(stream, result, seconds)
+        # Anything raised here would end the run and replace the suite's verdict.
+        except Exception as error:
+            print(
+                f"stage_tests.py: could not write test records: {escape_name(str(error))}",
+                file=sys.stderr,
+            )
+
     # unittest.main ends the run by exiting, with the code `python -m unittest` ends with.
     try:
         unittest.main(
             module=None,
             argv=["python -m unittest", *arguments],
-            testRunner=runner_class(marker),
+            testRunner=runner_class(marker, record if destination else None),
         )
     except SystemExit as ended:
         return ended.code if isinstance(ended.code, int) else 1

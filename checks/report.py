@@ -1,17 +1,13 @@
-"""The per-run report: how big and slow the suite is and which code has no test, as Markdown.
+"""Render timing, outcomes and coverage as Markdown.
 
-Usage: report.py   (run from anywhere; the project root is the folder above checks/)
-Writes the report on standard output. Nothing fails on a number in it. Exit codes: 0 the
-report was written; 1 it could not be produced (standard output is then one line saying so
-and why, whatever the cause).
-
-The suite is run once under coverage.py (checks/timed_tests.py does the timing; the coverage
-settings come from [tool.coverage] in pyproject.toml, written out with absolute paths to a
-temporary file, so child processes the tests start are measured too: `patch = subprocess`).
-Every number is printed by this run; nothing is read from a file in the tree. The data files
-live in a temporary folder that is removed afterwards.
-
-The building of the report from data is in pure functions; run() gathers the data.
+The check supplies the records from stage_tests.py and the coverage data from the same
+discoveries that decide its verdict. It and the standalone report use the same coverage
+settings, with absolute paths so child processes can contribute.
+Usage: report.py   (the standalone report; run from anywhere)
+       report.py prepare <scratch>                   (the check: write the coverage settings)
+       report.py render <scratch> <timed-out stage>  (the check: the stage is empty for none)
+The report goes to standard output. Exit codes: 0 the report or its settings were produced;
+1 the step failed, and standard output is then one line saying so and why.
 """
 
 # These scripts read files and run tools; the ban on that is for the package, not for them.
@@ -19,6 +15,7 @@ The building of the report from data is in pure functions; run() gathers the dat
 
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -27,12 +24,14 @@ import tempfile
 import tokenize
 import tomllib
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from names import escape_name, fenced
 
 COMMAND = "./checks/report.sh"
+CHECK_COMMAND = "./checks/all.sh"
 # As of 2026-11-26 the eight slowest tests are listed.
 SLOWEST = 8
 TEST_FOLDERS = ("by_value", "command", "boundary")
@@ -46,6 +45,7 @@ RUN_FROM_COPIES = (
     "checks/guards.py",
     "checks/names.py",
     "checks/report.py",
+    "checks/stage_tests.py",
     "checks/timed_tests.py",
 )
 COULD_NOT = "The test report could not be produced"
@@ -67,6 +67,7 @@ class TestRecord:
     seconds: float
     outcome: str  # passed, skipped, failed or error
     reason: str = ""
+    module: str = ""
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,8 @@ class Facts:
     markers: tuple[Marker, ...]
     failures: tuple[str, ...] = ()
     marker_problems: tuple[str, ...] = ()
+    wall_times: tuple[tuple[str, float], ...] = ()
+    fixture_skips: tuple[str, ...] = ()
 
 
 # ------------------------------------------------------------------ pure functions
@@ -136,13 +139,27 @@ def slowest(tests: tuple[TestRecord, ...], count: int = SLOWEST) -> list[TestRec
 
 def time_per_folder(tests: tuple[TestRecord, ...]) -> list[tuple[str, int, float]]:
     """(folder, tests, seconds summed over its tests) for the known folders and any other."""
-    count: dict[str, int] = {name: 0 for name in TEST_FOLDERS}
-    seconds: dict[str, float] = {name: 0.0 for name in TEST_FOLDERS}
+    return time_by(tests, lambda test: folder_of(test.id), TEST_FOLDERS)
+
+
+def time_per_file(tests: tuple[TestRecord, ...]) -> list[tuple[str, int, float]]:
+    return time_by(
+        tests,
+        lambda test: "tests/" + test.module.replace(".", "/") + ".py"
+        if test.module
+        else "(unknown file)",
+    )
+
+
+def time_by(
+    tests: tuple[TestRecord, ...], group: Callable[[TestRecord], str], initial: tuple[str, ...] = ()
+) -> list[tuple[str, int, float]]:
+    totals = {label: (0, 0.0) for label in initial}
     for test in tests:
-        name = folder_of(test.id)
-        count[name] = count.get(name, 0) + 1
-        seconds[name] = seconds.get(name, 0.0) + test.seconds
-    return [(name, count[name], seconds[name]) for name in sorted(count)]
+        label = group(test)
+        count, seconds = totals.get(label, (0, 0.0))
+        totals[label] = count + 1, seconds + test.seconds
+    return [(label, count, seconds) for label, (count, seconds) in sorted(totals.items())]
 
 
 def find_markers(path: str, source: str) -> tuple[list[Marker], list[str]]:
@@ -214,8 +231,9 @@ def coverage_config(pyproject: dict[str, Any], root: str, data_file: str) -> str
     set to a place outside the tree."""
     tables = dict(pyproject.get("tool", {}).get("coverage", {}))
     run = dict(tables.get("run", {}))
-    run["source"] = [os.path.join(root, s) for s in run.get("source", [])]
-    run["data_file"] = data_file
+    # Coverage substitutes environment variables after parsing TOML.
+    run["source"] = [os.path.join(root, s).replace("$", "$$") for s in run.get("source", [])]
+    run["data_file"] = data_file.replace("$", "$$")
     tables["run"] = run
     lines = []
     for table in sorted(tables):
@@ -283,7 +301,7 @@ def event_facts(environ: dict[str, str]) -> dict[str, str]:
 
 
 def log_line(facts: Facts) -> str:
-    """One line for the job log (the report itself goes to the summary and the artifact)."""
+    """One line for the job log."""
     return (
         f"report: {len(facts.tests)} tests run in {facts.total_seconds:.3f} s under coverage "
         f"(Python {facts.python})"
@@ -345,7 +363,11 @@ def render_report(facts: Facts) -> str:
     """The whole report as Markdown. Every name, reason and path goes into a fenced block,
     escaped to one line each, so none can close the block or start markup."""
     peak = max(facts.peak_self_kib, facts.peak_children_kib)
-    skipped = [f"{escape_name(t.id)}: {escape_name(t.reason)}" for t in facts.tests if t.reason]
+    skipped = [
+        f"{escape_name(t.id)}: {escape_name(t.reason)}"
+        for t in facts.tests
+        if t.outcome == "skipped"
+    ] + [escape_name(skip) for skip in facts.fixture_skips]
     slow = [f"{t.seconds:8.3f} s  {escape_name(t.id)}" for t in slowest(facts.tests)]
     folders = [
         f"{shown:<10}{count:>5} tests{seconds:>10.3f} s" if count else f"{shown:<10}none yet"
@@ -355,20 +377,32 @@ def render_report(facts: Facts) -> str:
         )
     ]
     copies = [f.path for f in facts.files if f.path in RUN_FROM_COPIES]
+    introduction = "Generated by this run, never checked in. Nothing fails on a number here."
+    if facts.command == COMMAND:
+        introduction += (
+            " The suite ran under coverage.py, which slows it, so times and memory are larger "
+            "than a plain `./checks/all.sh` run's."
+        )
+    times = (
+        [
+            f"- {escape_name(label)} wall time: {seconds:.3f} s."
+            for label, seconds in facts.wall_times
+        ]
+        if facts.wall_times
+        else [f"- Total time: {facts.total_seconds:.3f} s (wall time of the suite run)."]
+    )
     out = [
         "## Test report for this run",
         "",
         f"Commit: {escape_name(facts.commit)}. Command: `{facts.command}`. "
         f"Python {escape_name(facts.python)}; coverage.py {escape_name(facts.coverage)}.",
         "",
-        "Generated by this run, never checked in. Nothing fails on a number here. The suite "
-        "ran under coverage.py, which slows it, so times and memory are larger than a plain "
-        "`./checks/all.sh` run's.",
+        introduction,
         "",
         "### Tests",
         "",
         f"- {describe_outcomes(facts.tests)}.",
-        f"- Total time: {facts.total_seconds:.3f} s (wall time of the suite run).",
+        *times,
         f"- Peak memory: {peak / 1024:.1f} MiB, the largest resident size any one process of "
         f"the run reached (`resource.getrusage`: the test process itself "
         f"{facts.peak_self_kib / 1024:.1f} MiB, the largest process it started and waited for "
@@ -388,6 +422,17 @@ def render_report(facts: Facts) -> str:
         "Summed over the tests in each folder.",
         "",
         fenced(folders),
+        "### Time per test file",
+        "",
+        fenced(
+            _table(
+                [
+                    (escape_name(label), str(count), f"{seconds:.3f} s")
+                    for label, count, seconds in time_per_file(facts.tests)
+                ],
+                ("file", "tests", "seconds"),
+            )
+        ),
         "### Coverage",
         "",
         "Statements per Python file, the statements never run and their line ranges. "
@@ -438,6 +483,103 @@ def failure_line(reason: str) -> str:
 
 
 # --------------------------------------------------------------------- the runner
+
+
+@dataclass(frozen=True)
+class Discovery:
+    tests: tuple[TestRecord, ...]
+    seconds: float
+    successful: bool
+    peak_self_kib: int
+    peak_children_kib: int
+    failures: tuple[str, ...]
+    skips: tuple[str, ...]
+
+
+def read_records(records: dict[str, str], *, check: bool) -> dict[str, Discovery]:
+    discoveries = {}
+    for label in TEST_FOLDERS if check else ("suite",):
+        if label not in records:
+            raise ReportError(f"missing records for {label}")
+        try:
+            discoveries[label] = decode_records(json.loads(records[label]))
+        except (ValueError, TypeError, KeyError, OverflowError) as error:
+            raise ReportError(f"unrecognised records for {label}") from error
+    return discoveries
+
+
+def decode_records(data: Any) -> Discovery:
+    if not isinstance(data, dict) or data.keys() != {
+        "tests",
+        "fixtures",
+        "total_seconds",
+        "was_successful",
+        "text",
+        "platform",
+        "maxrss_self",
+        "maxrss_children",
+    }:
+        raise ValueError("record fields")
+    if (
+        type(data["was_successful"]) is not bool
+        or not isinstance(data["platform"], str)
+        or not isinstance(data["text"], str)
+        or any(
+            type(data[key]) is not int or data[key] < 0
+            for key in ("maxrss_self", "maxrss_children")
+        )
+    ):
+        raise ValueError("discovery fields")
+    if not isinstance(data["tests"], list) or not isinstance(data["fixtures"], list):
+        raise ValueError("record lists")
+    tests = []
+    failures = []
+    skips: list[str] = []
+    for entry in data["tests"]:
+        entry = record_entry(entry, {"module", "seconds"}, ("passed", "skipped", "failed", "error"))
+        if not isinstance(entry["module"], str):
+            raise ValueError("test module")
+        test = TestRecord(
+            entry["id"],
+            checked_seconds(entry["seconds"]),
+            entry["outcome"],
+            entry["reason"],
+            entry["module"],
+        )
+        tests.append(test)
+        if test.outcome in ("failed", "error"):
+            failures.append(f"{test.id} ({test.outcome})")
+    for entry in data["fixtures"]:
+        entry = record_entry(entry, set(), ("error", "skipped"))
+        line = f"{entry['id']}: {entry['reason']}"
+        (failures if entry["outcome"] == "error" else skips).append(line)
+    return Discovery(
+        tuple(tests),
+        checked_seconds(data["total_seconds"]),
+        data["was_successful"],
+        to_kib(data["maxrss_self"], data["platform"]),
+        to_kib(data["maxrss_children"], data["platform"]),
+        tuple(failures),
+        tuple(skips),
+    )
+
+
+def record_entry(entry: Any, extra: set[str], outcomes: tuple[str, ...]) -> dict[str, Any]:
+    if (
+        not isinstance(entry, dict)
+        or entry.keys() != {"id", "outcome", "reason"} | extra
+        or not isinstance(entry["id"], str)
+        or not isinstance(entry["reason"], str)
+        or entry["outcome"] not in outcomes
+    ):
+        raise ValueError("test record fields")
+    return entry
+
+
+def checked_seconds(value: Any) -> float:
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise ValueError("seconds")
+    return float(value)
 
 
 def _run(args: list[str], root: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -528,25 +670,47 @@ def pyproject_sources(pyproject: dict[str, Any]) -> list[str]:
     ]
 
 
-def gather(root: str, scratch: str) -> Facts:
+def prepare(root: str, scratch: str) -> None:
     with open(os.path.join(root, "pyproject.toml"), "rb") as source:
         pyproject = tomllib.load(source)
-    rc = os.path.join(scratch, "coverage.toml")
-    with open(rc, "w", encoding="utf-8") as config:
+    os.mkdir(os.path.join(scratch, "data"))
+    with open(os.path.join(scratch, "coverage.toml"), "w", encoding="utf-8") as config:
         config.write(coverage_config(pyproject, root, os.path.join(scratch, "data", ".coverage")))
+
+
+def gather(root: str, scratch: str, *, check: bool = False, timed_out: str = "") -> Facts:
+    rc = os.path.join(scratch, "coverage.toml")
     env = {k: v for k, v in os.environ.items() if k not in COVERAGE_ENVIRONMENT}
-    timing = os.path.join(scratch, "timing.json")
-    timed = os.path.join(root, "checks", "timed_tests.py")
     py = sys.executable
-    _must(
-        _run([py, "-m", "coverage", "run", f"--rcfile={rc}", timed, timing], root, env), "the run"
-    )
+    if not check:
+        prepare(root, scratch)
+        timed = os.path.join(root, "checks", "timed_tests.py")
+        timing = os.path.join(scratch, "suite.json")
+        _must(
+            _run([py, "-m", "coverage", "run", f"--rcfile={rc}", timed, timing], root, env),
+            "the run",
+        )
+    records = {}
+    for label in TEST_FOLDERS if check else ("suite",):
+        try:
+            with open(os.path.join(scratch, label + ".json"), encoding="utf-8") as stream:
+                records[label] = stream.read()
+        except FileNotFoundError:
+            continue
+        except UnicodeError as error:
+            raise ReportError(f"unrecognised records for {label}") from error
+        except OSError as error:
+            raise ReportError(f"could not read records for {label}: {error.strerror}") from error
+    discoveries = read_records(records, check=check)
+    # A discovery can finish writing records before coverage has finished saving its data.
+    if timed_out:
+        raise ReportError(f"coverage data may be incomplete after the {timed_out} stage timed out")
+    with open(os.path.join(root, "pyproject.toml"), "rb") as source:
+        pyproject = tomllib.load(source)
     _must(_run([py, "-m", "coverage", "combine", f"--rcfile={rc}"], root, env), "combine")
     out = os.path.join(scratch, "coverage.json")
     _must(_run([py, "-m", "coverage", "json", f"--rcfile={rc}", "-o", out], root, env), "json")
     version = _run([py, "-m", "coverage", "--version"], root, env).stdout.split()
-    with open(timing, encoding="utf-8") as timed_file:
-        t = json.load(timed_file)
     with open(out, encoding="utf-8") as coverage_file:
         measured = normalize_coverage(json.load(coverage_file), root)
     walked = walked_files(root, [s for s in pyproject_sources(pyproject)])
@@ -554,23 +718,25 @@ def gather(root: str, scratch: str) -> Facts:
     analysed = analyse_unmeasured(rc, root, [w for w in walked if w not in have])
     files = merge_rows(walked, measured, analysed)
     markers, problems = source_markers(root, [f.path for f in files])
-    tests = tuple(
-        TestRecord(r["id"], float(r["seconds"]), r["outcome"], r["reason"]) for r in t["tests"]
-    )
+    runs = discoveries.values()
     return Facts(
         commit=git_commit(root),
-        command=COMMAND,
+        command=CHECK_COMMAND if check else COMMAND,
         python=sys.version.split()[0],
         coverage=version[2] if len(version) > 2 else "unknown",
-        tests=tests,
-        total_seconds=float(t["total_seconds"]),
-        was_successful=bool(t["was_successful"]),
-        peak_self_kib=to_kib(int(t["maxrss_self"]), t["platform"]),
-        peak_children_kib=to_kib(int(t["maxrss_children"]), t["platform"]),
+        tests=tuple(test for run in runs for test in run.tests),
+        total_seconds=sum(run.seconds for run in runs),
+        was_successful=all(run.successful for run in runs),
+        peak_self_kib=max(run.peak_self_kib for run in runs),
+        peak_children_kib=max(run.peak_children_kib for run in runs),
         files=files,
         markers=tuple(markers),
         marker_problems=tuple(problems),
-        failures=tuple(f"{r.id} ({r.outcome})" for r in tests if r.outcome in ("failed", "error")),
+        failures=tuple(failure for run in runs for failure in run.failures),
+        wall_times=tuple((label, run.seconds) for label, run in discoveries.items())
+        if check
+        else (),
+        fixture_skips=tuple(skip for run in runs for skip in run.skips),
     )
 
 
@@ -583,9 +749,21 @@ def run() -> int:
     return 0
 
 
-def main() -> int:
+def main(arguments: tuple[str, ...] = ()) -> int:
     try:
-        return run()
+        match arguments:
+            case ["prepare", scratch]:
+                prepare(os.getcwd(), scratch)
+                return 0
+            case ["render", scratch, timed_out] if timed_out in ("", "tests", "real"):
+                sys.stdout.write(
+                    render_report(gather(os.getcwd(), scratch, check=True, timed_out=timed_out))
+                )
+                return 0
+            case ():
+                return run()
+            case _:
+                raise ReportError("unrecognised report arguments")
     except ReportError as error:  # a step failed; its own message says which
         print(failure_line(str(error)))
         return 1
@@ -596,4 +774,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(tuple(sys.argv[1:])))

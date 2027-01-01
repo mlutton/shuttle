@@ -1,6 +1,6 @@
 #!/bin/sh
-# The one definition of "this change is sound". The pre-push hook and the hosted job
-# call this script and nothing else.
+# The one definition of "this change is sound". The pre-push hook and the hosted tests job
+# take their verdict from this script.
 #
 # Runs, in order, and stops at the first stage that fails:
 #   commits checks/commitmsgs.py: the commits this branch adds on top of its base carry no
@@ -25,6 +25,12 @@
 # The tests and real stages run unittest through checks/stage_tests.py, which behaves as
 # `python -m unittest` does and keeps the id of the running test in a private scratch file, so
 # a stage that its budget ends can name the test it was in (below).
+# SHUTTLE_CHECK_REPORT, when set and not empty, names a file for the run report (a relative
+# path is taken from the repository's root): the first tests pass and both real discoveries then
+# run under coverage. An earlier file there is removed first. Once the tests stage has started,
+# the file ends up holding the report or one line saying why there is none. It is written on
+# exit, so it can describe a failed run, and it never changes the lines on standard output or
+# the exit code.
 # The budgets, each written once below the header: TESTS_SECONDS keeps the logic tests fast;
 # REAL_SECONDS ends a real-process test that never returns, and does not police speed.
 # Every folder under tests/ that holds tests is in exactly one of the two (a test pins it);
@@ -109,12 +115,17 @@
 TESTS_SECONDS=45
 REAL_SECONDS=900
 REAL_GRACE_SECONDS=10
+REPORT_SECONDS=120
 # Limits of the real stage, set once so no test has to ask: a time limit does not stop a test
 # that reads a device without end from filling memory (the machine's out-of-memory killer ended a
 # whole session that way). They sit above what any test raises a harness limit to. `ulimit -f`
 # counts 512-byte blocks and `-v` kilobytes in sh.
 REAL_FILE_BLOCKS=262144
 REAL_ADDRESS_KB=3145728
+
+# A request belongs to the check, so neither tools nor tests inherit it.
+report_destination=${SHUTTLE_CHECK_REPORT:-}
+unset SHUTTLE_CHECK_REPORT
 
 mode=check
 [ "$#" -eq 1 ] && [ "$1" = --fix ] && mode=fix
@@ -125,6 +136,13 @@ fi
 
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 2
 cd "$root" || exit 2
+
+# Clear a stale report before any tool or stage can fail. The request stays when that fails:
+# a file that can be written but not removed is then overwritten. rm's own line names the path.
+if [ "$mode" = check ] && [ -n "$report_destination" ]; then
+    rm -f -- "$report_destination" ||
+        echo "check: an earlier report could not be removed; do not read it as this run's" >&2
+fi
 
 if [ -z "${PYTHON:-}" ]; then
     unusable="check: could not run: checks/interpreter.sh is missing or unusable; set PYTHON or restore the file"
@@ -180,7 +198,47 @@ ran=0
 skipped=0
 counted=no
 incomplete=no
-trap 'rm -f "$output" "$marker" "$boundary_output" "$boundary_marker"' EXIT
+report_scratch=
+report_started=no
+report_timed_out=
+coverage_ready=no
+
+finish() {
+    # This trap also runs when stage exits. Its status must stay the check's status.
+    if [ "$report_started" = yes ]; then
+        failure= failure_line=
+        if [ "$coverage_ready" = yes ]; then
+            # A hard stop bounds a renderer that ignores TERM. Stage verdicts are already set.
+            timeout -s KILL "$REPORT_SECONDS" "$PYTHON" checks/report.py render \
+                "$report_scratch" "$report_timed_out" \
+                >"$report_scratch/report.md"
+            case "$?" in
+                0) [ -s "$report_scratch/report.md" ] || failure="the renderer produced no output" ;;
+                1) IFS= read -r line <"$report_scratch/report.md"
+                   case "$line" in
+                       "The test report could not be produced: "*) failure_line=$line ;;
+                       *) failure="the renderer failed" ;;
+                   esac ;;
+                124|137) failure="rendering exceeded $REPORT_SECONDS seconds" ;;
+                *) failure="the renderer failed" ;;
+            esac
+        else
+            failure="coverage settings could not be prepared"
+        fi
+        if [ -n "$failure" ]; then
+            failure_line="The test report could not be produced: $failure; see standard error."
+        fi
+        if [ -n "${failure_line:-}" ]; then
+            printf '%s\n' "$failure_line" >&2
+            printf '%s\n' "$failure_line" >"$report_destination"
+        else
+            cat "$report_scratch/report.md" >"$report_destination"
+        fi
+    fi
+    [ -z "$report_scratch" ] || rm -r -- "$report_scratch"
+    rm -f "$output" "$marker" "$boundary_output" "$boundary_marker"
+}
+trap finish EXIT
 
 # The descriptor the tests and real stages hold the marker on. It is written as 9 in the
 # redirections below (the shell cannot take it from a variable there); a test holds that they
@@ -232,7 +290,16 @@ stage() {
     case "$name" in
         tests)
             marker=$(mktemp) || exit 2
-            "$@" >"$output" 2>&1 9<>"$marker"
+            if [ -z "$on" ] && [ -n "$report_destination" ]; then
+                report_started=yes
+            fi
+            if [ -n "$records" ]; then
+                (unset COVERAGE_CORE COVERAGE_FILE COVERAGE_RCFILE COVERAGE_PROCESS_START COVERAGE_PROCESS_CONFIG
+                 export SHUTTLE_CHECK_RECORDS="$records"
+                 exec "$@") >"$output" 2>&1 9<>"$marker"
+            else
+                "$@" >"$output" 2>&1 9<>"$marker"
+            fi
             code=$?
             ;;
         real)
@@ -266,6 +333,7 @@ stage() {
         format) echo "check: failed: format; fix it with: ./checks/all.sh --fix" ;;
         tests | real)
             if [ "$code" -eq 124 ]; then
+                [ -n "$on" ] || report_timed_out=$name
                 active_test_lines "$(current_test "$marker")" "$(current_test "$boundary_marker")" >&2
                 echo "check: failed: $label (timed out after $budget seconds)"
             else
@@ -282,6 +350,20 @@ stage commits 0 "$PYTHON" checks/commitmsgs.py
 stage lint 0 "$PYTHON" -m ruff check .
 stage format 0 "$PYTHON" -m ruff format --check .
 stage types 0 "$PYTHON" -m mypy
+if [ -n "$report_destination" ]; then
+    report_scratch=$(mktemp -d)
+    # Coverage subprocesses can change directory before saving their data.
+    case "$report_scratch" in
+        /*|"") ;;
+        *) report_scratch="$root/$report_scratch" ;;
+    esac
+    if [ -n "$report_scratch" ] &&
+        timeout -s KILL "$REPORT_SECONDS" "$PYTHON" checks/report.py prepare "$report_scratch" >&2 &&
+        [ -s "$report_scratch/coverage.toml" ]
+    then
+        coverage_ready=yes
+    fi
+fi
 # As of 2026-12-11 the by-value tests take 11 to 13 seconds on a quiet developer's machine and
 # have taken 34 on a busy one. TESTS_SECONDS sits above both, though a heavy enough load can
 # still pass it; it catches a suite grown several times over or a long wait that crept back in.
@@ -292,12 +374,29 @@ stage types 0 "$PYTHON" -m mypy
 # Raising it must stay well inside the hosted tests job's own limit (.github/workflows/tests.yml),
 # or a hang would end as a job timeout with no stage line.
 # The two folders run in one command, so the one budget covers both.
-# A function so that the folder is named once (a test holds that each folder is in one stage).
+# A function so the folder is named once, for the test that checks stage membership.
 tests_stage() {
-    stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$1" checks/stage_tests.py "$MARKER_FD" unittest discover -s tests/by_value -t tests
+    records=
+    if [ -z "$on" ] && [ "$coverage_ready" = yes ]; then
+        set -- "$1" -m coverage run "--rcfile=$report_scratch/coverage.toml"
+        records="$report_scratch/by_value.json"
+    fi
+    stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$@" checks/stage_tests.py "$MARKER_FD" unittest discover -s tests/by_value -t tests
 }
 tests_stage "$PYTHON"
 real_supervisor='
+scratch=$1
+shift
+exec_discovery() {
+    discovery=$1
+    shift
+    if [ -n "$scratch" ]; then
+        unset COVERAGE_CORE COVERAGE_FILE COVERAGE_RCFILE COVERAGE_PROCESS_START COVERAGE_PROCESS_CONFIG
+        export SHUTTLE_CHECK_RECORDS="$scratch/$discovery.json"
+        exec "$0" -m coverage run "--rcfile=$scratch/coverage.toml" "$@"
+    fi
+    exec "$0" "$@"
+}
 # The trap drains both children itself, so TERM between two waits cannot start
 # a plain wait after the budget. Foreground sleeps leave no timer to cancel.
 end_real() {
@@ -346,10 +445,12 @@ run_real() {
     esac
 }
 '
+check_coverage=
+[ "$coverage_ready" = no ] || check_coverage=$report_scratch
 stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c "$real_supervisor"' \
-    exec_command() { exec "$0" checks/stage_tests.py "$1" unittest discover -s tests/command -t tests; }; \
-    exec_boundary() { exec "$0" checks/stage_tests.py "$1" unittest discover -s tests/boundary -t tests; }; \
-    run_real "$@"' "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB" "$MARKER_FD" "$REAL_GRACE_SECONDS"
+    exec_command() { exec_discovery command checks/stage_tests.py "$1" unittest discover -s tests/command -t tests; }; \
+    exec_boundary() { exec_discovery boundary checks/stage_tests.py "$1" unittest discover -s tests/boundary -t tests; }; \
+    run_real "$@"' "$PYTHON" "$check_coverage" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB" "$MARKER_FD" "$REAL_GRACE_SECONDS"
 
 # The second pass, on Python 3.12. Every failure to get 3.12 is a refusal, never a skip.
 no312() {

@@ -99,10 +99,11 @@ ban-relative-imports = "all"
 "tests/**" = ["TID251"]  # tests spawn processes and use temporary folders; the ban is for the package
 
 [tool.coverage.run]
-# Read by checks/report.py (the per-run report), never by ./checks/all.sh. It writes these out
-# with absolute paths and a data file outside the tree. patch = subprocess measures the child
-# processes the command tests start (coverage.py 7.10 and later), parallel keeps one data file
-# per process until they are combined.
+# Both report entry points use absolute source paths so child processes can be measured.
+# patch = subprocess measures child processes the tests start, and parallel keeps one data
+# file per process until they are combined.
+# Under the default tracer the by-value tests run past their time budget.
+core = "sysmon"
 source = ["shuttle", "checks"]
 parallel = true
 patch = ["subprocess"]
