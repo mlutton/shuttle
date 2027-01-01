@@ -165,6 +165,7 @@ class SimulatedWorld:
             files=FileOperations(
                 read=self._read,
                 read_lines=self._read_lines,
+                read_bounded=self._read_bounded,
                 exists=self._exists,
                 write_new=self._write_new,
                 link=self._link,
@@ -649,9 +650,13 @@ class SimulatedWorld:
         self._enter("files.read", path)
         return bytes(self.files[self._regular(path, True)])
 
-    def _read_lines(self, path, limit):
+    def _read_bounded(self, path, limit, follow):
+        self._enter("files.read_bounded", path, limit, follow)
+        return bytes(self.files[self._regular(path, follow)][:limit])
+
+    def _read_lines(self, path, limit, follow=True):
         self._enter("files.read_lines", path, limit)
-        data = bytes(self.files[self._regular(path, True)])
+        data = bytes(self.files[self._regular(path, follow)])
         lines = data.split(b"\n")
         if lines[-1] == b"":
             lines.pop()  # the file ended with a line end, or is empty
@@ -1047,6 +1052,8 @@ class SimulatedWorld:
         inside = self._after_the_scope_tool(argv)
         if inside[:3] == ["sh", "-c", boundary.GATE_SCRIPT]:  # sh, its report descriptor, the gate
             return inside[5:], unit, True
+        if inside[:1] == ["setsid"]:
+            inside = inside[1:]
         if inside[:1] == ["bwrap"]:  # the box, then the executor
             return inside[inside.index("--") + 1 :], unit, False
         return inside, unit, False
