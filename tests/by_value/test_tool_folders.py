@@ -196,6 +196,29 @@ class ThroughAWholeRun(unittest.TestCase):
         self.assertEqual(len(world.calls("files.look_tool_folders")), 2)
         self.assertEqual(field(receipt), fixed.NONE)
 
+    def test_an_instruction_start_that_raises_with_its_box_not_seen_empty_cannot_tell(self):
+        for label, make, nth in (("one call", scenes.scene, 1), ("three", tcc.asked_thrice, 2)):
+            with self.subTest(label):
+                world = make()
+
+                def lose_the_scope(world=world):
+                    world.will_raise("boundary.show", OSError("injected"), nth=None)
+
+                world.on_call("processes.start", lose_the_scope, nth=nth)
+                world.will_raise("processes.start", OSError("injected"), nth=nth)
+                _, receipt = run(world)
+                self.assertEqual(receipt["ending"]["failed_step"], "launch")
+                self.assertEqual(field(receipt), fixed.CANNOT_TELL)
+                self.assertIs(receipt["ending"]["everything_stopped"], False)
+
+    def test_an_instruction_start_that_raises_with_its_box_seen_empty_lists_no_box(self):
+        world = scenes.scene()
+        world.will_raise("processes.start", OSError("injected"), nth=1)
+        _, receipt = run(world)
+        self.assertEqual(receipt["ending"]["failed_step"], "launch")
+        self.assertEqual(field(receipt), fixed.NONE)
+        self.assertEqual(receipt["execution"]["anomalies"], fixed.NONE)
+
     def test_the_record_written_for_a_run_that_was_killed_cannot_tell(self):
         header = {"record_id": "r", "request_id": "req-1"}
         late = decisions.late_outcome_record(header, "id", "2026-01-01T00:00:00.000+00:00")
