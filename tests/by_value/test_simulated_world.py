@@ -58,6 +58,8 @@ CALLS = {
     "processes.poll": (None,),
     "processes.wait": (None, 0.01),
     "processes.open_report": (),
+    "processes.open_relay_report": (),
+    "processes.read_relay_mark": (None,),
     "processes.read_report": (None,),
     "processes.unscoped_children": (),
     "boundary.show": ("u.scope", ("ActiveState",)),

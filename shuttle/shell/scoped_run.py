@@ -175,6 +175,7 @@ class Ended:
     # what it looks at. When False, `why` is `never_started` unless the stop's read showed
     # something else (a limit, or a scope still there).
     seen_to_start: bool | None = None
+    relay_mark: str | None = None
 
     @property
     def late_read_error(self) -> BaseException | None:
@@ -322,6 +323,7 @@ class _OneScope:
         self._started_at: str | None = None  # the executor's stamp, read at its start
         self._clock_start: float | None = None
         self._process: Any = None
+        self._relay = False
         self._capped = False  # set by `start` from a box call's memory limit
         self._start_reported = start_reported
         self._a_process: bool | None = None  # whether the run is a process; None before `start`
@@ -342,6 +344,7 @@ class _OneScope:
             )
         self._started = True
         self._a_process = not isinstance(run, FreezeRun)  # a freeze returns when it is done
+        self._relay = isinstance(run, BoxCall) and run.endpoint is not None
         self._capped = isinstance(run, BoxCall) and run.memory_limit_bytes is not None
         self._began_at = self._world.clock.now()
         try:
@@ -402,6 +405,7 @@ class _OneScope:
     def _answer(self) -> Ended:
         world, process = self._world, self._process
         code, wait_error, report_error, report = None, None, None, ""
+        mark = "" if self._relay else None
         if process is not None:
             # two reads, each kept or failed on its own: a failed wait for the status does not
             # take the report with it (a gate's answer needs it), and each failure is handed back
@@ -414,6 +418,12 @@ class _OneScope:
                 report = world.processes.read_report(process)  # once; it closes the report
             except BaseException as error:  # handed back, never dropped: see `Ended`
                 report_error = error
+        if process is not None and self._relay:
+            try:
+                mark = world.processes.read_relay_mark(process)
+            except BaseException as error:
+                if report_error is None:
+                    report_error = error
         properties = self._properties
         seconds: float | None = 0.0
         clock_error: BaseException | None = None
@@ -435,6 +445,7 @@ class _OneScope:
             report_error,
             clock_error,
             seen_to_start,
+            mark,
         )
 
     def _seen_to_start(self, report: str, report_error: BaseException | None) -> bool | None:

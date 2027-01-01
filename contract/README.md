@@ -147,20 +147,20 @@ and `exit-codes.json` states its own version in `x-contract-version`.
 Shuttle reads input documents of more than one version. The oldest accepted `format_version` is 2.
 A document that names an integer from it to the current version is judged by the current checks,
 and is refused if it uses something added after the version it names: a later field is
-`unknown_field`, a later driver `unknown_executor`, and the problem line names it and the version
+`unknown_field`, a later driver `unknown_executor`, and a later driver setting `unknown_setting`. The problem line names the addition and the version
 that added it. Any other `format_version` is refused `unknown_format_version`.
 
 - A change that adds a field at the top of the request, or a driver, records it with the input
   version that adds it in `FIELD_ADDED_IN` or `EXECUTOR_ADDED_IN` (`shuttle/core/fixed.py`).
+  A new optional driver setting is dated in `SETTING_ADDED_IN`.
 - A change that is not an addition raises the oldest accepted version, drops the rows at or below
   it, and its changelog entry says what the caller must do.
-- Those two tables date nothing else. A change that adds another kind of thing (a kind, a driver
-  setting, a value) extends this rule, or raises the oldest accepted version.
+- These tables date nothing else. A change that adds another kind of thing (a kind or a value) extends this rule, or raises the oldest accepted version.
 
 Shuttle's tests lock this. `lock.json` holds a hash of each shape beside the version it was
 published at, and a test fails when a shape changes and its version does not. Each version also
 needs an entry in `CHANGELOG.md`. A test also rebuilds the request shape of each older accepted
-version from the current one and the two tables, and holds it to that version's row in `lock.json`.
+version from the current one and the version tables, and holds it to that version's row in `lock.json`.
 A reworded description of the request shape is inside its hash, so the rebuilding function dates it
 (`older_description` in `tests/by_value/test_contract_lock.py`).
 

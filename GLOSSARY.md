@@ -102,3 +102,11 @@ Something Shuttle saw during a run that an ordinary run never produces, listed i
 **Kept file**:
 A file Shuttle copies out of the run area into the records folder, unedited (as the file stands when it is copied), before the tear-down removes the area, named `<request id>.<what>.kept`: the executor's statement, its standard output, its standard error, the final message its tool left and the session record its tool wrote (when there is exactly one). The receipt says where each was kept and its hash. Nothing is removed from a kept file, so it can hold anything the executor printed. A run whose Shuttle was killed hard before the move has none from the run area.
 _Avoid_: log or artifact
+
+**Endpoint**:
+The one host and TCP port a command or pi request names in `executor.settings.endpoint`.
+_Avoid_: server or proxy
+
+**Relay**:
+The pair of listeners, one in the box and one outside it in the run's scope, that passes a connection made to the box's loopback port on to the endpoint.
+_Avoid_: tunnel or proxy

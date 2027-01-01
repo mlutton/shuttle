@@ -17,9 +17,9 @@ these answers.
 import json
 import math
 from collections.abc import Mapping, Sequence
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
-from shuttle.core import refusals
+from shuttle.core import refusals, relay
 from shuttle.core.shapes import Followed
 
 # The limit's bounds, in seconds. The scope's timer takes whole microseconds, and a value that
@@ -147,6 +147,8 @@ class ProgramFacts(TypedDict):
     records: str | None
     runtime: str | None
     home: str | None
+    relay_helpers: NotRequired[Mapping[str, "ProgramFacts"]]
+    relay_area_root: NotRequired[str]
 
 
 class Reach(Shown):
@@ -370,6 +372,24 @@ def hidden_program(program: ProgramFacts) -> tuple[str, str] | None:
     return "program_not_visible", line
 
 
+def relay_helper_refusal(
+    name: str, program: ProgramFacts, temporary: str, area_prefix: str
+) -> tuple[str, str] | None:
+    real = program["resolves_to"]
+    shown = program["shown"]
+    if real is not None and shown is not None and _inside(real, shown["place"]):
+        real = None
+    if real is not None and _inside(real, temporary):
+        child = real[len(temporary) :].lstrip("/").split("/", 1)[0]
+        if child.startswith(area_prefix):
+            real = None
+    if program["found_at"] is None or real is None:
+        return "tool_not_installed", f"the endpoint relay needs {name}; install it on the host PATH"
+    if hidden_program(program):
+        return "program_not_visible", f"the endpoint relay needs {name} in a folder the box shows"
+    return None
+
+
 def _resolver_bind(reach: Reach) -> list[str]:
     """The bind that makes name lookup work where `/etc/resolv.conf` is a link to a file outside
     `/etc`: the link would lead nowhere in the box, and a bind cannot be made onto a link, so the
@@ -398,9 +418,10 @@ def _hidden_records(reach: Reach) -> list[str]:
     return ["--tmpfs", reach["records"]] if inside else []
 
 
-def box_arguments(reach: Reach) -> list[str]:
+def box_arguments(reach: Reach, endpoint: bool = False) -> list[str]:
     """The bubblewrap arguments that give the executor its reach (the box), up to but not
     including its working directory and command."""
+    socket_folder = relay.folder(reach["area"])
     return [
         "--ro-bind",
         "/usr",
@@ -421,6 +442,7 @@ def box_arguments(reach: Reach) -> list[str]:
         reach["tmp"],
         "/tmp",
         *_reach_binds(reach),
+        *(["--ro-bind", socket_folder, socket_folder] if endpoint else []),
         *_hidden_records(reach),
         "--setenv",
         "HOME",
@@ -441,6 +463,140 @@ def _memory_cap_properties(memory_limit_bytes: int | None) -> list[str]:
     ]
 
 
+RELAY_LAUNCH_FAILED = "the boundary or endpoint relay could not start; the executor did not run"
+
+_READY_MARK = "ready\n"
+_NOT_EXECUTED_MARK = "not-executed\n"
+
+# The listener must be reparented before the tool takes over the launcher. Close the mark
+# before forking again so neither the intermediate child nor any relay handler can keep it.
+_BOX_LAUNCHER = (
+    """
+import errno
+import os
+import signal
+import sys
+import time
+"""
+    + relay.EXEC_ENVIRONMENT
+    + """
+def start_listener(mark, folder, listener):
+    child = os.fork()
+    if child:
+        return child
+    try:
+        os.close(mark)
+        if os.fork():
+            os._exit(0)
+        os.chdir(folder)
+        with open("/dev/null", "r+b", buffering=0) as null:
+            for fd in (0, 1, 2):
+                os.dup2(null.fileno(), fd)
+        restore_exec_signals()
+        os.execve(listener[0], listener, original_environment())
+    except BaseException:
+        os._exit(1)
+
+def listening(port):
+    with open("/proc/net/tcp", encoding="ascii") as table:
+        next(table)
+        for row in table:
+            fields = row.split()
+            if fields[1] == f"0100007F:{port:04X}" and fields[3] == "0A":
+                return True
+    return False
+
+def wait_for_listener(child, port, attempts, pause):
+    for _ in range(attempts):
+        if child and os.waitpid(child, os.WNOHANG)[0]:
+            child = None
+        if child is None and listening(port):
+            return True
+        time.sleep(pause)
+    return False
+
+def execute(tool, environment):
+    # As execvp does it, so a bare name and a file with no "#!" line run as they do under
+    # bubblewrap alone. It returns only when nothing could be executed.
+    name = tool[0]
+    folders = [None] if "/" in name else os.get_exec_path(environment)
+    for folder in folders:
+        path = name if folder is None else os.path.join(folder or ".", name)
+        try:
+            os.execve(path, tool, environment)
+        except OSError as error:
+            if error.errno == errno.ENOEXEC:
+                os.execve("/bin/sh", ["/bin/sh", path, *tool[1:]], environment)
+            if error.errno not in (errno.ENOENT, errno.ENOTDIR, errno.EACCES):
+                return
+
+def launch():
+    fd, folder, port, attempts, pause, ready, failed, program, listen, target, *tool = sys.argv[1:]
+    mark = int(fd)
+    os.set_inheritable(mark, False)
+    child = start_listener(mark, folder, [program, listen, target])
+    if not wait_for_listener(child, int(port), int(attempts), float(pause)):
+        return
+    environment = original_environment()
+    restore_exec_signals()
+    os.write(mark, ready.encode("ascii"))
+    try:
+        execute(tool, environment)
+    except OSError:
+        pass
+    os.write(mark, failed.encode("ascii"))
+    os._exit(127)
+
+try:
+    launch()
+except BaseException:
+    pass
+os._exit(1)
+"""
+)
+
+
+def relay_launch(report: str, mark: str) -> str:
+    """Only a recognized mark from a box that was forked is evidence of execution."""
+    if executor_started(report):
+        if mark == _READY_MARK:
+            return "ok"
+        if mark == _READY_MARK + _NOT_EXECUTED_MARK:
+            return "program_not_started"
+    return "failed"
+
+
+def relay_result(cause: str, report: str, mark: str, status: int | None) -> tuple[str, int | None]:
+    """The launch and the status of a run with a relay. The status is the launcher's own until the
+    mark says the program was executed, so it is not handed on without that. A run that did not
+    end by itself is not read as a failed launch, as without a relay."""
+    launch = relay_launch(report, mark)
+    program_status = status if launch == "ok" else None
+    return (launch if cause == "exited" else "ok"), program_status
+
+
+def _relay_box_command(
+    argv: Sequence[str], reach: Reach, endpoint: relay.Relay, mark_fd: int
+) -> list[str]:
+    return [
+        "/usr/bin/python3",
+        "-I",
+        "-S",
+        "-B",
+        "-c",
+        _BOX_LAUNCHER,
+        str(mark_fd),
+        relay.folder(reach["area"]),
+        str(endpoint.endpoint[1]),
+        str(relay.READY_ATTEMPTS),
+        str(relay.READY_PAUSE_SECONDS),
+        _READY_MARK,
+        _NOT_EXECUTED_MARK,
+        *relay.box_listener(endpoint),
+        *argv,
+    ]
+
+
 def launch_argv(
     name: str,
     limit_seconds: float,
@@ -450,6 +606,9 @@ def launch_argv(
     report_fd: int,
     memory_limit_bytes: int | None = None,
     box_path: str | None = None,
+    endpoint: relay.Relay | None = None,
+    mark_fd: int | None = None,
+    parent_pid: int | None = None,
 ) -> list[str]:
     """The command that starts `argv` in the boundary.
 
@@ -463,7 +622,7 @@ def launch_argv(
     caller's own, which the scope's tool and bubblewrap are not started with (`host_path`).
     """
     left_out = [v for v in BUS_VARIABLES if v not in environment_names]
-    return [
+    scope = [
         "systemd-run",
         "--user",
         "--scope",
@@ -476,19 +635,27 @@ def launch_argv(
         f"TimeoutStopSec={GRACE_SECONDS}s",
         *_memory_cap_properties(memory_limit_bytes),
         "--",
+    ]
+    box = [
         "bwrap",
         "--unshare-pid",
         "--die-with-parent",
         "--json-status-fd",
         str(report_fd),
-        *box_arguments(reach),
+        *(["--unshare-net"] if endpoint is not None else []),
+        *box_arguments(reach, endpoint is not None),
         *([] if box_path is None else ["--setenv", "PATH", box_path]),
         *[part for variable in left_out for part in ("--unsetenv", variable)],
         "--chdir",
         reach["place"],
         "--",
-        *argv,
     ]
+    if endpoint is None:
+        return [*scope, *box, *argv]
+    if mark_fd is None or parent_pid is None:
+        raise ValueError("a relay launch requires a mark descriptor and a parent process")
+    box += _relay_box_command(argv, reach, endpoint, mark_fd)
+    return [*scope, *relay.host_command(endpoint, reach["area"], parent_pid, box)]
 
 
 def shows_a_start(properties: Mapping[str, str] | None) -> bool:

@@ -135,6 +135,7 @@ def step(state: RunState) -> None:
         state["facts"]["launch"] = "program_not_confirmed"
         state["problems"]["launch"] = unconfirmed
         return
+    endpoint = the_driver.relay_for_launch(state)
     session_id = state.get("setup_session_id")
     if session_id is None:
         spec = the_driver.of(raw).launch(
@@ -156,7 +157,11 @@ def step(state: RunState) -> None:
         )
     _, changes = decisions.standard_settings(raw)
     reach = reach_of(state, boundary.place_is_writable(changes))
-    report = world.processes.open_report()
+    mark_fd = parent_pid = None
+    if endpoint is not None:
+        report, mark_fd, parent_pid = world.processes.open_relay_report()
+    else:
+        report = world.processes.open_report()
     state["memory_limit_bytes"] = raw.get("memory_limit_bytes")
     scopes = state["scopes"]
     scope = scopes.begin("executor")
@@ -176,6 +181,9 @@ def step(state: RunState) -> None:
                 files.get("standard_output"),
                 files.get("standard_error"),
                 box_path,
+                endpoint,
+                mark_fd,
+                parent_pid,
             ),
         )
     finally:  # read after a start that failed too: the receipt stamps it

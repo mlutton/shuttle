@@ -15,7 +15,7 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from shuttle.core import line_reader, pairs
+from shuttle.core import line_reader, pairs, relay
 from shuttle.core.run_area import HOME_NAME, standard_error_path, standard_output_path, valid_source
 from shuttle.core.shapes import (
     DriverFacts,
@@ -49,6 +49,7 @@ SETTINGS = {
     "provider": ("nonblank", True),
     "model": ("nonblank", True),
     "models_file": ("nonblank", True),
+    "endpoint": ("endpoint", False),
 }
 _PROVIDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}")
@@ -109,7 +110,11 @@ def settings_refusal(settings: Settings) -> tuple[str, str] | None:
             f"setting 'models_file' is missing or is not usable; give the absolute path of a file "
             f"named {_MODELS}",
         )
-    return None
+    return relay.settings_refusal(settings)
+
+
+def endpoint(settings: Settings) -> tuple[str, int] | None:
+    return relay.endpoint(settings)
 
 
 def program(settings: Settings) -> str:
@@ -134,7 +139,7 @@ def check(settings: Settings, facts: DriverFacts) -> tuple[str, str] | None:
             "missing_setting",
             "memory_limit_bytes is not in the document: the pi driver needs one; add it",
         )
-    # The tool has no sandbox of its own and the box does not yet cut the network.
+    # The tool has no sandbox of its own and the box cannot turn the network off.
     if facts["network"] is False:
         return (
             "unknown_setting",

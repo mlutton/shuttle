@@ -51,6 +51,11 @@ class Driver(Protocol):
     # closing text, `shuttle.core.setup.parse_wording`); empty for a driver that cannot resume.
     WORDING: str
 
+    def endpoint(self, settings: Settings) -> tuple[str, int] | None:
+        """The one host and port the box may reach when the settings name it; None for a driver
+        that takes no such setting, or for settings that name none."""
+        ...
+
     def settings_refusal(self, settings: Settings) -> tuple[str, str] | None:
         """(reason code, one line) when the settings are not this driver's, else None."""
         ...

@@ -21,6 +21,7 @@ _started: set[tuple[int, str]] = set()
 
 # The read ends of the reports opened and not yet started with, by the number the child sees.
 _opened: dict[int, tuple[int, int]] = {}
+_relay_reports: dict[int, tuple[int, int]] = {}
 
 
 class _Child(subprocess.Popen[bytes]):
@@ -28,6 +29,7 @@ class _Child(subprocess.Popen[bytes]):
 
     report_from: int | None = None
     report_text: str | None = None
+    relay_mark_from: int | None = None
 
 
 def find_program(command: str, path: str | None = None) -> str | None:
@@ -39,6 +41,18 @@ def open_report() -> int:
     read, write = os.pipe()
     _opened[write] = (read, write)
     return write
+
+
+def open_relay_report() -> tuple[int, int, int]:
+    mark = os.pipe()
+    try:
+        report = open_report()
+    except BaseException:
+        os.close(mark[0])
+        os.close(mark[1])
+        raise
+    _relay_reports[report] = mark
+    return report, mark[1], os.getpid()
 
 
 def _make_new(name: str | None, made: list[str], opened: contextlib.ExitStack) -> BinaryIO | int:
@@ -60,6 +74,8 @@ def start(
     error_to: str | None = None,
 ) -> subprocess.Popen[bytes]:
     held = _opened.pop(report) if report is not None else None
+    mark = _relay_reports.pop(report, None) if report is not None else None
+    descriptors = tuple(pair[1] for pair in (held, mark) if pair is not None)
     made: list[str] = []
     try:
         with contextlib.ExitStack() as opened:
@@ -70,11 +86,12 @@ def start(
                 stdin=given if given is not None else subprocess.DEVNULL,
                 stdout=_make_new(output_to, made, opened),
                 stderr=_make_new(error_to, made, opened),
-                pass_fds=(held[1],) if held else (),
+                pass_fds=descriptors,
             )
     except BaseException:
-        if held:
-            os.close(held[0])
+        for pair in (held, mark):
+            if pair is not None:
+                os.close(pair[0])
         # Nothing started, so a file this call made is not left behind (one it did not make,
         # because the name was taken, was never opened here).
         for name in made:
@@ -82,10 +99,12 @@ def start(
                 os.unlink(name)
         raise
     finally:
-        if held:
-            os.close(held[1])  # only the child holds the write end now
+        for descriptor in descriptors:
+            os.close(descriptor)  # only the child holds the write ends now
     if held:
         child.report_from = held[0]
+    if mark:
+        child.relay_mark_from = mark[0]
     with contextlib.suppress(OSError, ValueError, IndexError):
         # a child whose start time cannot be read is not noted, and would be listed if it still
         # ran at the end: the check errs towards saying more
@@ -168,6 +187,16 @@ def read_report(process: subprocess.Popen[bytes]) -> str:
     return process.report_text
 
 
+def read_relay_mark(process: subprocess.Popen[bytes]) -> str:
+    if not isinstance(process, _Child) or process.relay_mark_from is None:
+        return ""
+    descriptor, process.relay_mark_from = process.relay_mark_from, None
+    try:
+        return _drain(descriptor).decode("utf-8", errors="replace")
+    finally:
+        os.close(descriptor)
+
+
 def poll(process: subprocess.Popen[bytes]) -> int | None:
     return process.poll()
 
@@ -184,6 +213,8 @@ PROCESSES = ProcessOperations(
     poll=poll,
     wait=wait,
     open_report=open_report,
+    open_relay_report=open_relay_report,
+    read_relay_mark=read_relay_mark,
     read_report=read_report,
     unscoped_children=unscoped_children,
 )

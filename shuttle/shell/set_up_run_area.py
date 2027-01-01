@@ -13,7 +13,7 @@ import contextlib
 from collections.abc import Sequence
 from typing import assert_never
 
-from shuttle.core import run_area
+from shuttle.core import relay, run_area
 from shuttle.core.shapes import Operations, RunState, SetupRequest, SetupStep, StepResult
 from shuttle.shell import sweep_run_areas, the_driver
 
@@ -100,5 +100,7 @@ def step(state: RunState) -> None:
         raw["executor"]["settings"], the_driver.caller_variables(state["world"], driver)
     )
     result = set_up(state, requests)
+    if result.get("ok") and driver.endpoint(raw["executor"]["settings"]) is not None:
+        state["world"].files.make_private_folder(relay.folder(state["run_area"]))
     state["stand_ins"]["setup"] = result
     state["facts"]["setup"] = "failed" if result.get("ok") is False else "ok"

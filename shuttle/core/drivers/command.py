@@ -9,7 +9,7 @@ runs.
 
 from collections.abc import Iterable, Mapping
 
-from shuttle.core import pairs
+from shuttle.core import pairs, relay
 from shuttle.core.run_area import standard_error_path, standard_output_path
 from shuttle.core.shapes import (
     DriverFacts,
@@ -37,7 +37,11 @@ RESUMES = False
 # The file of the words a resuming driver's tool is sent (setup and closing text); this one has none.
 WORDING = ""
 
-SETTINGS = {"command": ("nonblank", True), "arguments": ("texts", True)}
+SETTINGS = {
+    "command": ("nonblank", True),
+    "arguments": ("texts", True),
+    "endpoint": ("endpoint", False),
+}
 _SETTINGS = tuple(SETTINGS)
 
 # What this tool loads and runs by itself, and what it needs set up: nothing.
@@ -61,7 +65,11 @@ def settings_refusal(settings: Settings) -> tuple[str, str] | None:
         return "missing_setting", "setting 'command' is missing"
     if not isinstance(arguments, list) or not all(isinstance(a, str) for a in arguments):
         return "missing_setting", "setting 'arguments' is missing or not a list of text"
-    return None
+    return relay.settings_refusal(settings)
+
+
+def endpoint(settings: Settings) -> tuple[str, int] | None:
+    return relay.endpoint(settings)
 
 
 def program(settings: Settings) -> str:
@@ -73,8 +81,8 @@ def login_path(environment: Mapping[str, str]) -> str | None:
 
 
 def check(settings: Settings, facts: DriverFacts) -> tuple[str, str] | None:
-    # This driver has no sandbox of its own (as the Codex driver's tool has), and the box does
-    # not yet cut the network, so that restriction would be silently unhonoured: refuse it.
+    # This driver has no sandbox of its own (as the Codex driver's tool has), and the box cannot
+    # turn the network off, so that restriction would be silently unhonoured: refuse it.
     if facts["network"] is False:
         return (
             "unknown_setting",

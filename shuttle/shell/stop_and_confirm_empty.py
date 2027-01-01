@@ -47,7 +47,17 @@ def step(state: RunState) -> None:
         # what the stop's read showed is written above; a failed read after it fails the step
         raise ended.late_read_error
     report, returncode = ended.report, ended.returncode
-    if boundary.launch_failed(facts["wait"], report):
+    if ended.relay_mark is not None:
+        launch, returncode = boundary.relay_result(
+            facts["wait"], report, ended.relay_mark, returncode
+        )
+        facts["launch"] = launch
+        if launch == "failed":
+            state["problems"]["launch"] = boundary.RELAY_LAUNCH_FAILED
+            facts["relay_box_failed"] = boundary.executor_started(report)
+        elif launch == "program_not_started":
+            state["problems"]["launch"] = boundary.program_not_started_line(state.get("program"))
+    elif boundary.launch_failed(facts["wait"], report):
         facts["launch"] = "failed"
         state["problems"]["launch"] = (
             "the boundary ended without ever starting the executor; the executor did not run"

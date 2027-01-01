@@ -8,7 +8,7 @@ whether the login's name is there, and whether each source the driver's setup ne
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from shuttle.core import boundary, decisions, line_reader, parts, program_held, run_area
+from shuttle.core import boundary, decisions, line_reader, parts, program_held, relay, run_area
 from shuttle.core.drivers import table
 from shuttle.core.drivers.interface import Driver
 from shuttle.core.shapes import (
@@ -75,7 +75,56 @@ def gather(
         program["shown"] = the_reach.shown(world, raw)
         program["records"] = world.boundary.resolve(raw["records_location"])
         program["runtime"], program["home"] = the_reach.account_folders(world)
+    if inputs_accepted and driver.endpoint(raw["executor"]["settings"]) is not None:
+        program["relay_helpers"], program["relay_area_root"] = relay_helpers(world, raw)
     return driver_facts, program
+
+
+def relay_helpers(
+    world: Operations, raw: Mapping[str, Any]
+) -> tuple[dict[str, boundary.ProgramFacts], str]:
+    """What the check reads of each program the relay needs, found on this process's PATH, which
+    is the narrowed one, and the folder run areas are made in, resolved."""
+    shown = the_reach.shown(world, raw)
+    records = world.boundary.resolve(raw["records_location"])
+    runtime, home = the_reach.account_folders(world)
+    path = world.environment.read_variable("PATH")
+    found: dict[str, boundary.ProgramFacts] = {}
+    for name in ("socat", "python3", "setpriv"):
+        program = world.processes.find_program(name, path)
+        found[name] = {
+            "found_at": program,
+            "resolves_to": None if program is None else world.boundary.resolve(program),
+            "folder_leads_to": None
+            if program is None
+            else world.boundary.resolve(boundary.folder_of(program)),
+            "shown": shown,
+            "records": records,
+            "runtime": runtime,
+            "home": home,
+        }
+    temporary = world.files.temporary_folder()
+    return found, world.boundary.resolve(temporary) or temporary
+
+
+def found_programs(program: boundary.ProgramFacts) -> dict[str, str]:
+    """The paths the check found for the relay's programs, by name; empty without an endpoint."""
+    return {
+        name: helper["found_at"]
+        for name, helper in program.get("relay_helpers", {}).items()
+        if helper["found_at"] is not None
+    }
+
+
+def relay_for_launch(state: RunState) -> relay.Relay | None:
+    """The relay the launch starts, of the programs the check found and did not refuse; None for a
+    run that names no endpoint."""
+    raw = state["raw"]
+    endpoint = of(raw).endpoint(raw["executor"]["settings"])
+    if endpoint is None:
+        return None
+    found = state["relay_programs"]
+    return relay.Relay(endpoint, found["socat"], found["python3"], found["setpriv"])
 
 
 def unconfirmed_line(state: RunState) -> str | None:

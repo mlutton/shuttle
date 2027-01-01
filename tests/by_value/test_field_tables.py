@@ -151,7 +151,9 @@ class TheRequestTable(unittest.TestCase):
     def test_each_driver_setting_it_requires_is_refused_when_left_out(self):
         for name, driver in table.DRIVERS.items():
             with self.subTest(driver=name):
-                values = driver_fixtures.of(name).SETTINGS
+                values = dict(driver_fixtures.of(name).SETTINGS)
+                if "endpoint" in driver.SETTINGS:
+                    values["endpoint"] = "server.example:8086"
                 self.assertEqual(sorted(values), sorted(driver.SETTINGS))
                 self.assertIsNone(driver.settings_refusal(values))
                 refused = {
