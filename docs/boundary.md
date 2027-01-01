@@ -11,7 +11,7 @@ Each scope is findable by name. The [scope module](../shuttle/shell/scoped_run.p
 A box call (the instruction call, the setup call and the closing call) runs in sessions of its own with no controlling terminal: `setsid` starts bubblewrap in one, and bubblewrap's `--new-session` starts the boxed program in another. So:
 
 - The boxed program cannot open the terminal of whoever started Shuttle.
-- A signal to Shuttle's process group while a box call runs reaches Shuttle and not the box; for the signals above, Shuttle stops the run and the receipt reads `stopped_from_outside`, reason `signal`.
+- A signal to Shuttle's process group while a box call runs reaches Shuttle and not the box, and for the signals above Shuttle stops the run. The receipt reads `could_not_start`, reason `stopped`, when the signal arrives during the setup call, and `stopped_from_outside`, reason `signal`, during the instruction call or the closing call.
 - A signal the boxed program sends to its process group 0 stays inside the box.
 - Stopping Shuttle from its terminal (Ctrl-Z) does not stop the box; the scope's time limit still ends it.
 

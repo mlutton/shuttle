@@ -1,6 +1,6 @@
 """A box call's sessions, through the real command in the real boundary: what the boxed program
 can do to the terminal and the process group of whoever started Shuttle, and what a signal to
-Shuttle's group does. A test whose name starts with `unchanged` pins behaviour that does not
+Shuttle's group does. A test whose name starts with `test_unchanged` pins behaviour that does not
 depend on the box call having sessions of its own.
 
 Every case starts Shuttle in a session of its own, with a pseudo-terminal where the case needs
