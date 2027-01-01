@@ -462,3 +462,73 @@ class TheAreasLockThroughARun(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VariableFromFile(unittest.TestCase):
+    def test_a_file_variable_plans_a_followed_required_source(self):
+        request = {"action": "variable", "variable": "EXAMPLE", "from_file": "/caller/token"}
+        plan = run_area.plan("/area", [request])
+        self.assertIsNone(plan["problem"])
+        self.assertEqual(plan["variables"], {})
+        self.assertEqual(
+            plan["steps"][-1],
+            {"do": "read_variable", "variable": "EXAMPLE", "source": "/caller/token"},
+        )
+        self.assertEqual(run_area.followed_sources([request]), ["/caller/token"])
+        self.assertEqual(run_area.required_sources([request]), ["/caller/token"])
+        for bad in (
+            {**request, "from_file": "relative"},
+            {**request, "value": ""},
+            {**request, "in_run_area": "home"},
+        ):
+            with self.subTest(bad=bad):
+                self.assertIsNotNone(run_area.refusal([bad]))
+        for other in (request, {"action": "variable", "variable": "EXAMPLE", "value": "inline"}):
+            with self.subTest(other=other):
+                self.assertIn("passed twice", run_area.refusal([other, request]))
+                self.assertIn("passed twice", run_area.refusal([request, other]))
+
+    def test_only_one_printable_token_line_is_usable(self):
+        for data, expected in (
+            (b"", None),
+            (b"\n", None),
+            (b"example", "example"),
+            (b"example\n", "example"),
+            (b"example\nother", None),
+            (b"example\n\n", None),
+            (b"example\r\n", None),
+            (b"example\0", None),
+            (b"example\t", None),
+            (b"example\xff", None),
+            (b"a" * 4097, None),
+            (b"a" * 4096 + b"\n", "a" * 4096),
+            (b"a" * 4096 + b"\n!", None),
+            (b'{"token":"example"}\n', None),
+        ):
+            with self.subTest(data=data[:30], size=len(data)):
+                self.assertEqual(run_area.variable_from_file(data), expected)
+
+    def test_the_variable_file_refusal_names_only_the_quoted_path(self):
+        path = "/caller/token\nname"
+        reason = run_area.variable_file_problem(path)
+        self.assertIn(repr(path), reason)
+        self.assertNotIn("example-secret", reason)
+        self.assertEqual(len(reason.splitlines()), 1)
+
+
+class CheckedFile(unittest.TestCase):
+    def test_only_plainly_reached_bytes_are_compared_after_the_stop(self):
+        for seen, look, data, expected in (
+            (True, "file", b"settings", {"state": "value", "value": False}),
+            (True, "file", b"changed", {"state": "value", "value": True}),
+            (True, "missing", None, {"state": "value", "value": True}),
+            (True, "link", None, {"state": "value", "value": True}),
+            (True, "folder", None, {"state": "value", "value": True}),
+            (True, "unlooked", None, {"state": "cannot tell", "value": None}),
+            (False, "file", b"settings", {"state": "cannot tell", "value": None}),
+            (True, "file", None, {"state": "cannot tell", "value": None}),
+        ):
+            with self.subTest(seen=seen, look=look, data=data):
+                self.assertEqual(
+                    run_area.checked_file_changed(seen, look, b"settings", data), expected
+                )
