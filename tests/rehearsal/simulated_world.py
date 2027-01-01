@@ -153,6 +153,9 @@ class SimulatedWorld:
         self.memory_cap = (
             "held"  # what a trial scope's cgroup shows: "held", "ignored" or "unreadable"
         )
+        self.strict_box = (
+            "held"  # what the trial of a strict box does: "held", "refused" or "silent"
+        )
         self.freeze_inputs: list[bytes] = []
         self.opening_raw_ids: dict[str, str | None] = {}
         self.opening_ids_short = False
@@ -233,6 +236,7 @@ class SimulatedWorld:
                 list_units=self._list_units,
                 resolve=self._resolve,
                 try_memory_cap=self._try_memory_cap,
+                try_strict_box=self._try_strict_box,
             ),
             clock=ClockOperations(
                 now=self._now,
@@ -1194,6 +1198,14 @@ class SimulatedWorld:
         if self.memory_cap == "ignored":
             return "max", "max"
         return str(memory_max), str(swap_max)
+
+    def _try_strict_box(self, arguments):
+        """A machine that can make a strict box ends the trial with 0; one that cannot ends it with
+        another status ("refused") or does not answer ("silent", OSError)."""
+        self._enter("boundary.try_strict_box", tuple(arguments))
+        if self.strict_box == "silent":
+            raise OSError("the trial box did not answer")
+        return 1 if self.strict_box == "refused" else 0
 
     def _resolve(self, path):
         self._enter("boundary.resolve", path)

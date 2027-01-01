@@ -406,6 +406,20 @@ def check_memory_cap(named: bool, machine_can_cap: bool) -> Found | None:
     )
 
 
+def check_strict_box(asked: bool, machine_can_lock: bool) -> Found | None:
+    """A document that asks for a strict box is refused on a machine that cannot make one: the run
+    would otherwise go on in a box it did not ask for. Any other document is never refused."""
+    if not asked or machine_can_lock:
+        return None
+    return _found(
+        "strict_box_unavailable",
+        _INPUT,
+        'box "strict" is asked for, and it could not be established that this machine can make a '
+        "strict box (a trial of bubblewrap with further user namespaces turned off could not be "
+        "run, did not answer or ended with an error)",
+    )
+
+
 def check_environment_entries(entries: object) -> Found | None:
     """The environment part: names only. A value given with a name is refused, and one that looks
     like a credential is named as such (the value is never repeated)."""

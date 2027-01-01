@@ -168,6 +168,7 @@ class TheSameAnswerAsTheBoxsArguments(unittest.TestCase):
                         "tmp": "/scratch/area/tmp",
                         "place_writable": writable,
                         "records": "/records",
+                        "strict_box": False,
                     }
                     argv = boundary.box_arguments(reach)
                     bound = {

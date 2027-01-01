@@ -69,6 +69,7 @@ CALLS = {
     "boundary.list_units": ("shuttle-*",),
     "boundary.resolve": ("/f",),
     "boundary.try_memory_cap": (67108864, 0),
+    "boundary.try_strict_box": (("--unshare-user",),),
     "clock.now": (),
     "clock.timestamp": (),
     "clock.epoch_seconds": (),

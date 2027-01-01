@@ -25,6 +25,7 @@ REACH: boundary.Reach = {
     "place_writable": True,
     "resolver": None,
     "records": "/records",
+    "strict_box": False,
 }
 
 

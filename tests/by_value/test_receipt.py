@@ -54,6 +54,9 @@ def ran_facts(**changes):
         "executor_driver_observations": command.observe({}, NOTHING_SAVED)["group"],
         "stand_ins": dict(STAND_INS),
         "reason_text": None,
+        "start_returned": True,
+        "launch": "ok",
+        "child_reported": True,
     }
     facts.update(changes)
     return facts
@@ -430,6 +433,7 @@ LAUNCHED_RUN = {
         "program_resolves_to": "value",
         "program_identity": "value",
         "host": "value",
+        "box": "value",
         "started_at": "value",
         "ended_at": "value",
         "observed_runtime": "not built",
@@ -539,6 +543,7 @@ REFUSED_RUN = {
         "program_resolves_to": "value",
         "program_identity": "value",
         "host": "value",
+        "box": "none",
         "started_at": "none",
         "ended_at": "none",
         "observed_runtime": "none",
@@ -718,6 +723,9 @@ class EveryFieldHasTheStateTheRunEarnedIt(unittest.TestCase):
             executor_driver_observations=None,
             stand_ins={},
             reason_text="unknown field: surprise",
+            start_returned=False,
+            launch=None,
+            child_reported=None,
         )
         receipt = core.build_receipt(REFUSED, facts)
         self.assertEqual(self.states(receipt), REFUSED_RUN)

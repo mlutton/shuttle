@@ -42,6 +42,8 @@ STATEMENT: StatementArrival = "file"
 READS: tuple[str, ...] = ()
 # The tool keeps no session here, so there is none to ask again: a run on it is one call.
 RESUMES = False
+# Not shown to run in a strict box.
+TAKES_STRICT_BOX = False
 REPLY_IN_OUTPUT = False
 WORDING = ""
 

@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 22
+    "record_version": 23
   },
   "receipt": {
     "ending": {
@@ -69,6 +69,10 @@
         "state": "value",
         "value": "sim-host"
       },
+      "box": {
+        "state": "value",
+        "value": "ordinary"
+      },
       "started_at": {
         "state": "value",
         "value": "2026-01-01T00:00:00.000+00:00"
@@ -103,7 +107,7 @@
       },
       "input_hash": {
         "state": "value",
-        "value": "cd5d2cbded7a15a665bb53002bbc6cf8de1fb182e990dda69e043e884434e5a4"
+        "value": "8f7cade30b1df5201fd577ff1d5b2924ecfebf4fcb163f9c04993c8260babe86"
       },
       "reference_hashes": {
         "state": "none",

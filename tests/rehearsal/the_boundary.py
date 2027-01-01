@@ -40,6 +40,7 @@ def absent_reason() -> str | None:
                 "place_writable": True,
                 "resolver": None,
                 "records": os.path.join(area, "records"),
+                "strict_box": False,
             }
             # The box the runs use, so a machine that cannot make it is seen to lack it.
             done = subprocess.run(

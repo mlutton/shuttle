@@ -438,6 +438,7 @@ class TheScopeToolIsToldNotToExpand(unittest.TestCase):
         "place_writable": True,
         "resolver": None,
         "records": "/rec",
+        "strict_box": False,
     }
 
     def assert_told_not_to_expand(self, argv):
@@ -520,6 +521,7 @@ class TheExecutorsWorkingDirectory(unittest.TestCase):
             "place_writable": True,
             "resolver": None,
             "records": "/rec",
+            "strict_box": False,
         }
         return boundary.launch_argv("n", 1, ["t"], [], reach, 3)
 

@@ -30,6 +30,7 @@ REACH: boundary.Reach = {
     "place_writable": True,
     "resolver": None,
     "records": "/rec",
+    "strict_box": False,
 }
 
 TIMED_OUT = {"LoadState": "loaded", "ActiveState": "failed", "Result": "timeout"}
