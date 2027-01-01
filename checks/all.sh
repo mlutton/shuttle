@@ -106,7 +106,6 @@
 # PYTHON names the interpreter that has the tools. By default checks/interpreter.sh picks this
 # tree's .venv/bin/python, else the main working tree's (for a linked worktree), else python3. There are no retries: a failed stage stays failed.
 
-# Stage budgets and termination grace, in seconds.
 TESTS_SECONDS=45
 REAL_SECONDS=900
 REAL_GRACE_SECONDS=10
