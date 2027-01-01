@@ -37,6 +37,7 @@ TABLE_TESTED = {
     "report.merge_rows": f"{NAMES_TEST}::ReportTest.test_merge_rows_gives_one_row_for_each_walked_name_whole_and_in_order",
     "report.render_coverage": f"{NAMES_TEST}::ReportTest.test_render_coverage_gives_each_file_one_line_and_no_two_alike",
     "report.render_report": f"{NAMES_TEST}::ReportTest.test_render_report_keeps_every_name_inside_a_fenced_block_and_escaped",
+    "report.prepare": f"{NAMES_TEST}::ReportTest.test_prepare_keeps_the_project_and_scratch_paths_whole",
     "report.coverage_config": f"{NAMES_TEST}::ReportTest.test_coverage_config_keeps_a_root_and_a_data_file_whole_in_the_toml_file",
     "report.walked_files": f"{NAMES_TEST}::TheFilesystemTest.test_walked_files_lists_each_python_file_once_whole_with_slashes_in_order",
     "report.source_markers": f"{NAMES_TEST}::TheFilesystemTest.test_source_markers_gives_each_marker_and_problem_with_the_file_s_whole_name",

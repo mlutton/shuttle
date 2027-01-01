@@ -38,4 +38,6 @@ Start with the [contributor checks](docs/checks.md) for setup, the test suite an
 
 ## The per-run report
 
-Each hosted check produces a [report and guard files](docs/checks.md#the-per-run-report).
+The hosted tests job measures coverage in the check itself and publishes its report in the job
+summary and the `report` artifact. The base check runs without coverage and publishes the guard
+file listing. See [the run report](docs/checks.md#the-per-run-report).

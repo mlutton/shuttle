@@ -1,6 +1,7 @@
 """The per-run report (checks/report.py), built from data: durations, skips, coverage, markers."""
 
 import importlib
+import json
 import os
 import re
 import sys
@@ -330,6 +331,76 @@ class RenderTest(unittest.TestCase):
         self.assertTrue(line.startswith(report.COULD_NOT))
         self.assertIn("last line here", line)
         self.assertIn("unknown cause", report.failure_line(""))
+
+
+class CheckReportTest(unittest.TestCase):
+    def test_per_file_sums_and_discovery_wall_times_are_printed(self):
+        self.assertTrue(hasattr(report, "CHECK_COMMAND"), "check reports have their own command")
+        text = report.render_report(
+            facts(
+                command=report.CHECK_COMMAND,
+                total_seconds=99,
+                tests=(
+                    T("a.C.test_one", 1.25, "passed", module="command.a"),
+                    T("a.C.test_two", 2.5, "passed", module="command.a"),
+                    T("b.C.test_two", 4.0, "passed", module="by_value.b"),
+                ),
+                wall_times=(("by_value", 5.0), ("command", 6.0), ("boundary", 7.0)),
+            )
+        )
+        self.assertIn("### Time per test file", text)
+        self.assertRegex(text, r"tests/command/a\.py +2 +3\.750 s")
+        self.assertRegex(text, r"tests/by_value/b\.py +1 +4\.000 s")
+        for label, seconds in (("by_value", 5), ("command", 6), ("boundary", 7)):
+            self.assertIn(f"- {label} wall time: {seconds}.000 s.", text)
+        self.assertNotIn("Total time", text)
+
+    def test_reads_whole_records_and_names_a_missing_or_unrecognised_discovery(self):
+        self.assertTrue(hasattr(report, "read_records"), "the report reads discovery records")
+        data = {
+            "tests": [
+                {
+                    "id": "by_value.a.C.test_a",
+                    "seconds": 0.5,
+                    "outcome": "failed",
+                    "reason": "",
+                    "module": "by_value.a",
+                }
+            ],
+            "fixtures": [],
+            "total_seconds": 1.25,
+            "platform": "linux",
+            "was_successful": False,
+            "text": "",
+            "maxrss_self": 256,
+            "maxrss_children": 512,
+        }
+        records = {label: json.dumps(data) for label in ("by_value", "command", "boundary")}
+        discovery = report.read_records(records, check=True)["by_value"]
+        self.assertEqual(
+            discovery.tests, (T("by_value.a.C.test_a", 0.5, "failed", "", "by_value.a"),)
+        )
+        self.assertEqual(
+            (discovery.seconds, discovery.peak_self_kib, discovery.peak_children_kib),
+            (1.25, 256, 512),
+        )
+        for invalid in ("{", "{}", json.dumps({**data, "total_seconds": "1.25"})):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(report.ReportError) as caught:
+                    report.read_records({**records, "boundary": invalid}, check=True)
+                line = report.failure_line(str(caught.exception))
+                self.assertEqual(
+                    line,
+                    "The test report could not be produced: "
+                    "unrecognised records for boundary; see the job log.",
+                )
+        del records["command"]
+        with self.assertRaises(report.ReportError) as caught:
+            report.read_records(records, check=True)
+        self.assertEqual(
+            report.failure_line(str(caught.exception)),
+            "The test report could not be produced: missing records for command; see the job log.",
+        )
 
 
 if __name__ == "__main__":

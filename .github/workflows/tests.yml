@@ -36,45 +36,23 @@ jobs:
           # The pull request's own commits, not GitHub's merge of them into the base.
           COMMIT_CHECK_BASE: ${{ github.event.pull_request.base.sha }}
           COMMIT_CHECK_HEAD: ${{ github.event.pull_request.head.sha }}
-
-  report:
-    name: per-run report
-    runs-on: ubuntu-latest
-    # The report never decides whether a pull request can merge, and runs beside the tests job so
-    # that its rerun of the suite under coverage takes no time from that job. checks/report.py ends
-    # a tool run that hangs after RUN_TIMEOUT_SECONDS and then prints one line saying the report
-    # could not be made; this limit sits above one such run plus the setup, so a hung suite ends in
-    # that line. It does not cover several of report.py's tool runs hanging in turn: a job cut off
-    # there costs a missing report, never a verdict.
-    timeout-minutes: 15
-    env:
-      SHUTTLE_REQUIRE_BOUNDARY: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The same clone as the tests job: the report reruns the same suite.
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install the development tools
-        run: python3 -m pip install -r requirements-dev.txt
-      - name: Install bubblewrap and socat
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
-      - name: Report tests, time, memory and coverage
-        # A run of the suite under coverage (see checks/report.py). It never changes whether the
-        # job passes; if the report cannot be made, it says so in one line. The same bytes go to
-        # the job summary and to the artifact below.
-        env:
-          # What the report needs to name the pull request's own head, not GitHub's merge.
+          SHUTTLE_CHECK_REPORT: ${{ runner.temp }}/report.md
+          # Where the check writes its run report, and what the report needs to name the pull
+          # request's own head, not GitHub's merge.
           REPORT_EVENT_NAME: ${{ github.event_name }}
           REPORT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REPORT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           REPORT_RUN_SHA: ${{ github.sha }}
+      - name: Append the report to the job summary
+        if: always()
+        continue-on-error: true
         run: |
-          ./checks/report.sh > "$RUNNER_TEMP/report.md" || true
-          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/report.md" ]; then
+            cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Keep the report as a build artifact
+        if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: report

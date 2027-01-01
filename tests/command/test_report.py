@@ -62,7 +62,7 @@ class ReportTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.tree = folder.name
         os.mkdir(os.path.join(self.tree, "checks"))
-        for name in ("report.sh", "report.py", "timed_tests.py", "names.py"):
+        for name in ("report.sh", "report.py", "timed_tests.py", "names.py", "stage_tests.py"):
             shutil.copy(os.path.join(REPO, "checks", name), os.path.join(self.tree, "checks"))
         with open(os.path.join(REPO, "pyproject.toml"), encoding="utf-8") as f:
             config = f.read().replace('source = ["shuttle", "checks"]', 'source = ["shuttle"]')
@@ -128,6 +128,93 @@ class ReportTest(unittest.TestCase):
         # nothing was left behind in the tree
         left = [n for n in os.listdir(self.tree) if n.startswith(".coverage")]
         self.assertEqual(left, [])
+
+    def test_report_renders_completed_discoveries_with_child_coverage_and_fixture_error(self):
+        fixture = """
+class Broken(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raise RuntimeError("fixture broke")
+
+    def test_not_started(self):
+        pass
+"""
+        self.write(
+            "tests/by_value/test_m.py",
+            "import os\nassert 'SHUTTLE_CHECK_RECORDS' not in os.environ\n" + TESTS + fixture,
+        )
+        for folder in ("command", "boundary"):
+            self.write(f"tests/{folder}/__init__.py", "")
+            self.write(
+                f"tests/{folder}/test_clean.py",
+                "import unittest\n"
+                "class Clean(unittest.TestCase):\n"
+                "    def test_clean(self):\n"
+                "        pass\n",
+            )
+        self.write("tests/command/test_broken.py", 'raise ImportError("broken import")\n')
+        scratch = os.path.join(self.tree, "scratch space")
+        os.mkdir(scratch)
+        env = {"PATH": os.environ["PATH"]}
+        helper = [sys.executable, "checks/report.py"]
+        setup = subprocess.run(
+            [*helper, "prepare", scratch],
+            cwd=self.tree,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        config = os.path.join(scratch, "coverage.toml")
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+        self.assertTrue(os.path.isfile(config), setup.stdout)
+        for folder, code in (("by_value", 1), ("command", 1), ("boundary", 0)):
+            with tempfile.TemporaryFile() as marker:
+                run = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "coverage",
+                        "run",
+                        f"--rcfile={config}",
+                        "checks/stage_tests.py",
+                        str(marker.fileno()),
+                        "unittest",
+                        "discover",
+                        "-s",
+                        f"tests/{folder}",
+                        "-t",
+                        "tests",
+                    ],
+                    cwd=self.tree,
+                    pass_fds=(marker.fileno(),),
+                    capture_output=True,
+                    text=True,
+                    env={**env, "SHUTTLE_CHECK_RECORDS": os.path.join(scratch, folder + ".json")},
+                    timeout=30,
+                )
+            self.assertEqual(run.returncode, code, run.stderr)
+        result = subprocess.run(
+            [*helper, "render", scratch, ""],
+            cwd=self.tree,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Command: `./checks/all.sh`", result.stdout)
+        self.assertNotIn("a plain", result.stdout)
+        self.assertIn("- 6 run: 4 passed, 1 skipped, 0 failed, 1 errors.", result.stdout)
+        self.assertRegex(
+            result.stdout, r"Tests that did not pass:\n\n```\nsetUpClass .*: fixture broke"
+        )
+        self.assertIn("### Time per test file", result.stdout)
+        self.assertRegex(result.stdout, r"tests/by_value/test_m\.py +3 +[\d.]+ s")
+        self.assertRegex(result.stdout, r"tests/command/test_broken\.py +1 +[\d.]+ s")
+        self.assertRegex(result.stdout, r"shuttle/core/m\.py +7 +2 +71% +6-7")
+        for folder in ("by_value", "command", "boundary"):
+            self.assertRegex(result.stdout, rf"- {folder} wall time: [\d.]+ s\.")
 
     def test_a_report_that_cannot_be_made_is_one_line_saying_so_and_why(self):
         os.remove(os.path.join(self.tree, "pyproject.toml"))
