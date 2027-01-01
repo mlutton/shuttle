@@ -13,8 +13,9 @@ INPUT_VERSION = 7
 # version it names. A change that is not an addition raises this number.
 OLDEST_INPUT_VERSION = 2
 # What was added after the oldest version, each name with the input version that added it: a field
-# at the top of the request, an executor driver, and a driver setting. A name in none of these is
-# as old as the oldest. A change that adds one writes its row here as part of its contract change.
+# at the top of the request, an executor driver, and a setting added to a driver. A field or driver
+# with no row is as old as the oldest. A change that adds any of the three writes its row here as
+# part of its contract change.
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4, "claude": 6}
 SETTING_ADDED_IN: dict[str, int] = {"endpoint": 7}
