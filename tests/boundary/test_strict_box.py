@@ -11,7 +11,6 @@ import json
 import os
 import select
 import socket
-import subprocess
 import sys
 import threading
 
@@ -19,6 +18,7 @@ from shuttle.core import boundary
 from shuttle.world import boundary as real_boundary
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+real_place = importlib.import_module("rehearsal.real_place")
 real_run = importlib.import_module("rehearsal.real_run")
 flat = importlib.import_module("rehearsal.receipts").flat
 
@@ -157,9 +157,7 @@ class AMachineThatCannotLockIsRefused(StrictBox):
         folder = self.stand_in_bwrap(
             f"#!/bin/sh\necho ran >> '{trace}'\nexit 1\n", os.path.join(self.place, "bin")
         )
-        git = ["git", "-C", self.place, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-        subprocess.run([*git, "add", "bin"], check=True, capture_output=True)
-        subprocess.run([*git, "commit", "-qm", "bwrap"], check=True, capture_output=True)
+        real_place.commit_everything(self.place, "bwrap")
         script = self.script("ran.py", SAYS_IT_RAN)
         code, lines, err = self.run_to_the_end(
             self.strict_document(script, [os.path.join(self.place, "ran")]), path_first=folder
