@@ -22,6 +22,10 @@ import time
 import unittest
 from typing import Any, TextIO
 
+# unittest stands in for a module it could not import, or that skipped itself, with a test
+# of its own whose id ends in the module's name.
+STAND_INS = ("unittest.loader._FailedTest.", "unittest.loader.ModuleSkipped.")
+
 
 class RecordingResult(unittest.TextTestResult):
     """Notes how long each test took and how it ended (a failing sub-test fails its test)."""
@@ -46,10 +50,9 @@ class RecordingResult(unittest.TextTestResult):
         super().stopTest(test)
         test_id = test.id()
         module = type(test).__module__
-        # unittest represents a discovery import failure as a test of the failed module.
-        failed_import = "unittest.loader._FailedTest."
-        if test_id.startswith(failed_import):
-            module = test_id.removeprefix(failed_import)
+        for stand_in in STAND_INS:
+            if test_id.startswith(stand_in):
+                module = test_id.removeprefix(stand_in)
         self.records.append(
             {
                 "id": test_id,
@@ -63,9 +66,10 @@ class RecordingResult(unittest.TextTestResult):
     def addSkip(self, test: unittest.TestCase, reason: str) -> None:
         super().addSkip(test, reason)
         if self._started is None:
-            self.fixtures.append({"id": test.id(), "outcome": "skipped", "reason": reason})
+            self.fixtures.append({"id": test.id(), "outcome": "skipped", "reason": str(reason)})
         elif self._outcome == "passed":
-            self._outcome, self._reason = "skipped", reason
+            # A skip decorator passes on whatever it was given, which need not be text.
+            self._outcome, self._reason = "skipped", str(reason)
 
     def addFailure(self, test: unittest.TestCase, err: Any) -> None:
         super().addFailure(test, err)

@@ -153,6 +153,10 @@ class Broken(unittest.TestCase):
                 "        pass\n",
             )
         self.write("tests/command/test_broken.py", 'raise ImportError("broken import")\n')
+        self.write(
+            "tests/boundary/test_no_tool.py",
+            'import unittest\nraise unittest.SkipTest("no tool")\n',
+        )
         scratch = os.path.join(self.tree, "scratch space")
         os.mkdir(scratch)
         env = {"PATH": os.environ["PATH"]}
@@ -205,13 +209,14 @@ class Broken(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("Command: `./checks/all.sh`", result.stdout)
         self.assertNotIn("a plain", result.stdout)
-        self.assertIn("- 6 run: 4 passed, 1 skipped, 0 failed, 1 errors.", result.stdout)
+        self.assertIn("- 7 run: 4 passed, 2 skipped, 0 failed, 1 errors.", result.stdout)
         self.assertRegex(
             result.stdout, r"Tests that did not pass:\n\n```\nsetUpClass .*: fixture broke"
         )
         self.assertIn("### Time per test file", result.stdout)
         self.assertRegex(result.stdout, r"tests/by_value/test_m\.py +3 +[\d.]+ s")
         self.assertRegex(result.stdout, r"tests/command/test_broken\.py +1 +[\d.]+ s")
+        self.assertRegex(result.stdout, r"tests/boundary/test_no_tool\.py +1 +[\d.]+ s")
         self.assertRegex(result.stdout, r"shuttle/core/m\.py +7 +2 +71% +6-7")
         for folder in ("by_value", "command", "boundary"):
             self.assertRegex(result.stdout, rf"- {folder} wall time: [\d.]+ s\.")

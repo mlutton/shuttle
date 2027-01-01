@@ -3,7 +3,11 @@
 The standalone report runs timed_tests.py under coverage. The check supplies the records
 from stage_tests.py and the coverage data from the same discoveries that decide its verdict.
 Both use the same coverage settings with absolute paths so child processes can contribute.
-Exit codes: 0 the report or its settings were produced, 1 the requested step failed.
+Usage: report.py   (the standalone report; run from anywhere)
+       report.py prepare <scratch>                   (the check: write the coverage settings)
+       report.py render <scratch> <timed-out stage>  (the check: the stage is empty for none)
+The report goes to standard output. Exit codes: 0 the report or its settings were produced;
+1 the step failed, and standard output is then one line saying so and why.
 """
 
 # These scripts read files and run tools; the ban on that is for the package, not for them.

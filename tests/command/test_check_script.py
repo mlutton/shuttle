@@ -7,6 +7,7 @@ passes or fails the stage it is told to, so these tests do not run the real suit
 import concurrent.futures
 import contextlib
 import itertools
+import json
 import os
 import re
 import resource
@@ -1209,6 +1210,41 @@ class StageTestsTest(unittest.TestCase):
 
         code, _, err = self.run_through(preexec_fn=ignore_signals)
         self.assertEqual(code, 0, err)
+
+    def test_a_skip_reason_that_is_not_text_is_recorded_and_the_suite_still_passes(self):
+        self.add(
+            "test_odd_reason.py",
+            "import unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    @unittest.skip(ValueError('odd reason'))\n"
+            "    def test_skipped(self):\n"
+            "        pass\n",
+        )
+        records = os.path.join(self.root, "records.json")
+        code, _, err = self.run_through(SHUTTLE_CHECK_RECORDS=records)
+        self.assertEqual(code, 0, err)
+        with open(records) as f:
+            self.assertEqual(json.load(f)["tests"][0]["reason"], "odd reason")
+
+    def test_records_that_cannot_be_written_leave_the_suites_verdict(self):
+        passing = (
+            "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+        )
+        rows = (
+            ("the path", passing, os.path.join(self.root, "missing", "records.json")),
+            (
+                "the writer",
+                "import json\njson.dump = None\n" + passing,
+                os.path.join(self.root, "records.json"),
+            ),
+        )
+        for label, suite, records in rows:
+            with self.subTest(label=label):
+                self.add("test_plain.py", suite)
+                code, _, err = self.run_through(SHUTTLE_CHECK_RECORDS=records)
+                self.assertEqual(code, 0, err)
+                self.assertIn("could not write test records", err)
+                self.assertNotIn("Traceback", err)
 
     def test_it_holds_each_tests_whole_line_while_it_runs_and_nothing_after_it_stops(self):
         self.add("test_observers.py", OBSERVERS)

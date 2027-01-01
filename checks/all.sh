@@ -350,16 +350,6 @@ stage commits 0 "$PYTHON" checks/commitmsgs.py
 stage lint 0 "$PYTHON" -m ruff check .
 stage format 0 "$PYTHON" -m ruff format --check .
 stage types 0 "$PYTHON" -m mypy
-# As of 2026-12-11 the by-value tests take 11 to 13 seconds on a quiet developer's machine and
-# have taken 34 on a busy one. TESTS_SECONDS sits above both, though a heavy enough load can
-# still pass it; it catches a suite grown several times over or a long wait that crept back in.
-# The real-process stage grows with every test added, and the hosted runner is slower than
-# a developer's machine. The limit exists to end a test that never returns, so keep it well above
-# a normal run of the stage: raise it when one comes near it, and do not lower it to make the stage
-# faster.
-# Raising it must stay well inside the hosted tests job's own limit (.github/workflows/tests.yml),
-# or a hang would end as a job timeout with no stage line.
-# The two folders run in one command, so the one budget covers both.
 if [ -n "$report_destination" ]; then
     report_scratch=$(mktemp -d)
     # Coverage subprocesses can change directory before saving their data.
@@ -374,6 +364,16 @@ if [ -n "$report_destination" ]; then
         coverage_ready=yes
     fi
 fi
+# As of 2026-12-11 the by-value tests take 11 to 13 seconds on a quiet developer's machine and
+# have taken 34 on a busy one. TESTS_SECONDS sits above both, though a heavy enough load can
+# still pass it; it catches a suite grown several times over or a long wait that crept back in.
+# The real-process stage grows with every test added, and the hosted runner is slower than
+# a developer's machine. The limit exists to end a test that never returns, so keep it well above
+# a normal run of the stage: raise it when one comes near it, and do not lower it to make the stage
+# faster.
+# Raising it must stay well inside the hosted tests job's own limit (.github/workflows/tests.yml),
+# or a hang would end as a job timeout with no stage line.
+# The two folders run in one command, so the one budget covers both.
 # A function so the folder is named once, for the test that checks stage membership.
 tests_stage() {
     records=

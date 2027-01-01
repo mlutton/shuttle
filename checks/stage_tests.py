@@ -149,7 +149,8 @@ def main(argv: list[str]) -> int:
         try:
             with open(destination, "w", encoding="utf-8") as stream:
                 write_records(stream, result, seconds)
-        except OSError as error:
+        # Anything raised here would end the run and replace the suite's verdict.
+        except Exception as error:
             print(
                 f"stage_tests.py: could not write test records: {escape_name(str(error))}",
                 file=sys.stderr,
