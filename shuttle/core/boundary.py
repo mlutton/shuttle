@@ -173,6 +173,33 @@ class Reach(Shown):
     tmp: str
     place_writable: bool
     records: str
+    strict_box: bool  # the document asked for `box: "strict"` (`STRICT_BOX_OPTIONS`)
+
+
+# What a strict box adds: a user namespace of its own, in which no further one can be made.
+# bubblewrap fails before it executes the program when that did not take hold. The one list: the
+# launch takes it from here, and so does the trial of a machine (`STRICT_BOX_TRIAL`).
+STRICT_BOX_OPTIONS = ("--unshare-user", "--disable-userns", "--assert-userns-disabled")
+
+# The arguments of the trial that says whether a machine can make a strict box. `true` is not
+# found in a box with nothing bound, so the bind is needed; `--die-with-parent` leaves no child
+# behind a `bwrap` killed at its time limit.
+STRICT_BOX_TRIAL = (
+    *STRICT_BOX_OPTIONS,
+    "--die-with-parent",
+    "--ro-bind",
+    "/",
+    "/",
+    "--",
+    "true",
+)
+
+
+def strict_box_held(trial_status: int | None) -> bool:
+    """Whether the trial showed that this machine makes a strict box: it ended with status 0. None
+    (it could not be run or did not answer) is not held: a machine that cannot be shown to lock a
+    box is not taken to."""
+    return trial_status == 0
 
 
 # Where the system keeps its programs, libraries and configuration. `/usr` and `/etc` are
@@ -424,6 +451,7 @@ def box_arguments(reach: Reach, endpoint: bool = False) -> list[str]:
     including its working directory and command."""
     socket_folder = relay.folder(reach["area"])
     return [
+        *(STRICT_BOX_OPTIONS if reach["strict_box"] else ()),
         "--ro-bind",
         "/usr",
         "/usr",
@@ -465,6 +493,18 @@ def _memory_cap_properties(memory_limit_bytes: int | None) -> list[str]:
 
 
 RELAY_LAUNCH_FAILED = "the boundary or endpoint relay could not start; the executor did not run"
+_BOX_NOT_LOCKED = "the box could not be locked"
+
+
+def relay_launch_failed_line(strict: bool) -> str:
+    """The one line for a launch through the relay that never executed the program. A strict box
+    that bubblewrap could not lock reads the same from here, so it is named as a cause too."""
+    return (
+        f"{RELAY_LAUNCH_FAILED}; {_BOX_NOT_LOCKED}, or another step failed"
+        if strict
+        else (RELAY_LAUNCH_FAILED)
+    )
+
 
 _READY_MARK = "ready\n"
 _NOT_EXECUTED_MARK = "not-executed\n"
@@ -836,15 +876,18 @@ def memory_limit_line(limit_bytes: int | None) -> str:
     )
 
 
-def program_not_started_line(program: str | None) -> str:
+def program_not_started_line(program: str | None, strict: bool = False) -> str:
     """The one line for the caller when the program was never reported running: what was
-    observed, and both things to look at (the report does not say which one failed)."""
+    observed, and what to look at (the report does not say which one failed). A strict box that
+    could not be locked reads the same, so a strict run's line names it too."""
     which = "the program" if program is None else f"the program {program!r}"
+    locked = f"{_BOX_NOT_LOCKED}, or " if strict else ""
     return (
         f"the box was started and {which} was never reported as running; either it could not be "
         "executed (the program, or the interpreter its first line names, is missing, not "
         "executable, or in a folder the box does not show: a folder is shown only when listed "
-        "under reach.visible), or the box could not be made (a folder the document lists, or the place, is gone); check that "
+        f"under reach.visible), or {locked}the box could not be made (a folder the document lists, "
+        "or the place, is gone); check that "
         "each of those exists and can be run or read"
     )
 

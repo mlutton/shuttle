@@ -99,6 +99,21 @@ def _memory_cap_check(world: Operations, raw: Document) -> Found | None:
     return refusals.check_memory_cap(named, held)
 
 
+def _strict_box_check(world: Operations, raw: Document) -> Found | None:
+    """Asks the machine only when the document asks for a strict box. A trial that cannot be run
+    or does not answer is a machine that cannot be shown to make one."""
+    asked = raw.get("box") == "strict"
+    held = False
+    if asked:
+        try:
+            held = boundary.strict_box_held(
+                world.boundary.try_strict_box(boundary.STRICT_BOX_TRIAL)
+            )
+        except OSError:
+            held = False
+    return refusals.check_strict_box(asked, held)
+
+
 def _freeze_reference_check(
     world: Operations, raw: Document, looked: LookedPlace | None
 ) -> Found | None:
@@ -159,4 +174,5 @@ def run_input_checks(world: Operations, raw: Document) -> list[Found | None]:
         None if place_refusal else _freeze_reference_check(world, raw, looked),
         None if place_refusal else _destination_check(world, raw, looked),
         _memory_cap_check(world, raw),
+        _strict_box_check(world, raw),
     ]

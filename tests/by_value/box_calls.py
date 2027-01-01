@@ -18,6 +18,7 @@ REACH: boundary.Reach = {
     "place_writable": True,
     "resolver": None,
     "records": "/rec",
+    "strict_box": False,
 }
 CAP = 64 * 1024 * 1024
 

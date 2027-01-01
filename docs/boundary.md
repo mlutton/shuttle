@@ -35,7 +35,11 @@ The Claude driver gives the box one login through `CLAUDE_CODE_OAUTH_TOKEN`, as 
 
 ## The executor's reach
 
-The reach is what the executor can see and write. It is hidden unless declared. It limits the damage of an agent that is lost or confused; it is not a security sandbox, and it holds nothing against a program that means to get out (a user namespace can be made inside the box, and a read-only mount is only as safe as the kernel).
+The reach is what the executor can see and write. It is hidden unless declared. It limits the damage of an agent that is lost or confused; it is not a security sandbox, and it holds nothing against a program that means to get out (in an ordinary box a user namespace can be made inside the box, and a read-only mount is only as safe as the kernel).
+
+A document may ask for a strict box with `box: "strict"` (input version 8; left out means `ordinary`). A strict box is the ordinary box plus `--unshare-user --disable-userns --assert-userns-disabled`: no further user namespace can be made in it, and bubblewrap fails before it executes the program when that did not take hold. It writes exactly what an ordinary box writes. It is not a security sandbox either, and a later version may add to it. Only the command driver takes one (needs bubblewrap 0.8.0 or later); the other drivers refuse it with `unknown_setting`.
+
+A machine that cannot make a strict box is refused before anything is launched, in the check form and the run alike (reason `strict_box_unavailable`, failed step `input_check`): a trial runs `bwrap` with the three options, the machine's files bound read-only and `true`, and anything but exit status 0 within 30 seconds refuses. A document that asks for no strict box starts no trial. A launch bubblewrap cannot lock ends `could_not_start` at step `launch`: `program_not_started` without an endpoint and `launch_failed` with one. Gates and the freezes have no box and do not change.
 
 Without an endpoint the network is shared with the host. With an endpoint the
 box has its own network with only loopback. A listener on `127.0.0.1` at the

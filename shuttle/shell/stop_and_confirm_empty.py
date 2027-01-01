@@ -47,16 +47,20 @@ def step(state: RunState) -> None:
         # what the stop's read showed is written above; a failed read after it fails the step
         raise ended.late_read_error
     report, returncode = ended.report, ended.returncode
+    state["child_reported"] = boundary.executor_started(report)
+    strict = decisions.asks_strict_box(state.get("raw", {}))
     if ended.relay_mark is not None:
         launch, returncode = boundary.relay_result(
             facts["wait"], report, ended.relay_mark, returncode
         )
         facts["launch"] = launch
         if launch == "failed":
-            state["problems"]["launch"] = boundary.RELAY_LAUNCH_FAILED
+            state["problems"]["launch"] = boundary.relay_launch_failed_line(strict)
             facts["relay_box_failed"] = boundary.executor_started(report)
         elif launch == "program_not_started":
-            state["problems"]["launch"] = boundary.program_not_started_line(state.get("program"))
+            state["problems"]["launch"] = boundary.program_not_started_line(
+                state.get("program"), strict
+            )
     elif boundary.launch_failed(facts["wait"], report):
         facts["launch"] = "failed"
         state["problems"]["launch"] = (
@@ -64,7 +68,9 @@ def step(state: RunState) -> None:
         )
     elif boundary.program_not_started(facts["wait"], report, returncode):
         facts["launch"] = "program_not_started"
-        state["problems"]["launch"] = boundary.program_not_started_line(state.get("program"))
+        state["problems"]["launch"] = boundary.program_not_started_line(
+            state.get("program"), strict
+        )
     if facts["wait"] == "memory_limit":
         state["problems"]["memory_limit"] = boundary.memory_limit_line(
             state.get("memory_limit_bytes")

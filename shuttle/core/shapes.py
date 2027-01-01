@@ -108,6 +108,7 @@ class DriverFacts(TypedDict):
     names_references: NotRequired[bool]
     kind: str  # as the document gives it
     memory_limit_bytes: int | None  # None when the document names no cap
+    strict_box: NotRequired[bool]  # the document asks for `box: "strict"`
 
 
 class LaunchContext(TypedDict):
@@ -340,6 +341,7 @@ class ExecutionGroup(TypedDict):
     program_resolves_to: Pair
     program_identity: Pair
     host: Pair
+    box: Pair
     started_at: Pair
     ended_at: Pair
     observed_runtime: Pair
@@ -460,6 +462,11 @@ class ReceiptFacts(TypedDict):
     # by a form that launches nothing
     start_returned: NotRequired[bool]
     end_read: NotRequired[bool]
+    # what says which box ran (`execution.box`): the launch fact; whether bubblewrap's report, once
+    # read, said the box was forked (None when the report was not read); and what was asked
+    launch: NotRequired[object]
+    child_reported: NotRequired[bool | None]
+    strict_box: NotRequired[bool]
     # None when observing failed or never happened
     executor_driver_observations: ExecutorDriverGroup | None
     stand_ins: dict[str, StepResult]  # step name to result; a step not reached is absent
@@ -506,6 +513,7 @@ class RecordedReach(TypedDict):
     home: str
     tmp: str
     records: str
+    strict_box: bool
 
 
 class RunState(TypedDict, total=False):
@@ -615,6 +623,8 @@ class RunState(TypedDict, total=False):
     # every reader uses to say the instruction was sent (nothing infers it from launch facts or
     # from a path)
     instruction_sent: bool
+    # whether the instruction call's report said the box was forked, set once the report was read
+    child_reported: bool
     # what the freeze after the setup call found (`shuttle.core.place.closing_result`, without its
     # duration); `{"ok": False}` when it could not be made or the box was not seen empty
     setup_comparison: StepResult
@@ -883,6 +893,10 @@ class BoundaryOperations:
     ]  # (pattern, with * for any text): each loaded unit, failed and inactive ones too, whose name
     # fits, to its active state; none when nothing fits; OSError when the manager cannot be asked
     resolve: Callable[[str], str]  # a path made absolute with links resolved, as the box binds it
+    try_strict_box: Callable[
+        [Sequence[str]], int
+    ]  # run bubblewrap with these arguments, bounded in time, and give its exit status; OSError
+    # when it could not be run or did not answer. Nothing of it is left running afterwards.
     try_memory_cap: Callable[
         [int, int], tuple[str, str]
     ]  # start a short scope of its own with MemoryMax and MemorySwapMax set to these numbers of

@@ -7,7 +7,7 @@ check judges the program against are both found here, so the two are found the s
 from collections.abc import Mapping
 from typing import Any
 
-from shuttle.core import boundary, refusals
+from shuttle.core import boundary, decisions, refusals
 from shuttle.core import place as git_place
 from shuttle.core import run_area as run_area_decisions
 from shuttle.core.shapes import Operations, RecordedReach, Repository
@@ -51,6 +51,7 @@ def record(
         "home": run_area_decisions.home_path(area),
         "tmp": run_area_decisions.tmp_path(area),
         "records": world.boundary.resolve(records_location),
+        "strict_box": decisions.asks_strict_box(raw),
     }
 
 

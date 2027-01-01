@@ -18,6 +18,10 @@ _Avoid_: boundary or box, for the scope alone
 Where the reach is applied.
 _Avoid_: boundary or scope, for the box alone
 
+**Strict box**:
+A box a run document asks for in which no further user namespace can be made.
+_Avoid_: sandbox, for a strict box
+
 **Boundary**:
 The scope and the box together, around the executor.
 _Avoid_: scope or box, for the two together

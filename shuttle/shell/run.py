@@ -527,6 +527,9 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
             "start_returned": state.get("instruction_sent", False),
             # the step that stops the run notes the end time last
             "end_read": "ended_at" in state,
+            "launch": facts.get("launch"),
+            "child_reported": state.get("child_reported"),
+            "strict_box": decisions.asks_strict_box(state.get("raw") or {}),
             "executor_driver_observations": state.get("executor_driver_observations"),
             "stand_ins": state["stand_ins"],
             "reason_text": decisions.reason_text(decision, state["problems"]),

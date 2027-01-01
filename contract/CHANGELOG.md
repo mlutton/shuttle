@@ -4,6 +4,17 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 8, record 23, exit codes 1
+
+A request may ask for a strict box with `box: "strict"`: no further user namespace can be made in
+it. Only the command driver takes one. What a caller must do:
+
+- **Accept record version 23.** One field is new, `execution.box` (`docs/records.md`), and a
+  reader that does not know the version skips the record.
+- **Treat `strict_box_unavailable` as a refusal to start** (`could_not_start`, failed step
+  `input_check`).
+- **Send input version 8 to name `box`.** Existing documents without it may keep their version.
+
 ## input 7, record 22, exit codes 1
 
 To use a private network with the command or pi driver, send the current

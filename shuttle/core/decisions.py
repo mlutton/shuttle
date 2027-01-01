@@ -571,7 +571,11 @@ def _gate_refusal(gate: Document) -> tuple[str, str] | None:
 
 
 def _standard_settings_refusal(raw: Document) -> tuple[str, str] | None:
-    for field, words in (("network", ("on", "off")), ("changes_to_place", ("allowed", "not"))):
+    for field, words in (
+        ("network", ("on", "off")),
+        ("changes_to_place", ("allowed", "not")),
+        ("box", ("ordinary", "strict")),
+    ):
         if field in raw and raw[field] not in words:
             return "unknown_setting", f"{field} must be one of: {', '.join(words)}"
     return None
@@ -710,6 +714,11 @@ def standard_settings(raw: Mapping[str, Any]) -> tuple[bool | None, bool | None]
     )
 
 
+def asks_strict_box(raw: Mapping[str, Any]) -> bool:
+    """Whether the document asks for a strict box; one that names no box asks for an ordinary one."""
+    return raw.get("box") == "strict"
+
+
 def driver_facts(raw: Mapping[str, Any], tool_found: bool, login_found: bool) -> DriverFacts:
     """The facts for a driver's check, from a document whose shape was accepted and what was seen
     of the tool and its login."""
@@ -721,6 +730,7 @@ def driver_facts(raw: Mapping[str, Any], tool_found: bool, login_found: bool) ->
         "changes_allowed": changes,
         "kind": raw["kind"],
         "memory_limit_bytes": raw.get("memory_limit_bytes"),
+        "strict_box": asks_strict_box(raw),
         "names_environment": bool(raw.get("environment")),
         "names_references": bool(raw.get("references")),
     }
@@ -753,8 +763,9 @@ def executor_driver_check(
     facts: DriverFacts,
     program: boundary.ProgramFacts,
 ) -> tuple[str | None, str | None]:
-    """The named variables' check, then the driver's own, then whether the box shows the program
-    the driver asked for (the same for every driver): (reason, one line) or (None, None)."""
+    """The named variables' check, then whether the driver takes the box the document asks for,
+    then the driver's own check, then whether the box shows the program the driver asked for (the
+    same for every driver): (reason, one line) or (None, None)."""
     missing = [n for n in environment_names if n not in caller_environment]
     if missing:
         return (
@@ -763,9 +774,13 @@ def executor_driver_check(
                 ", ".join(missing)
             ),
         )
-    refusal = table.DRIVERS[executor["name"]].check(
-        executor["settings"], facts
-    ) or boundary.hidden_program(program)
+    driver = table.DRIVERS[executor["name"]]
+    if facts.get("strict_box") and not driver.TAKES_STRICT_BOX:
+        return (
+            "unknown_setting",
+            f'box "strict" is not supported by the {executor["name"]} executor driver',
+        )
+    refusal = driver.check(executor["settings"], facts) or boundary.hidden_program(program)
     if refusal:
         return refusal
     for name, helper in program.get("relay_helpers", {}).items():
@@ -972,6 +987,7 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "program_resolves_to": value,
         "program_identity": value,
         "host": value,
+        "box": value,
         "started_at": value,
         "ended_at": value,
         "observed_runtime": value,
@@ -1052,6 +1068,18 @@ def _program_pairs(look: ProgramLook | None) -> tuple[Pair, Pair, Pair]:
         else pairs.value(look["identity"])
     )
     return pairs.observed(look["found_at"]), pairs.observed(look["resolves_to"]), identity
+
+
+def box_that_ran(launch: object, started: bool, child_reported: bool | None, strict: bool) -> Pair:
+    """`execution.box`: the box the instruction call was given. "none" when there was no such call
+    or it never got its program: its start did not return, or the launch fact says so. "cannot
+    tell" when bubblewrap's report was not read, or named no child. Otherwise the box that was
+    asked for; it does not show that the program ran in it."""
+    if not started or launch != "ok":
+        return pairs.none()
+    if not child_reported:
+        return pairs.cannot_tell()
+    return pairs.value("strict" if strict else "ordinary")
 
 
 def _closing_reference(steps: Mapping[str, StepResult], request_id: str) -> Pair:
@@ -1245,6 +1273,12 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "program_resolves_to": resolves_to,
         "program_identity": identity,
         "host": pairs.observed(facts["host"]),
+        "box": box_that_ran(
+            facts.get("launch"),
+            started,
+            facts.get("child_reported"),
+            facts.get("strict_box", False),
+        ),
         "started_at": pairs.observed(facts["started_at"]),
         "ended_at": unconfirmed.end_field(facts["ended_at"], started, end_read),
         # The runtime is observed through the boundary, which is a stand-in.

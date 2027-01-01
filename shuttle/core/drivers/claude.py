@@ -30,6 +30,8 @@ VERSION = "1"
 STATEMENT: StatementArrival = "reply"
 READS: tuple[str, ...] = ()
 RESUMES = False
+# Not shown to run in a strict box.
+TAKES_STRICT_BOX = False
 REPLY_IN_OUTPUT = True
 WORDING = ""
 

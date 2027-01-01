@@ -47,6 +47,9 @@ class Driver(Protocol):
     # call's output gave. A driver that says so offers `resume_launch` and `closing_output_files`;
     # one that does not never has them called.
     RESUMES: bool
+    # Whether the tool runs in a strict box; one that does not is refused `box: "strict"` before
+    # its `check` is asked.
+    TAKES_STRICT_BOX: bool
     REPLY_IN_OUTPUT: bool
     # The name of the driver's own wording file under `shuttle/data/` (the setup text and the
     # closing text, `shuttle.core.setup.parse_wording`); empty for a driver that cannot resume.

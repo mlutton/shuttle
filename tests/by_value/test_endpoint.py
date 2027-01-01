@@ -26,6 +26,7 @@ REACH = {
     "home": "/scratch/area/home",
     "tmp": "/scratch/area/tmp",
     "records": "/records",
+    "strict_box": False,
     "place_writable": True,
 }
 

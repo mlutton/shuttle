@@ -173,7 +173,7 @@ class Versions(unittest.TestCase):
         self.assertEqual(self.read(record(version=18))["kind"], "accepted")
         self.assertEqual(self.read(record(version=19))["kind"], "accepted")
         self.assertEqual(self.read(record(version=20))["kind"], "accepted")
-        for version in (0, 11, 23, 999999):
+        for version in (0, 11, 24, 999999):
             with self.subTest(version):
                 self.assertEqual(
                     self.read(record(version=version)),
@@ -200,13 +200,24 @@ class Versions(unittest.TestCase):
             accepted(record("b", version=13, tokens_in=V(2))),
             usage.read_result("c", "file", json.dumps(record("c", version=11)).encode()),
             usage.read_result("d", "file", json.dumps(record("d", version=11)).encode()),
-            usage.read_result("e", "file", json.dumps(record("e", version=23)).encode()),
+            usage.read_result("e", "file", json.dumps(record("e", version=24)).encode()),
         ]
         out = usage.report(results, {"from": None, "to": None})
         self.assertEqual(out["counts"]["unsupported_version"], 3)
-        self.assertEqual(out["unsupported_versions"], {"11": 2, "23": 1})
+        self.assertEqual(out["unsupported_versions"], {"11": 2, "24": 1})
         self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 3)
         self.assertEqual(out["counts"]["candidates"], 5)
+
+
+class EveryKnownVersionIsCounted(unittest.TestCase):
+    def test_record_versions_twelve_to_twenty_three_are_counted(self):
+        results = [
+            accepted(record(f"r{version}", version=version, tokens_in=V(1)))
+            for version in range(12, 24)
+        ]
+        out = usage.report(results, {"from": None, "to": None})
+        self.assertEqual(out["counts"]["unsupported_version"], 0)
+        self.assertEqual(out["overall"]["overall"]["tokens_in"]["sum"], 12)
 
 
 class TheWindow(unittest.TestCase):

@@ -120,6 +120,21 @@ def try_memory_cap(
     return lines[0], lines[1]
 
 
+def try_strict_box(arguments: Sequence[str], timeout: float = _ANSWER_SECONDS) -> int:
+    try:
+        # no pipe is kept open, so a process left holding one cannot hold the wait past its limit
+        done = subprocess.run(
+            ["bwrap", *arguments],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+        )
+    except subprocess.SubprocessError as error:
+        raise OSError(f"the trial box did not answer ({type(error).__name__})") from error
+    return done.returncode
+
+
 BOUNDARY = BoundaryOperations(
     show=show,
     stop=stop,
@@ -127,4 +142,5 @@ BOUNDARY = BoundaryOperations(
     list_units=list_units,
     resolve=resolve,
     try_memory_cap=try_memory_cap,
+    try_strict_box=try_strict_box,
 )
