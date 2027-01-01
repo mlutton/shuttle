@@ -34,4 +34,4 @@ A limit on runs at once does not limit how fast the vendor's weekly quota is use
 
 Point 2 said the figure is the last one a run reported. Instead, every report counts until its own reset. The pool's file holds a list of readings: a report is added to it, readings of the same window are joined, and a reading that another is at least as strict as is dropped. A run is refused if any reading would refuse it. The [pool guide](../pools.md) says how.
 
-What it costs: after a vendor resets early, the pool stays held until the old reset time or until the owner removes the file. A Shuttle older than this refuses the new file at its gate until the owner removes it, or until a run of it already past its gate writes its own reading over it.
+What it costs: after a vendor resets early, the old reading stays in place until its reset time or until the owner removes the file. A Shuttle older than this refuses the new file at its gate until the owner removes it, or until a run of it already past its gate writes its own reading over it.
