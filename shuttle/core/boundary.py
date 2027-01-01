@@ -182,8 +182,8 @@ class Reach(Shown):
 STRICT_BOX_OPTIONS = ("--unshare-user", "--disable-userns", "--assert-userns-disabled")
 
 # The arguments of the trial that says whether a machine can make a strict box. `true` is not
-# found in a box with nothing bound, so the bind is needed; `--die-with-parent` leaves no child
-# behind a `bwrap` killed at its time limit.
+# found in a box with nothing bound, so the bind is needed. `--die-with-parent` does not end what
+# `bwrap` started on every machine, so the shell ends the whole process group at the time limit.
 STRICT_BOX_TRIAL = (
     *STRICT_BOX_OPTIONS,
     "--die-with-parent",
