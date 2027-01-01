@@ -68,7 +68,7 @@ The runs whose executor is of one kind, counted together against the host's limi
 _Avoid_: queue (a run over the limit is refused, not held)
 
 **Pace**:
-How fast a pool uses the vendor's weekly quota, compared with an even burn over the window. A pool with a margin in the limits file is refused a run while the last figure a run reported is ahead of the even burn by more than the margin.
+How fast a pool uses the vendor's weekly quota, compared with an even burn over the window. A pool with a margin in the limits file is refused a run while a saved reading, from a run's report and not past its reset, is ahead of the even burn by more than the margin.
 _Avoid_: throttle or rate limit (a paced run is refused, with the seconds to wait where waiting helps, never slowed)
 
 **Slot**:

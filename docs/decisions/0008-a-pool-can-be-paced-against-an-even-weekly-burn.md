@@ -1,6 +1,6 @@
 # A pool can be paced against an even burn of the weekly quota
 
-Status: accepted, 2026-12-12. Built with the change that adds this record; the [pool guide](../pools.md) says how it behaves.
+Status: accepted, 2026-12-12; amended, 2027-01-01 ("Amendment: every report counts until its own reset"). Built with the change that adds this record; the [pool guide](../pools.md) says how it behaves.
 
 ## Context
 
@@ -29,3 +29,9 @@ A limit on runs at once does not limit how fast the vendor's weekly quota is use
 - The figure is the tool's own account, as the receipt's quota fields already are.
 - The record version rises, and a caller must accept the new field and the three new reasons.
 - A host's owner turns pacing on by adding the margin to the limits file; nothing is paced until then.
+
+## Amendment: every report counts until its own reset
+
+Point 2 said the figure is the last one a run reported. Instead, every report counts until its own reset. The pool's file holds a list of readings: a report is added to it, readings of the same window are joined, and a reading that another is at least as strict as is dropped. A run is refused if any reading would refuse it. The [pool guide](../pools.md) says how.
+
+What it costs: after a vendor resets early, the old reading stays in place until its reset time or until the owner removes the file. A Shuttle older than this refuses the new file at its gate until the owner removes it, or until a run of it already past its gate writes its own reading over it.

@@ -159,7 +159,7 @@ class SavingTheReading(unittest.TestCase):
         self.assertEqual(group["quota_window_minutes"], WEEK_MINUTES)
         self.assertEqual(group["quota_level"], expected["used_percent"])
         self.assertEqual(group["vendor_limit_reset"], expected["resets_at"])
-        self.assert_saved(world, expected)
+        self.assert_saved(world, {"readings": [expected]})
         self.assertEqual(world.calls("files.read_in_held"), [])
 
     def test_a_new_reading_in_the_same_window_keeps_the_saved_floor(self):
@@ -169,7 +169,26 @@ class SavingTheReading(unittest.TestCase):
         world.put_file(PATH, json.dumps(old))
         code, _, error = scenes.run_in(world)
         self.assertEqual((code, error), (0, ""))
-        self.assert_saved(world, dict(expected, used_percent=95))
+        self.assert_saved(world, {"readings": [dict(expected, used_percent=95)]})
+
+    def test_an_earlier_reading_with_a_higher_figure_stays_beside_the_new_one(self):
+        world = paced(margin=100)
+        expected = with_session(world)
+        old = dict(expected, used_percent=95, resets_at=expected["resets_at"] - 172800)
+        world.put_file(PATH, json.dumps(old))
+        code, _, error = scenes.run_in(world)
+        self.assertEqual((code, error), (0, ""))
+        self.assert_saved(world, {"readings": [old, expected]})
+
+    def test_every_saved_reading_that_is_not_covered_stays(self):
+        world = paced(margin=100)
+        expected = with_session(world)
+        earlier = dict(expected, used_percent=95, resets_at=expected["resets_at"] - 172800)
+        later = dict(expected, used_percent=1, resets_at=expected["resets_at"] + 86400)
+        world.put_file(PATH, json.dumps({"readings": [earlier, later]}))
+        code, _, error = scenes.run_in(world)
+        self.assertEqual((code, error), (0, ""))
+        self.assert_saved(world, {"readings": [earlier, expected, later]})
 
     def test_a_failed_save_reports_one_line_and_keeps_the_ending_and_exit(self):
         world, successful = paced(), paced()
