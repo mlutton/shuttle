@@ -204,7 +204,7 @@ class NothingIsLeft(OwnSession):
         return found
 
     def test_unchanged_after_a_time_limit(self):
-        proc = self.started(limit=10)
+        proc = self.started(limit=5)
         _, lines, err = self.finish(proc)
         self.assertEqual(lines[-1], "time_limit", err)
         self.assert_nothing_left(self.mark)
