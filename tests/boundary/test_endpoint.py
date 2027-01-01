@@ -315,7 +315,7 @@ with open(sys.argv[3]) as go:
             )
 
     def test_both_relay_failures_keep_the_tool_from_starting(self):
-        # started together: the two relays that never come up each take the whole wait
+        # started together: each relay that never comes up takes the whole wait
         witness = os.path.join(self.place, "ran")
         script = self.script("witness.py", f"open({witness!r}, 'w').close()")
         started = []
