@@ -84,6 +84,29 @@ class ContractCases:
         self.world.files.write_new(path, TEXT)
         self.assertEqual(self.world.files.read(path), TEXT.encode("utf-8"))
 
+    def test_a_bounded_read_takes_at_most_the_given_bytes_and_follows_only_when_asked(self):
+        path, link = self.fresh(), self.fresh("linked")
+        self.world.files.write_new(path, "abcdef")
+        self.harness.make_a_link(link, path)
+        self.assertEqual(self.world.files.read_bounded(path, 3, False), b"abc")
+        self.assertEqual(self.world.files.read_bounded(link, 9, True), b"abcdef")
+        self.assertRaisesExactly(NotARegularFile, self.world.files.read_bounded, link, 3, False)
+        self.assertRaisesExactly(NotARegularFile, self.world.files.read_lines, link, 3, False)
+
+    def test_a_bounded_read_refuses_non_regular_files(self):
+        things = dict(self.not_regular_things())
+        for label in ("a device", "a named pipe", "a link to a named pipe"):
+            with self.subTest(label):
+                self.assertRaisesExactly(
+                    NotARegularFile, self.world.files.read_bounded, things[label], 3, True
+                )
+        self.assertRaisesExactly(
+            IsADirectoryError, self.world.files.read_bounded, self.harness.folder(), 3, True
+        )
+        self.assertRaisesExactly(
+            FileNotFoundError, self.world.files.read_bounded, self.fresh("absent"), 3, True
+        )
+
     def test_a_file_read_by_lines_gives_each_line_without_its_end_and_never_a_cut_one_whole(self):
         path = self.fresh()
         self.world.files.write_new(path, "one\ntwo\r\n\nlast without an end")
