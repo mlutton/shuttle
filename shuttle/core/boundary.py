@@ -6,8 +6,8 @@ cap and the grace between asking and killing (its stop timeout); it ends everyth
 the time limit or the cap is passed or the grace runs out,
 and the reason it ended can be read afterwards from its properties. The box is bubblewrap, started
 inside the scope through `setsid`, so that the box call has a session of its own with no
-controlling terminal: it applies the executor's reach, which is hidden unless declared. Only what the
-box binds in is there; the system folders and `/etc` are read-only, the run area is writable, and
+controlling terminal. The box applies the executor's reach, which is hidden unless declared. Only
+what the box binds in is there; the system folders and `/etc` are read-only, the run area is writable, and
 so is the place unless the document says the executor may not change it, and the rest of the machine (the user's home folder, other checkouts, the user's
 runtime folder with its systemd and D-Bus sockets, the real `/tmp`, the records) is not. The
 reach limits what a lost or confused agent can do by mistake; it is not a security sandbox.
@@ -481,8 +481,8 @@ def launch_argv(
         f"TimeoutStopSec={GRACE_SECONDS}s",
         *_memory_cap_properties(memory_limit_bytes),
         "--",
-        # `setsid` execs in place, so `--die-with-parent` still holds, only when it does not lead
-        # a process group; a child of Shuttle does not
+        # `setsid` execs in place, which keeps `--die-with-parent` holding, only while it does not
+        # lead a process group. A child of Shuttle does not
         # (`test_a_started_child_is_in_the_callers_session_and_process_group`,
         # tests/rehearsal/contract.py).
         "setsid",
