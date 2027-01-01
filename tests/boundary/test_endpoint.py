@@ -226,7 +226,7 @@ class EndpointBoundary(real_run.RealRun):
                 while sent and connection.recv(32):
                     pass
                 # longer than `socat` waits by itself for the other direction
-                select.select([], [], [], 2)
+                select.select([], [], [], 1)
                 connection.sendall(REPLY)
 
         script = self.script(
@@ -315,21 +315,25 @@ with open(sys.argv[3]) as go:
             )
 
     def test_both_relay_failures_keep_the_tool_from_starting(self):
+        # started together: the two relays that never come up each take the whole wait
+        witness = os.path.join(self.place, "ran")
+        script = self.script("witness.py", f"open({witness!r}, 'w').close()")
+        started = []
         for side, mode in itertools.product(("host", "box"), ("exit", "idle")):
+            condition = "true" if side == "host" else '[ "${3%%:*}" = TCP4-LISTEN ]'
+            action = "exit 1" if mode == "exit" else IDLE
+            shim = (
+                f"#!/bin/sh\nif {condition}; then\n"
+                f'  echo helper >&2\n  {action}\nfi\nexec {self.socat!r} "$@"\n'
+            )
+            folder = os.path.join(self.support, f"{side}-{mode}")
+            os.mkdir(folder)
+            self.executable("socat", shim, folder)
+            doc = self.endpoint_document(script, port=19080, request_id=f"{side}-{mode}")
+            started.append((side, mode, doc, self.start(doc, path_first=folder)))
+        for side, mode, doc, child in started:
             with self.subTest(side=side, mode=mode):
-                condition = "true" if side == "host" else '[ "${3%%:*}" = TCP4-LISTEN ]'
-                action = "exit 1" if mode == "exit" else IDLE
-                shim = (
-                    f"#!/bin/sh\nif {condition}; then\n"
-                    f'  echo helper >&2\n  {action}\nfi\nexec {self.socat!r} "$@"\n'
-                )
-                folder = os.path.join(self.support, f"{side}-{mode}")
-                os.mkdir(folder)
-                self.executable("socat", shim, folder)
-                witness = os.path.join(self.place, "ran")
-                script = self.script("witness.py", f"open({witness!r}, 'w').close()")
-                doc = self.endpoint_document(script, port=19080, request_id=f"{side}-{mode}")
-                receipt = self.receipt(doc, "could_not_start", path_first=folder)
+                receipt = self.receipt(doc, "could_not_start", process=child)
                 self.assertEqual(receipt["ending"]["reason"], "launch_failed")
                 self.assertEqual(receipt["ending"]["failed_step"], "launch")
                 self.assertIn("relay", receipt["ending"]["reason_text"])
@@ -530,27 +534,37 @@ with open(sys.argv[2], "w") as stream:
 
     def test_capped_runs_record_the_same_exits_limits_and_external_stop(self):
         the_boundary.require_memory_cap(self)
-        for mode, ending in (
-            ("exit", "ended_by_itself"),
-            ("oom", "memory_limit"),
-            ("stop", "stopped_from_outside"),
-            ("time", "time_limit"),
-        ):
-            with self.subTest(mode=mode):
-                expected = self.capped_run(mode, ending, False)
-                self.assertEqual(self.capped_run(mode, ending, True), expected)
-
-    def capped_run(self, mode, ending, relayed):
-        doc, ready, listener = self.connected_run(f"{mode}-{int(relayed)}", mode, relayed=relayed)
-        doc["memory_limit_bytes"] = 64 * 1024 * 1024
-        child = self.start(doc)
-        with self.accept_and_answer(listener):
+        modes = {
+            "exit": "ended_by_itself",
+            "oom": "memory_limit",
+            "stop": "stopped_from_outside",
+            "time": "time_limit",
+        }
+        # started together, so the time limit is waited out once and not once for each run
+        runs = {}
+        for mode, relayed in itertools.product(modes, (False, True)):
+            doc, ready, listener = self.connected_run(
+                f"{mode}-{int(relayed)}", mode, relayed=relayed
+            )
+            doc["memory_limit_bytes"] = 64 * 1024 * 1024
+            runs[mode, relayed] = (doc, ready, listener, self.start(doc))
+        for (mode, _), (_, ready, listener, child) in runs.items():
+            self.accept_and_answer(listener)
             self.assertEqual(pipe_wait.read_until_closed(ready, RELAY_WAIT_SECONDS), b"connected")
             if mode == "stop":
                 child.send_signal(signal.SIGTERM)
-            receipt = self.receipt(doc, ending, process=child)
-        record = receipt["ending"]
-        return record["ending"], record["reason"], receipt["execution"]["anomalies"]
+        records = {}
+        for (mode, relayed), (doc, _, _, child) in runs.items():
+            receipt = self.receipt(doc, modes[mode], process=child)
+            record = receipt["ending"]
+            records[mode, relayed] = (
+                record["ending"],
+                record["reason"],
+                receipt["execution"]["anomalies"],
+            )
+        for mode in modes:
+            with self.subTest(mode=mode):
+                self.assertEqual(records[mode, True], records[mode, False])
 
     def test_the_scope_empties_after_shuttle_is_killed_with_a_connection_open(self):
         doc, ready, listener = self.connected_run("killed", "killed")
