@@ -301,7 +301,7 @@ class CheckScriptTest(unittest.TestCase):
     def test_unchanged_behaviour_a_passing_check_adds_no_line(self):
         self.assertEqual(self.active_tests(self.check(MARKER_TEXT="x.y\\n")), [])
 
-    def test_a_term_that_is_not_the_budgets_is_not_reported_as_a_timeout(self):
+    def test_unchanged_behaviour_a_term_that_is_not_the_budgets_is_not_a_timeout(self):
         # The discovery signals its parent, the shell that waits for both under the budget.
         for folder in ("command", "boundary"):
             with self.subTest(folder=folder):
