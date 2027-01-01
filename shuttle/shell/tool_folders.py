@@ -39,5 +39,4 @@ def first_look(state: RunState) -> None:
 
 
 def step(state: RunState) -> None:
-    """The second look."""
     state["tool_folders_after"] = _look(state)

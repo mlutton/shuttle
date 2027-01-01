@@ -1,7 +1,5 @@
 """Whether anything under the coding tools' folders in the place changed during a run.
 
-A look (`ToolFolderLook`) is what the world found at one moment: every entry under a folder, file or
-link of one of `TOOL_FOLDERS`, at any depth, and what the links there lead to inside the place.
 Everything here is a decision over plain data; the looking is the world's.
 """
 

@@ -35,7 +35,7 @@ class ToolFolders(real_run.RealRun):
         real_place.commit_everything(self.place, name)
 
     def ran(self, script, *arguments):
-        """The receipt of a run of `script` that ended by itself."""
+        """The `execution` group of the receipt of a run of `script` that ended by itself."""
         doc = self.document(self.script("writes.py", script), list(arguments))
         code, lines, err = self.run_to_the_end(doc)
         self.assertEqual((code, err, lines[-1]), (0, "", "ended_by_itself"))

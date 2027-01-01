@@ -38,9 +38,8 @@ OBSERVE_LIMIT_SECONDS = 30.0
 KEPT_FILES_LIMIT_SECONDS = 120.0
 TEAR_DOWN_LIMIT_SECONDS = 60.0
 
-# The bounds of one look at the coding tools' folders in the place (`shuttle.core.tool_folders`):
-# its time, the entries at and below them, and the bytes of file content it reads. Past any, the
-# receipt's `tool_folders_changed` reads "cannot tell".
+# The bounds of one look at the coding tools' folders in the place (`shuttle.core.tool_folders`).
+# Past any, the receipt's `tool_folders_changed` reads "cannot tell".
 TOOL_FOLDERS_LIMIT_SECONDS = 30.0
 TOOL_FOLDERS_MOST_ENTRIES = 10000
 TOOL_FOLDERS_MOST_BYTES = 64 * 1024 * 1024

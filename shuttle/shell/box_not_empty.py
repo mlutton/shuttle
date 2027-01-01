@@ -1,11 +1,9 @@
 """A box that was not seen empty, recorded the same way at every site that runs a scope.
 
 The run keeps one list of the boxes that were not seen empty (`boxes_not_empty` in its state, which
-the receipt's anomalies list is made from), and this module is the one place that writes to it. A
-site finishes its scope through `finish`, so a scope whose stop raised (and so gave no answer) is
-recorded as one that was not seen empty, as one that was read and not found empty is. What it means
-for the run is the site's: a call's or a freeze's box not seen empty ends the run with its stop not
-confirmed (`end_the_run`), a gate's box is only listed (`list_it`) and the gate stays a failed gate.
+the receipt's anomalies list is made from), and this module is the one place that writes to it.
+`finish` records a scope whose stop raised (and so gave no answer) as one that was not seen empty,
+as one that was read and not found empty is. What it means for the run is the site's.
 """
 
 from shuttle.core import boundary

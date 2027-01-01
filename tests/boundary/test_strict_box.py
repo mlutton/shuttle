@@ -246,8 +246,6 @@ class AStrictBoxReachesItsEndpoint(StrictBox):
 
 
 class StrictBoxOnTheToolDriver(StrictBox):
-    """A run of three calls on the tool driver, on the stand-in tool, in a strict box."""
-
     def setUp(self):
         super().setUp()
         self.home = os.path.join(self.root, "home")

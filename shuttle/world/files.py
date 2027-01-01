@@ -474,7 +474,7 @@ def look_in_held(path: str, name: str) -> tuple[str, bytes | None]:
 
 
 class _NotWhole(Exception):
-    """A look that cannot be made whole: a bound passed, or a link that cannot be resolved."""
+    """A look that cannot be made whole."""
 
 
 def _open_walked(path: str) -> int:
@@ -494,7 +494,7 @@ def _open_walked(path: str) -> int:
 
 
 class _Look:
-    """One look at the tool folders of a place; `found` is what has been recorded so far."""
+    """One look at the tool folders of a place."""
 
     def __init__(
         self,
