@@ -541,6 +541,67 @@ class ContractCases:
         round_and_round = self.harness.make_a_link(f"{folder}/loop", f"{folder}/loop")
         self.assertFalse(follow(round_and_round)["complete"])
 
+    def tool_look(self, place, most_entries=100, most_bytes=1000):
+        if not hasattr(self.world.files, "look_tool_folders"):
+            self.skipTest("the world looks at no tool folders yet")
+        from shuttle.core import tool_folders
+
+        return self.world.files.look_tool_folders(
+            place, (".agents", ".aws", ".codex"), most_entries, most_bytes, tool_folders.link_target
+        )
+
+    def place_with(self, *folders, files=()):
+        place = self.harness.folder()
+        for name in folders:
+            self.world.files.make_folders(f"{place}/{name}")
+        for name, text in files:
+            self.world.files.write_new(f"{place}/{name}", text)
+        return place
+
+    def test_a_tool_folder_look_holds_what_is_under_the_names_and_not_the_rest_or_the_top_git(self):
+        place = self.place_with(
+            ".codex", "sub/.agents", ".git/.aws", files=[(".codex/a", "abc"), ("other", "x")]
+        )
+        seen = self.tool_look(place)
+        self.assertTrue(seen["whole"])
+        self.assertEqual(sorted(seen["entries"]), [".codex", ".codex/a", "sub/.agents"])
+        self.assertEqual(seen["entries"][".codex/a"][0], "file")
+        self.assertEqual(seen["linked"], {})
+
+    def test_a_tool_folder_look_over_a_bound_is_not_whole_and_one_at_it_is(self):
+        place = self.place_with(".codex", files=[(".codex/a", "abcd")])
+        self.assertTrue(self.tool_look(place, most_entries=2, most_bytes=4)["whole"])
+        for bounds in ({"most_entries": 1}, {"most_bytes": 3}):
+            with self.subTest(**bounds):
+                seen = self.tool_look(place, **bounds)
+                self.assertEqual(seen, {"whole": False, "entries": {}, "linked": {}})
+
+    def test_a_tool_folder_look_that_meets_an_unreadable_folder_is_not_whole(self):
+        place = self.place_with(".codex/closed")
+        self.harness.make_unreadable(f"{place}/.codex/closed")
+        self.assertFalse(self.tool_look(place)["whole"])
+
+    def test_a_link_under_a_name_has_its_target_looked_at_under_each_name_that_leads_there(self):
+        place = self.place_with(".agents", ".codex", "skills", files=[("skills/x", "abc")])
+        self.harness.make_a_link(f"{place}/.agents/s", f"{place}/skills")
+        self.harness.make_a_link(f"{place}/.codex/s", f"{place}/skills/x")
+        seen = self.tool_look(place)
+        self.assertTrue(seen["whole"])
+        self.assertEqual(seen["entries"]["skills/x"][0], "file")
+        self.assertEqual(seen["entries"][".agents/s"], ("link", f"{place}/skills"))
+        self.assertEqual(seen["linked"]["skills/x"], [".agents", ".codex"])
+
+    def test_a_link_is_passed_when_its_target_is_outside_or_missing_and_not_a_loop(self):
+        outside = self.place_with(files=[("far", "abc")])
+        place = self.place_with(".codex")
+        self.harness.make_a_link(f"{place}/.codex/out", f"{outside}/far")
+        self.harness.make_a_link(f"{place}/.codex/absent", f"{place}/absent")
+        seen = self.tool_look(place)
+        self.assertTrue(seen["whole"])
+        self.assertEqual(sorted(seen["entries"]), [".codex", ".codex/absent", ".codex/out"])
+        self.harness.make_a_link(f"{place}/.codex/round", f"{place}/.codex/round")
+        self.assertFalse(self.tool_look(place)["whole"])
+
     def test_a_name_looked_at_is_missing_a_file_a_folder_a_link_or_other_and_owned_or_not(self):
         folder = self.harness.folder()
         files = self.world.files

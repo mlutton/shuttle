@@ -112,6 +112,121 @@ def _shipped(name):
         return path, f.read()
 
 
+class _NotWhole(Exception):
+    pass
+
+
+class _SimulatedLook:
+    def __init__(self, world, place, names, most_entries, most_bytes, judge):
+        self.world, self.place, self.names, self.judge = world, place, names, judge
+        self.most_entries, self.left = most_entries, most_bytes
+        self.entries, self.linked, self.links, self.followed = {}, {}, [], set()
+
+    def run(self):
+        try:
+            if self.place not in self.world.folders:
+                raise _NotWhole
+            self.walk("", frozenset(), frozenset())
+            self.follow_links()
+        except _NotWhole:
+            return {"whole": False, "entries": {}, "linked": {}}
+        linked = {path: sorted(found) for path, found in self.linked.items()}
+        return {"whole": True, "entries": self.entries, "linked": linked}
+
+    def at(self, path):
+        return f"{self.place}/{path}" if path else self.place
+
+    def children(self, folder):
+        world, prefix = self.world, folder.rstrip("/") + "/"
+        every = world.folders | set(world.files) | set(world.links) | world.special | world.dangling
+        return sorted({p[len(prefix) :].split("/")[0] for p in every if p.startswith(prefix)})
+
+    def kind(self, where):
+        world = self.world
+        if where in world.links or where in world.dangling:
+            return "link"
+        if where in world.special:
+            return "other"
+        # a name with files below it and no entry of its own is a folder too
+        return "file" if where in world.files else "folder"
+
+    def record(self, path):
+        if path in self.entries:
+            return
+        where = self.at(path)
+        kind, digest = self.kind(where), ""
+        if kind == "file":
+            if where in self.world.unreadable:
+                raise _NotWhole
+            data = bytes(self.world.files[where])
+            if len(data) > self.left:
+                raise _NotWhole
+            self.left -= len(data)
+            digest = hashlib.sha256(data).hexdigest()
+            digest += " x" if self.world.modes.get(where, 0o644) & 0o111 else ""
+        elif kind == "link":
+            digest = self.world.links.get(where, "")
+        elif kind == "other":
+            digest = "special"
+        self.entries[path] = (kind, digest)
+        if len(self.entries) > self.most_entries:
+            raise _NotWhole
+
+    def walk(self, start, names, linked):
+        pending = [(start, names)]
+        while pending:
+            path, under = pending.pop()
+            if self.at(path) in self.world.unreadable:
+                raise _NotWhole
+            for name in self.children(self.at(path)):
+                below = f"{path}/{name}" if path else name
+                if below != ".git":
+                    self.entry(name, below, under, linked, pending)
+
+    def entry(self, name, path, under, linked, pending):
+        kind = self.kind(self.at(path))
+        own = under | self.names.intersection((name,))
+        if own or linked:
+            self.record(path)
+            if linked:
+                self.linked.setdefault(path, set()).update(linked)
+            if kind == "link" and self.at(path) in self.world.links:
+                self.links.append((path, own | linked))
+        if kind == "folder":
+            pending.append((path, own))
+
+    def follow_links(self):
+        world = self.world
+        while self.links:
+            path, names = self.links.pop()
+            seen = world._followed(self.at(path))
+            end = seen["end"]
+            there = (
+                end in world.folders
+                or end in world.files
+                or end in world.links
+                or end in world.special
+            )
+            verdict, target = self.judge(self.place, end, seen["complete"], there)
+            if verdict == "unknown":
+                raise _NotWhole
+            if verdict != "look":
+                continue
+            new = frozenset(n for n in names if (target, n) not in self.followed)
+            if not new:
+                continue
+            self.followed.update((target, n) for n in new)
+            if not target:
+                self.walk("", frozenset(), new)
+                continue
+            above, _, name = target.rpartition("/")
+            under = frozenset(above.split("/")) & self.names
+            pending = []
+            self.entry(name, target, under, new, pending)
+            for folder, own in pending:
+                self.walk(folder, own, new)
+
+
 class SimulatedWorld:
     def __init__(self, host="sim-host", environment=None):
         self.t = 0.0  # seconds on the simulated clock, which does not move
@@ -142,6 +257,7 @@ class SimulatedWorld:
         self._random_parts = 0
         self.abandoned = []  # the functions whose limit passed, kept until `release_abandoned`
         self.held = set()  # folders this process holds a handle on
+        self.unreadable = set()  # folders and files that cannot be read
         self.locks_held = set()  # lock files this process holds
         self.locked_elsewhere = set()  # lock files another process holds
         self.foreign = set()  # names another user owns
@@ -206,6 +322,11 @@ class SimulatedWorld:
                 **(
                     {"follow": self._follow}
                     if "follow" in {f.name for f in dataclasses.fields(FileOperations)}
+                    else {}
+                ),
+                **(
+                    {"look_tool_folders": self._look_tool_folders}
+                    if "look_tool_folders" in {f.name for f in dataclasses.fields(FileOperations)}
                     else {}
                 ),
             ),
@@ -985,6 +1106,9 @@ class SimulatedWorld:
 
     def _follow(self, path):
         self._enter("files.follow", path)
+        return self._followed(path)
+
+    def _followed(self, path):
         links, up_from, here = [], [], "/"
         rest = path.split("/")
         complete = True
@@ -1007,6 +1131,13 @@ class SimulatedWorld:
             here = "/"
             rest[:0] = self.links[there].split("/")
         return {"links": links, "up_from": up_from, "end": here, "complete": complete}
+
+    def _look_tool_folders(self, place, names, most_entries, most_bytes, judge):
+        """The tool folders of a place, as the real world looks at them: the same entries, bounds,
+        links and refusals, over the simulated names."""
+        self._enter("files.look_tool_folders", place, tuple(names), most_entries, most_bytes)
+        look = _SimulatedLook(self, place, frozenset(names), most_entries, most_bytes, judge)
+        return look.run()
 
     def _find_program(self, command, path=None):
         self._enter("processes.find_program", command)
