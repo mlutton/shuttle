@@ -58,7 +58,7 @@ open(sys.argv[1], "w").write("up")
 time.sleep(30)
 """
 
-# A child in a session of its own, then the same wait. argv: the pipe, the child's marker.
+# argv: the pipe, the child's marker.
 LEAVES_A_SESSION_AND_SLEEPS = """
 import subprocess, sys, time
 subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", sys.argv[2]],
