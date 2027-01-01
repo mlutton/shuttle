@@ -187,7 +187,7 @@ class CheckScriptTest(unittest.TestCase):
         result = self.check(FAIL_STAGE="real", FAIL_CODE="124")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(
-            self.last_line(result), "check: failed: real (timed out after 300 seconds)"
+            self.last_line(result), "check: failed: real (timed out after 900 seconds)"
         )
         self.assertEqual(self.active_tests(result), [STALLED_LINE])
 
@@ -201,7 +201,7 @@ class CheckScriptTest(unittest.TestCase):
             with self.subTest(folder=folder):
                 result = self.check(FAIL_STAGE="real", FAIL_CODE="124", FAIL_FOLDER=folder)
                 self.assertEqual(
-                    self.last_line(result), "check: failed: real (timed out after 300 seconds)"
+                    self.last_line(result), "check: failed: real (timed out after 900 seconds)"
                 )
                 self.assertEqual(self.active_tests(result), [STALLED_LINE])
 
@@ -227,7 +227,7 @@ class CheckScriptTest(unittest.TestCase):
                 result = self.check(FAIL_STAGE="real", FAIL_CODE="124", MARKER_TEXT=text)
                 self.assertEqual(self.active_tests(result), [UNKNOWN_LINE])
                 self.assertEqual(
-                    self.last_line(result), "check: failed: real (timed out after 300 seconds)"
+                    self.last_line(result), "check: failed: real (timed out after 900 seconds)"
                 )
 
     def test_the_header_and_the_checks_guide_quote_the_lines_the_script_prints(self):

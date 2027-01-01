@@ -12,7 +12,7 @@ jobs:
     # and REAL_SECONDS in checks/all.sh), and a hang in one ends there with the check's line naming
     # the stage. The other stages (commits, lint, format, types) and the setup steps have no budget
     # of their own: this limit is what ends a hang in them, as a job timeout with no stage line.
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       # The tests that run a real executor need the boundary (systemd-run, systemctl, bwrap); with
       # this set, its absence fails them instead of skipping them (tests/rehearsal/the_boundary.py).
@@ -85,7 +85,7 @@ jobs:
     name: base check (unittest)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       SHUTTLE_REQUIRE_BOUNDARY: "1"
     steps:

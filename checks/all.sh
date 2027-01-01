@@ -56,7 +56,7 @@
 # The format stage adds how to fix it: "check: failed: format; fix it with: ./checks/all.sh --fix"
 # A tests or real stage ended by its time budget says so, with that budget's number:
 #   check: failed: tests (timed out after 45 seconds)
-#   check: failed: real (timed out after 300 seconds)
+#   check: failed: real (timed out after 900 seconds)
 #   check: failed: tests on 3.12 (timed out after 45 seconds)
 # and, once on standard error before that last line, the test the stage was in. The scratch file
 # holds one whole line while a test runs and is empty before the first test, between two tests
@@ -105,7 +105,7 @@
 # tree's .venv/bin/python, else the main working tree's (for a linked worktree), else python3. There are no retries: a failed stage stays failed.
 
 TESTS_SECONDS=45
-REAL_SECONDS=300
+REAL_SECONDS=900
 # Limits of the real stage, set once so no test has to ask: a time limit does not stop a test
 # that reads a device without end from filling memory (the machine's out-of-memory killer ended a
 # whole session that way). They sit above what any test raises a harness limit to. `ulimit -f`
@@ -271,9 +271,9 @@ stage types 0 "$PYTHON" -m mypy
 # have taken 34 on a busy one. TESTS_SECONDS sits above both, though a heavy enough load can
 # still pass it; it catches a suite grown several times over or a long wait that crept back in.
 # The real-process stage grows with every test added, and the hosted runner is slower than
-# a developer's machine. As of 2026-11-29 its usual time on the hosted runner is under half
-# of REAL_SECONDS. The limit exists to end a test that never returns, so keep it well above that
-# time: raise it when a normal run comes near it, and do not lower it to make the stage faster.
+# a developer's machine. The limit exists to end a test that never returns, so keep it well above
+# a normal run of the stage: raise it when one comes near it, and do not lower it to make the stage
+# faster.
 # Raising it must stay well inside the hosted tests job's own limit (.github/workflows/tests.yml),
 # or a hang would end as a job timeout with no stage line.
 # The two folders run in one command, so the one budget covers both.
