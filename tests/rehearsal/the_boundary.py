@@ -15,7 +15,7 @@ import unittest
 from shuttle.core import boundary
 from shuttle.world import boundary as real_boundary
 
-PROGRAMS = ("systemd-run", "systemctl", "bwrap")
+PROGRAMS = ("systemd-run", "systemctl", "setsid", "bwrap")
 
 
 @functools.cache

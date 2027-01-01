@@ -1033,6 +1033,8 @@ class SimulatedWorld:
         inside = self._after_the_scope_tool(argv)
         if inside[:3] == ["sh", "-c", boundary.GATE_SCRIPT]:  # sh, its report descriptor, the gate
             return inside[5:], unit, True
+        if inside[:1] == ["setsid"]:
+            inside = inside[1:]
         if inside[:1] == ["bwrap"]:  # the box, then the executor
             return inside[inside.index("--") + 1 :], unit, False
         return inside, unit, False
