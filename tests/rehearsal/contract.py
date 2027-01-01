@@ -18,6 +18,7 @@ import os
 import re
 import sys
 
+from shuttle.core import boundary as core_boundary
 from shuttle.core import place, scope_names
 from shuttle.core.shapes import NotARegularFile, PackageFacts, PlaceFacts
 
@@ -1623,6 +1624,18 @@ class ContractCases:
 
     def test_a_memory_cap_trial_answers_the_same_each_time(self):
         self.assertEqual(self.memory_cap_trial(), self.memory_cap_trial())
+
+    def strict_box_trial(self):
+        """The trial's exit status, or the class of the error it raised."""
+        try:
+            return self.world.boundary.try_strict_box(core_boundary.STRICT_BOX_TRIAL)
+        except OSError as error:
+            return type(error)
+
+    def test_a_strict_box_trial_gives_a_status_or_raises_os_error_the_same_each_time(self):
+        answer = self.strict_box_trial()
+        self.assertTrue(answer is OSError or type(answer) is int)
+        self.assertEqual(self.strict_box_trial(), answer)
 
     def test_a_pattern_that_fits_no_unit_gives_none_or_os_error_where_the_manager_cannot_answer(
         self,
