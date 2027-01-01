@@ -4,6 +4,10 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 6, record 22, exit codes 1
+
+Input version 6 adds the `claude` executor with required `model` and `token_file` settings.
+
 ## input 5, record 22, exit codes 1
 
 A place that tracks a `.gitattributes` git can read no object for is not run on, and Shuttle's git

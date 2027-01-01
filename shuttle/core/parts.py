@@ -153,6 +153,18 @@ def closing_answer(reply: str | None, statement_state: str | None) -> str:
     return fixed.CANNOT_TELL
 
 
+def output_reply_to_keep(
+    launched: bool, seen_empty: bool, look: str, found: str | None, saved: bool
+) -> str:
+    if not launched:
+        return "none"
+    if not seen_empty or look != "file":
+        return "cannot tell"
+    if found == "none":
+        return "none"
+    return "copy" if found == "replied" and saved else "cannot tell"
+
+
 def instruction_reply_unknown(in_area: bool, launch: object, found: str | None) -> bool:
     """Whether what the instruction call replied cannot be told, so the part's answer and the kept
     final message read "cannot tell". `found` is what the driver said of the call's whole event

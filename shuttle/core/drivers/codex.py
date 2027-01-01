@@ -55,6 +55,7 @@ READS: tuple[str, ...] = ("CODEX_HOME", "HOME")
 # The tool's `exec resume <id>` asks the session again (read from the tool's documentation for
 # codex-cli 0.172.0; no test of this repository starts the real tool).
 RESUMES = True
+REPLY_IN_OUTPUT = False
 # The file of the words the tool is sent, under `shuttle/data/`: the setup text and the closing text.
 WORDING = "codex_wording.txt"
 

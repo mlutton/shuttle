@@ -133,10 +133,25 @@ def instruction_files(state: RunState) -> tuple[OutputFiles, bool]:
 
 
 def instruction_reply_unknown(state: RunState) -> bool:
+    if of(state["raw"]).REPLY_IN_OUTPUT:
+        default = parts.output_reply_to_keep(
+            state["facts"].get("launch") == "ok", False, inside_area.UNLOOKED, None, False
+        )
+        return state.get("output_reply_to_keep", default) == "cannot tell"
     _, in_area = instruction_files(state)
     return parts.instruction_reply_unknown(
         in_area, state["facts"].get("launch"), state.get("instruction_reply_found")
     )
+
+
+def saved_instruction_output(
+    state: RunState, files: OutputFiles, session: str | None, in_area: bool
+) -> SavedOutput | None:
+    driver = of(state["raw"])
+    area = state.get("run_area")
+    if not area or (driver.REPLY_IN_OUTPUT and not decisions.stop_is_confirmed(state["facts"])):
+        return None
+    return saved_output(state["world"], driver, area, session, files, in_area)
 
 
 def saved_output(
@@ -156,6 +171,8 @@ def saved_output(
         if name is None or (inside and inside_area.look(world, run_area, name) != "file"):
             return None  # a name reached through a link, or that is one, is not read
         try:
+            if inside and driver.REPLY_IN_OUTPUT:
+                return world.files.read_lines(name, LINE_LIMIT, False)
             return world.files.read_lines(name, LINE_LIMIT)
         except OSError:
             return None

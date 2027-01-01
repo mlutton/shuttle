@@ -30,7 +30,7 @@ reference file has its hash, or that `statement_location` is free. Shuttle check
 runs, and `python3 -m shuttle check <document>` runs every check a run would make without
 starting the executor. A document that passes the schema can still be refused.
 
-The published request schema is the current version's. A document of an older version fails it on
+Input version 6 adds the `claude` executor. The published request schema is the current version's. A document of an older version fails it on
 `format_version`, although Shuttle accepts an older version as "Versions" says.
 
 A caller can also test against the samples: `samples/requests/` holds a document of each kind, and

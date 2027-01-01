@@ -413,7 +413,7 @@ def _statement(state: RunState, source: HeaderSource, lost: bool) -> StepResult:
             location if area else None,
             copy_to,
             shape,
-            None if twice else area,
+            None if twice or inner == state.get("stdout_reply") else area,
             state["kept_notes"],
         )
     )
@@ -478,6 +478,13 @@ def step(state: RunState) -> None:
             writing,
             notes,
         )
+    if state.get("output_reply_to_keep") == "copy":
+        final = keep_output_file(world, source, "final_message", state["stdout_reply"], noted=notes)
+        # a copy that failed must read "cannot tell", not the "none" the driver's own files left
+        early.pop("final_message_kept", None)
+        notes.pop("final_message_kept", None)
+        notes.update(final)
+        early.update(cast(StepResult, final))
     early = cast(
         StepResult,
         unconfirmed.with_the_sent_text(

@@ -47,6 +47,7 @@ class Driver(Protocol):
     # call's output gave. A driver that says so offers `resume_launch` and `closing_output_files`;
     # one that does not never has them called.
     RESUMES: bool
+    REPLY_IN_OUTPUT: bool
     # The name of the driver's own wording file under `shuttle/data/` (the setup text and the
     # closing text, `shuttle.core.setup.parse_wording`); empty for a driver that cannot resume.
     WORDING: str
@@ -112,9 +113,9 @@ class Driver(Protocol):
         ...
 
     def call_reply(self, lines: Iterable[Line] | None) -> tuple[str, str | None]:
-        """What `closing_reply` says, for the reply of any call Shuttle captures into a folder of
-        its own (the setup call's, the instruction call's of a run of three calls): the last agent
-        message of the call's turn. A driver that cannot resume raises RuntimeError."""
+        """What `closing_reply` says, for the reply of a call other than the closing one. Drivers
+        that resume or declare REPLY_IN_OUTPUT offer this reader; other drivers raise
+        RuntimeError."""
         ...
 
     def setup_launch(self, settings: Settings, context: LaunchContext) -> LaunchSpec:
