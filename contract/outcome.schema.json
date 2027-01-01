@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "A Shuttle outcome record: <request id>.outcome.json",
-  "x-contract-version": 23,
+  "x-contract-version": 24,
   "description": "The record Shuttle writes when a run ends or is refused. Every receipt field is a pair of a state and a value: `value` holds the value; `none` (looked, found nothing), `cannot tell` (could not look) and `not built` (its step is not built yet) hold null. A field lists the states it can be in.",
   "type": "object",
   "properties": {
@@ -44,7 +44,7 @@
           "type": "string"
         },
         "record_version": {
-          "const": 23
+          "const": 24
         }
       },
       "required": [
@@ -167,6 +167,9 @@
             },
             "changed_nothing": {
               "$ref": "#/$defs/boolean-any-state"
+            },
+            "tool_folders_changed": {
+              "$ref": "#/$defs/tool_folders-observed"
             },
             "files_added": {
               "$ref": "#/$defs/integer-any-state"
@@ -332,6 +335,7 @@
             "fingerprint_after",
             "closing_reference",
             "changed_nothing",
+            "tool_folders_changed",
             "files_added",
             "files_changed",
             "files_deleted",
@@ -1415,6 +1419,77 @@
             "value": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        }
+      ]
+    },
+    "tool_folders-observed": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "value",
+            "none",
+            "cannot tell"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "state",
+        "value"
+      ],
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "state": {
+              "const": "none"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "cannot tell"
+            },
+            "value": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ]
+        },
+        {
+          "properties": {
+            "state": {
+              "const": "value"
+            },
+            "value": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  ".agents",
+                  ".aws",
+                  ".codex"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
             }
           },
           "required": [

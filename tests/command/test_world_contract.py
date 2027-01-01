@@ -120,6 +120,11 @@ class RealHarness:
     def is_a_link(self, path):
         return os.path.islink(path)
 
+    def make_unreadable(self, path):
+        mode = os.stat(path).st_mode & 0o777
+        os.chmod(path, 0)
+        self.case.addCleanup(os.chmod, path, mode)
+
     def make_read_only(self, path):
         os.chmod(path, os.stat(path).st_mode & ~0o222)
 

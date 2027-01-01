@@ -43,6 +43,7 @@ CALLS = {
     "files.look_at": ("/f",),
     "files.identity": ("/f",),
     "files.follow": ("/f",),
+    "files.look_tool_folders": ("/g", (".codex",), 5, 5, lambda *_: ("pass", "")),
     "files.hold_folder": ("/g",),
     "files.look_in_held": ("/g", "x"),
     "files.hold_walked_folder": ("/g",),

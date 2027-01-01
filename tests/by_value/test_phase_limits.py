@@ -23,9 +23,11 @@ scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
 
 # The call of `limits.within` each phase makes, counted from the start of a run that ends at once.
-OBSERVING, KEPT_FILES, TEAR_DOWN = 1, 2, 3
+FIRST_LOOK, OBSERVING, SECOND_LOOK, KEPT_FILES, TEAR_DOWN = 1, 2, 3, 4, 5
 LIMIT_OF = {
+    FIRST_LOOK: fixed.TOOL_FOLDERS_LIMIT_SECONDS,
     OBSERVING: fixed.OBSERVE_LIMIT_SECONDS,
+    SECOND_LOOK: fixed.TOOL_FOLDERS_LIMIT_SECONDS,
     KEPT_FILES: fixed.KEPT_FILES_LIMIT_SECONDS,
     TEAR_DOWN: fixed.TEAR_DOWN_LIMIT_SECONDS,
 }
@@ -241,6 +243,7 @@ class TheBoundItself(unittest.TestCase):
     def test_every_phase_has_a_limit_in_seconds_and_no_other_phase_has_one(self):
         for phase, seconds in (
             ("observe", fixed.OBSERVE_LIMIT_SECONDS),
+            ("tool_folders", fixed.TOOL_FOLDERS_LIMIT_SECONDS),
             ("move_kept_files", fixed.KEPT_FILES_LIMIT_SECONDS),
             ("tear_down", fixed.TEAR_DOWN_LIMIT_SECONDS),
         ):

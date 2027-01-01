@@ -79,6 +79,9 @@ class SimulatedHarness:
     def is_a_link(self, path):
         return path in self.world.links
 
+    def make_unreadable(self, path):
+        self.world.unreadable.add(path)
+
     def make_read_only(self, path):
         self.world.read_only.add(path)
 

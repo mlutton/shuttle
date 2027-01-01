@@ -618,6 +618,7 @@ class TheCodexDriverForTheSetupCall(unittest.TestCase):
         "run_area": "/area",
         "network": False,
         "changes_allowed": True,
+        "strict_box": False,
     }
 
     def lines(self, *events):

@@ -162,6 +162,7 @@ def launch_context(state: RunState) -> LaunchContext:
         "run_area": run_area,
         "network": network is True,
         "changes_allowed": changes is True,
+        "strict_box": state["reach"]["strict_box"],
     }
 
 

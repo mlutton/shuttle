@@ -119,6 +119,7 @@ class LaunchContext(TypedDict):
     run_area: str
     network: bool
     changes_allowed: bool
+    strict_box: bool  # what the box is built from, so a driver's flags and the box cannot disagree
 
 
 class OutputFiles(TypedDict, total=False):
@@ -289,6 +290,7 @@ class Facts(TypedDict, total=False):
     # with (`fixed.SETUP_ENDINGS`); and whether the call was made (its files are then kept).
     setup_call: str
     setup_call_made: bool
+    tool_folders_looked: bool  # the first look at the coding tools' folders was tried
     launch: str
     relay_box_failed: bool
     wait: str
@@ -356,6 +358,7 @@ class ExecutionGroup(TypedDict):
     fingerprint_after: Pair
     closing_reference: Pair
     changed_nothing: Pair
+    tool_folders_changed: Pair
     files_added: Pair
     files_changed: Pair
     files_deleted: Pair
@@ -467,6 +470,8 @@ class ReceiptFacts(TypedDict):
     launch: NotRequired[object]
     child_reported: NotRequired[bool | None]
     strict_box: NotRequired[bool]
+    # left out by a form that looks at no folder
+    tool_folders_changed: NotRequired[Pair]
     # None when observing failed or never happened
     executor_driver_observations: ExecutorDriverGroup | None
     stand_ins: dict[str, StepResult]  # step name to result; a step not reached is absent
@@ -552,6 +557,8 @@ class RunState(TypedDict, total=False):
     boundary_process: Any
     memory_limit_bytes: int | None  # the cap the scope was started with, None when it has none
     run_area: str  # the run's own folder, once made
+    tool_folders_before: "ToolFolderLook"
+    tool_folders_after: "ToolFolderLook"
     statement_parent: str  # what the statement location's parent folder resolved to at the start
     setup_variables: dict[str, str]  # what the driver's setup passes to the executor
     checked_file: tuple[str, bytes]
@@ -676,6 +683,17 @@ class FileOperations:
     # a path that is not absolute is taken from the working folder; a name that is not there is
     # gone through as written; never raises
     follow: Callable[[str], "Followed"]
+    # (place, folder names, most entries, most bytes, judge): every entry named as one of the names
+    # at any depth of the resolved place, everything below it, and what the links there lead to;
+    # the place's top `.git` is not entered. No link is followed to open anything and nothing but a
+    # regular file is read. `judge` is asked of each link under a name, with (place, where it
+    # leads, whether that was followed whole, whether anything is there), and answers as
+    # `shuttle.core.tool_folders.link_target`. A look that passes a bound, meets a folder or file it
+    # cannot read, or is told to be unknown is not whole and holds nothing
+    look_tool_folders: Callable[
+        [str, Sequence[str], int, int, Callable[[str, str, bool, bool], tuple[str, str]]],
+        "ToolFolderLook",
+    ]
     read: Callable[[str], bytes]  # a regular file, or a link to one; raises OSError
     # (FileNotFoundError, IsADirectoryError, NotARegularFile for a pipe, a device, a socket, a
     # link to one of those), and never waits on what is there
@@ -982,6 +1000,17 @@ class PackageFacts(TypedDict):
     filtered: bool  # a tracked path has a `filter` attribute
     attributes_missing: bool  # git can read no object for a tracked `.gitattributes`
     changed: bool | None  # a changed, staged, deleted or new unignored file; None: not asked
+
+
+class ToolFolderLook(TypedDict):
+    """One look at the coding tools' folders in the place (`shuttle.core.tool_folders`)."""
+
+    whole: bool  # False: a bound was passed, or something could not be looked at
+    # each entry at or below a folder name, or reached by a link from one: its path below the
+    # place, to its type and a digest (a file's hash and whether it may be run, a link's target)
+    entries: Mapping[str, tuple[str, str]]
+    # the entries reached through a link, and the folder names that have such a link
+    linked: Mapping[str, Sequence[str]]
 
 
 class PlaceFacts(TypedDict):

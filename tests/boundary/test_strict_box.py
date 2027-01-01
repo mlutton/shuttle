@@ -20,6 +20,7 @@ from shuttle.world import boundary as real_boundary
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 real_place = importlib.import_module("rehearsal.real_place")
 real_run = importlib.import_module("rehearsal.real_run")
+session_tool = importlib.import_module("rehearsal.session_tool")
 flat = importlib.import_module("rehearsal.receipts").flat
 
 CNS = "could_not_start"
@@ -242,3 +243,57 @@ class AStrictBoxReachesItsEndpoint(StrictBox):
         self.assertEqual(found["answer"], "answer")
         self.assertNotEqual(found["unshare"], 0)
         self.assertEqual(self.receipt_of()["execution"]["box"], "strict")
+
+
+class StrictBoxOnTheToolDriver(StrictBox):
+    """A run of three calls on the tool driver, on the stand-in tool, in a strict box."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = os.path.join(self.root, "home")
+        self.make_the_callers_tool_home(real_run.TOOL_DRIVER, self.home)
+
+    def three_calls(self, changes="allowed", path_first=None):
+        text = "Do the task.\nstand-in: closing-write\n"
+        doc = self.document_for_a_tool("statement_in_closing_call", text)
+        doc.update({"box": "strict", "network": "on", "changes_to_place": changes})
+        code, lines, err = self.run_a_stand_in_tool(
+            doc, session_tool.SCRIPT, {"HOME": self.home}, path_first=path_first
+        )
+        self.assertEqual(err, "")
+        return lines[-1], self.receipt_of()
+
+    def session_record_path(self):
+        return os.path.join(self.records, "r-1.session-file.kept")
+
+    def sandboxes(self):
+        with open(self.session_record_path()) as stream:
+            record = [json.loads(line) for line in stream]
+        return [r["payload"]["sandbox_flag"] for r in record if r["type"] == "turn_context"]
+
+    def assert_the_run_ended_strict_with_the_sandbox_off(self, changes):
+        ending, receipt = self.three_calls(changes)
+        self.assertEqual(ending, "ended_by_itself")
+        self.assertEqual(receipt["execution"]["box"], "strict")
+        self.assertEqual(receipt["execution"]["tool_folders_changed"], "none")
+        self.assertEqual(self.sandboxes(), ["danger-full-access"] * 3)
+        self.assertFalse(os.path.exists(os.path.join(self.place, "closing-check.txt")))
+        return os.path.exists(os.path.join(self.place, "made.txt"))
+
+
+class ToolDriverThreeCallsInAStrictBox(StrictBoxOnTheToolDriver):
+    def test_the_box_alone_holds_the_closing_call_and_the_work_is_made(self):
+        self.assertTrue(self.assert_the_run_ended_strict_with_the_sandbox_off("allowed"))
+
+    def test_with_changes_not_allowed_the_box_alone_keeps_the_place_as_it_was(self):
+        self.assertFalse(self.assert_the_run_ended_strict_with_the_sandbox_off("not"))
+
+
+class ToolDriverStrictBoxThatCannotBeLocked(StrictBoxOnTheToolDriver):
+    def test_the_setup_call_is_not_started_and_no_session_is_made(self):
+        folder = self.stand_in_bwrap(DROPS_THE_LOCK_OF_THE_LAUNCH)
+        ending, receipt = self.three_calls(path_first=folder)
+        self.assertEqual(ending, CNS)
+        self.assertEqual(receipt["ending"]["failed_step"], "setup_call")
+        self.assertEqual(receipt["execution"]["box"], "none")
+        self.assertFalse(os.path.exists(self.session_record_path()))

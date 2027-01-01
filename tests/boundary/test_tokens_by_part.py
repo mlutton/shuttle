@@ -38,6 +38,7 @@ ORDINARY_NOT_A_VALUE = {
     "stop_asker",
     "stop_reason",
     "teardown_failure",
+    "tool_folders_changed",
 }
 
 

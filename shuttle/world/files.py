@@ -11,7 +11,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from typing import BinaryIO
 
-from shuttle.core.shapes import FileOperations, Followed, NotARegularFile
+from shuttle.core.shapes import FileOperations, Followed, NotARegularFile, ToolFolderLook
 
 _BLOCK = 1 << 20
 # The most links the kernel follows in one path.
@@ -473,13 +473,13 @@ def look_in_held(path: str, name: str) -> tuple[str, bytes | None]:
         os.close(descriptor)
 
 
-def hold_walked_folder(path: str) -> None:
-    """Hold the folder at an absolute path, walked one name at a time from the root with no link
-    followed at any name: a link at any of them is a refusal, not only at the last."""
-    if path in _folders:
-        raise FileExistsError(errno.EEXIST, "folder is held already", path)
-    if not path.startswith("/") or "\0" in path or any(n in (".", "..") for n in path.split("/")):
-        raise ValueError("an absolute path with no . or .. in it is needed")
+class _NotWhole(Exception):
+    """A look that cannot be made whole: a bound passed, or a link that cannot be resolved."""
+
+
+def _open_walked(path: str) -> int:
+    """A descriptor of the folder at an absolute path, opened one name at a time from the root with
+    no link followed at any name."""
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
     descriptor = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
@@ -487,12 +487,200 @@ def hold_walked_folder(path: str) -> None:
             below = os.open(name, flags, dir_fd=descriptor)
             os.close(descriptor)
             descriptor = below
-    except OSError as error:
+    except BaseException:
         os.close(descriptor)
+        raise
+    return descriptor
+
+
+class _Look:
+    """One look at the tool folders of a place; `found` is what has been recorded so far."""
+
+    def __init__(
+        self,
+        place: str,
+        names: Sequence[str],
+        most_entries: int,
+        most_bytes: int,
+        judge: Callable[[str, str, bool, bool], tuple[str, str]],
+    ) -> None:
+        self.place, self.names, self.judge = place, frozenset(names), judge
+        self.most_entries, self.left = most_entries, most_bytes
+        self.entries: dict[str, tuple[str, str]] = {}
+        self.linked: dict[str, set[str]] = {}
+        self.links: list[tuple[str, frozenset[str]]] = []  # a link met under a name, to follow
+        self.followed: set[tuple[str, str]] = set()  # a target and a name it was looked at for
+        self.root = _open_walked(place)
+
+    def folder(self, path: str) -> int:
+        """A descriptor of the folder `path` below the place, no link followed at any name."""
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        descriptor = os.dup(self.root)
+        try:
+            for name in (part for part in path.split("/") if part):
+                below = os.open(name, flags, dir_fd=descriptor)
+                os.close(descriptor)
+                descriptor = below
+        except BaseException:
+            os.close(descriptor)
+            raise
+        return descriptor
+
+    def content(self, folder: int, name: str, seen: os.stat_result) -> str:
+        """The hash of a regular file, and whether it may be run."""
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        descriptor = os.open(name, flags, dir_fd=folder)
+        try:
+            opened = os.fstat(descriptor)
+            if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (
+                seen.st_dev,
+                seen.st_ino,
+            ):
+                raise _NotWhole
+            data = _read_whole(descriptor, self.left)
+        finally:
+            os.close(descriptor)
+        if data is None:
+            raise _NotWhole
+        self.left -= len(data)
+        runs = " x" if opened.st_mode & 0o111 else ""
+        return hashlib.sha256(data).hexdigest() + runs
+
+    def record(self, folder: int, name: str, path: str, seen: os.stat_result) -> None:
+        if path in self.entries:  # each target once
+            return
+        mode = seen.st_mode
+        if stat.S_ISREG(mode):
+            entry = ("file", self.content(folder, name, seen))
+        elif stat.S_ISLNK(mode):
+            entry = ("link", os.readlink(name, dir_fd=folder))
+        elif stat.S_ISDIR(mode):
+            entry = ("folder", "")
+        else:
+            entry = ("other", str(stat.S_IFMT(mode)))
+        self.entries[path] = entry
+        if len(self.entries) > self.most_entries:
+            raise _NotWhole
+
+    def walk(self, start: str, names: frozenset[str], linked: frozenset[str]) -> None:
+        """Every entry below the folder `start`, recording those under a folder name (`names` are
+        those on the way to `start`) and, through a link, those `linked` counts for."""
+        pending = [(start, names)]
+        while pending:
+            path, under = pending.pop()
+            self.listed(path, under, linked, pending)
+
+    def listed(
+        self,
+        path: str,
+        under: frozenset[str],
+        linked: frozenset[str],
+        pending: list[tuple[str, frozenset[str]]],
+    ) -> None:
+        """Every entry of the one folder `path`; the folders among them are added to `pending`."""
+        folder = self.folder(path)
+        try:
+            for name in sorted(os.listdir(folder)):
+                below = f"{path}/{name}" if path else name
+                if below != ".git":  # only the place's own: a deeper one is `path/.git`
+                    self.entry(folder, name, below, under, linked, pending)
+        finally:
+            os.close(folder)
+
+    def entry(
+        self,
+        folder: int,
+        name: str,
+        path: str,
+        under: frozenset[str],
+        linked: frozenset[str],
+        pending: list[tuple[str, frozenset[str]]],
+    ) -> None:
+        seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        own = under | self.names.intersection((name,))
+        if own or linked:
+            self.record(folder, name, path, seen)
+            if linked:
+                self.linked.setdefault(path, set()).update(linked)
+            if stat.S_ISLNK(seen.st_mode):
+                self.links.append((path, own | linked))
+        if stat.S_ISDIR(seen.st_mode):
+            pending.append((path, own))
+
+    def follow_links(self) -> None:
+        while self.links:
+            path, names = self.links.pop()
+            seen = follow(f"{self.place.rstrip('/')}/{path}")
+            there = False
+            if seen["complete"]:
+                try:
+                    os.lstat(seen["end"])
+                    there = True
+                except (FileNotFoundError, NotADirectoryError):
+                    pass
+            verdict, target = self.judge(self.place, seen["end"], seen["complete"], there)
+            if verdict == "unknown":
+                raise _NotWhole
+            if verdict != "look":
+                continue
+            new = frozenset(name for name in names if (target, name) not in self.followed)
+            if new:
+                self.followed.update((target, name) for name in new)
+                self.look_at_target(target, new)
+
+    def look_at_target(self, target: str, names: frozenset[str]) -> None:
+        if not target:
+            self.walk("", frozenset(), names)
+            return
+        above, _, name = target.rpartition("/")
+        folder = self.folder(above)
+        try:
+            under = frozenset(target.split("/")) & self.names
+            pending: list[tuple[str, frozenset[str]]] = []
+            self.entry(folder, name, target, under, names, pending)
+        finally:
+            os.close(folder)
+        for path, own in pending:
+            self.walk(path, own, names)
+
+
+def look_tool_folders(
+    place: str,
+    names: Sequence[str],
+    most_entries: int,
+    most_bytes: int,
+    judge: Callable[[str, str, bool, bool], tuple[str, str]],
+) -> ToolFolderLook:
+    look = None
+    try:
+        look = _Look(place, names, most_entries, most_bytes, judge)
+        look.walk("", frozenset(), frozenset())
+        look.follow_links()
+    except (_NotWhole, OSError, ValueError):
+        return {"whole": False, "entries": {}, "linked": {}}
+    finally:
+        if look is not None:
+            os.close(look.root)
+    return {
+        "whole": True,
+        "entries": look.entries,
+        "linked": {path: sorted(found) for path, found in look.linked.items()},
+    }
+
+
+def hold_walked_folder(path: str) -> None:
+    """Hold the folder at an absolute path, walked one name at a time from the root with no link
+    followed at any name: a link at any of them is a refusal, not only at the last."""
+    if path in _folders:
+        raise FileExistsError(errno.EEXIST, "folder is held already", path)
+    if not path.startswith("/") or "\0" in path or any(n in (".", "..") for n in path.split("/")):
+        raise ValueError("an absolute path with no . or .. in it is needed")
+    try:
+        _folders[path] = _open_walked(path)
+    except OSError as error:
         if error.errno in (errno.ELOOP, errno.ENOTDIR):  # a link, or not a folder
             raise NotADirectoryError(error.errno, "not a folder", path) from error
         raise
-    _folders[path] = descriptor
 
 
 def names_in_held(path: str) -> list[str]:
@@ -566,6 +754,7 @@ def release_held(path: str) -> None:
 
 FILES = FileOperations(
     follow=follow,
+    look_tool_folders=look_tool_folders,
     read=read,
     read_bounded=read_bounded,
     read_lines=read_lines,

@@ -23,6 +23,7 @@ ORDER = [
     "take_closing_freeze",
     "deliver",
     "ask_the_closing_call",
+    "look_at_tool_folders",
     "move_kept_files",
     "tear_down",
     "write_outcome_record",
@@ -31,6 +32,7 @@ ORDER = [
 LAUNCHED = {
     "header_source": {},
     "setup": "ok",
+    "tool_folders_looked": True,
     "launch": "ok",
     "wait": "exited",
     "stop": "confirmed",
@@ -42,7 +44,7 @@ def runs(facts):
 
 
 class StepsRun(unittest.TestCase):
-    def test_the_nineteen_steps_are_in_the_order_of_a_run(self):
+    def test_the_twenty_steps_are_in_the_order_of_a_run(self):
         self.assertEqual(list(steps.names()), ORDER)
         self.assertEqual([name for name, _ in run.STEPS], ORDER)
 

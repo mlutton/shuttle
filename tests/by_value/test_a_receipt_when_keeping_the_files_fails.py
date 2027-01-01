@@ -106,7 +106,7 @@ class AKeptFilesStepThatFailed(unittest.TestCase):
         return {**dict.fromkeys(STATEMENT, UNKNOWN), **also}
 
     def test_a_step_that_fails_before_its_first_copy_names_only_what_was_kept_earlier(self):
-        world = asked_thrice_with("limits.gated", ERR, 2)
+        world = asked_thrice_with("limits.gated", ERR, 4)
         receipt = self.assert_reads(world, EARLIER, self.no_statement())
         self.assertEqual(receipt["executor"]["statement_shape_hash"]["state"], "value")
 
@@ -143,7 +143,7 @@ class AKeptFilesStepThatFailed(unittest.TestCase):
 
     def test_a_step_past_its_limit_names_only_what_was_kept_before_it_began(self):
         world = tcc.asked_thrice()
-        world.will_pass_limit(nth=2)
+        world.will_pass_limit(nth=4)  # after the two tool folder looks and observing
         self.assert_reads(world, EARLIER, self.no_statement())
 
     def test_a_run_of_one_call_reads_cannot_tell_in_every_field_and_no_shape(self):

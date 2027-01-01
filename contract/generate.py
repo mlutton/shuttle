@@ -27,7 +27,14 @@ for folder in (ROOT, os.path.join(ROOT, "tests")):
     if folder not in sys.path:
         sys.path.insert(0, folder)
 
-from shuttle.core import exit_codes, fixed, parts, relay, statement_shape  # noqa: E402
+from shuttle.core import (  # noqa: E402
+    exit_codes,
+    fixed,
+    parts,
+    relay,
+    statement_shape,
+    tool_folders,
+)
 from shuttle.core.drivers import table  # noqa: E402
 from shuttle.core.shapes import RecordHeader  # noqa: E402
 
@@ -364,6 +371,12 @@ def _value_schema(kind_of_value):
         },
         "part": _part(),
         "anomalies": anomalies,
+        "tool_folders": {
+            "type": "array",
+            "items": {"enum": list(tool_folders.TOOL_FOLDERS)},
+            "minItems": 1,
+            "uniqueItems": True,
+        },
         "unspecified": {"not": {"type": "null"}},
     }[kind_of_value]
 
