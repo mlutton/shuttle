@@ -1133,8 +1133,6 @@ class SimulatedWorld:
         return {"links": links, "up_from": up_from, "end": here, "complete": complete}
 
     def _look_tool_folders(self, place, names, most_entries, most_bytes, judge):
-        """The tool folders of a place, as the real world looks at them: the same entries, bounds,
-        links and refusals, over the simulated names."""
         self._enter("files.look_tool_folders", place, tuple(names), most_entries, most_bytes)
         look = _SimulatedLook(self, place, frozenset(names), most_entries, most_bytes, judge)
         return look.run()
