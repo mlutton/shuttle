@@ -4,7 +4,7 @@ import json
 import unittest
 
 from shuttle.core import boundary, decisions
-from shuttle.core.drivers import command, pi
+from shuttle.core.drivers import claude, command, pi
 from shuttle.shell import check_form
 
 from rehearsal import scene
@@ -86,8 +86,14 @@ class EndpointSettings(unittest.TestCase):
                     None if refusal is None else refusal["reason"],
                     "unknown_setting" if version < 7 else None,
                 )
-        unchanged = scene.document(format_version=5)
-        self.assertIsNone(decisions.validate_document(unchanged)["refusal"])
+        for version in (5, 6):
+            with self.subTest(without_an_endpoint=version):
+                unchanged = scene.document(format_version=version)
+                self.assertIsNone(decisions.validate_document(unchanged)["refusal"])
+
+    def test_the_claude_driver_still_refuses_the_setting_unchanged(self):
+        settings = {"model": "example", "token_file": "/test/token", "endpoint": "a:8086"}
+        self.assertEqual(claude.settings_refusal(settings)[0], "unknown_setting")
 
     def test_network_off_is_still_refused_by_both_drivers(self):
         for driver, settings in ((command, COMMAND), (pi, PI)):
@@ -126,6 +132,9 @@ class EndpointLaunch(unittest.TestCase):
             mark_fd=5,
             parent_pid=7,
         )
+        # the host launcher waits in a session of its own, which `setsid` gave it
+        self.assertEqual(argv[argv.index("--") + 1 :][:2], ["setsid", "/usr/bin/setpriv"])
+        self.assertEqual(argv.count("setsid"), 1)
         self.assertIn("--unshare-net", argv)
         self.assertEqual(argv.count("/usr/bin/socat"), 2)
         self.assertEqual(argv.count("-t"), 2)

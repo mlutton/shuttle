@@ -591,6 +591,30 @@ with open(sys.argv[2], "w") as stream:
         self.wait_empty(group)
         self.assertNotEqual(self.scope_state(doc["request_id"]), "active")
 
+    def test_a_signal_to_shuttles_group_while_the_host_launcher_waits_is_a_stop(self):
+        ready = self.pipe("starting")
+        self.executable("socat", f"#!/bin/sh\nprintf starting > {ready!r}\n{IDLE}\n")
+        script = self.script("must-not-run.py", "raise AssertionError('launched')")
+        limited = self.limited
+
+        def apart():
+            # a group of Shuttle's own, so that the signal sent to it reaches no test
+            os.setsid()
+            limited()
+
+        self.limited = apart
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(number.name):
+                request = f"group-{number.name.lower()}"
+                doc = self.endpoint_document(script, port=19080, limit=45, request_id=request)
+                child = self.start(doc, path_first=self.support)
+                self.assertEqual(
+                    pipe_wait.read_until_closed(ready, RELAY_WAIT_SECONDS), b"starting"
+                )
+                os.killpg(child.pid, number)
+                receipt = self.receipt(doc, "stopped_from_outside", process=child)
+                self.assertEqual(receipt["ending"]["reason"], "signal")
+
     def test_a_connect_waiting_on_a_full_backlog_leaves_no_scope_processes(self):
         target = self.socket(backlog=0)
         port = target.getsockname()[1]

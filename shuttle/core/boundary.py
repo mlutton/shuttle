@@ -642,13 +642,13 @@ def launch_argv(
         f"TimeoutStopSec={GRACE_SECONDS}s",
         *_memory_cap_properties(memory_limit_bytes),
         "--",
-    ]
-    box = [
         # `setsid` execs in place, which keeps `--die-with-parent` holding, only while it does not
         # lead a process group. A child of Shuttle does not
         # (`test_a_started_child_is_in_the_callers_session_and_process_group`,
         # tests/rehearsal/contract.py).
         "setsid",
+    ]
+    box = [
         "bwrap",
         "--unshare-pid",
         "--die-with-parent",
