@@ -15,10 +15,11 @@
 #   types   mypy (strict, over shuttle/ and checks/; see pyproject.toml)
 #   tests   python -m unittest discover -s tests/by_value: the tests that start no real
 #           process, under TESTS_SECONDS (below)
-#   real    python -m unittest discover, over tests/command and then tests/boundary: the tests
-#           that start real processes, under REAL_SECONDS (below), for the two folders together.
-#           It stops at the first folder that fails, so a failure in tests/command means
-#           tests/boundary did not run. The stage also runs under a file-size limit and an
+#   real    python -m unittest discover, over tests/command and tests/boundary concurrently
+#           under one REAL_SECONDS budget. Both must pass. On failure, the two outputs go to
+#           standard error in folder order. After TERM the stage gives both discoveries one
+#           REAL_GRACE_SECONDS interval to exit before killing any that are still running.
+#           The stage also runs under a file-size limit and an
 #           address-space limit (below), which every process it starts inherits; the harness
 #           of tests/rehearsal/real_run.py sets tighter ones for the command it starts.
 # The tests and real stages run unittest through checks/stage_tests.py, which behaves as
@@ -54,17 +55,18 @@
 #   check: passed
 #   check: failed: <stage>
 # The format stage adds how to fix it: "check: failed: format; fix it with: ./checks/all.sh --fix"
-# A tests or real stage ended by its time budget says so, with that budget's number:
+# A tests or real stage that returns 124 says so, with its budget's number:
 #   check: failed: tests (timed out after 45 seconds)
 #   check: failed: real (timed out after 900 seconds)
 #   check: failed: tests on 3.12 (timed out after 45 seconds)
-# and, once on standard error before that last line, the test the stage was in. The scratch file
+# and, on standard error before that last line, the active test in each discovery that has
+# a whole marker, in folder order. Each discovery has its own scratch file, which
 # holds one whole line while a test runs and is empty before the first test, between two tests
 # and while the tests are being found, and a line that is not whole (cut short, or holding a
 # control character) is not read as an id:
 #   active test: <the test's id, a control character shown as an escape>
-#   active test: unknown
-# Only a tests or real stage ended by its budget says either; a stage that passes, fails for another
+#   active test: unknown (once when there are no whole markers)
+# Only a tests or real stage that returns 124 says either; a stage that passes, fails for another
 # reason (a failed test, a module that does not import) or has no budget (lint, format, types,
 # commits) adds nothing.
 #   check: could not run: <tool> is not installed (ruff, mypy or, for the tests, coverage); install the tools with: <command>
@@ -104,8 +106,10 @@
 # PYTHON names the interpreter that has the tools. By default checks/interpreter.sh picks this
 # tree's .venv/bin/python, else the main working tree's (for a linked worktree), else python3. There are no retries: a failed stage stays failed.
 
+# Stage budgets and termination grace, in seconds.
 TESTS_SECONDS=45
 REAL_SECONDS=900
+REAL_GRACE_SECONDS=10
 # Limits of the real stage, set once so no test has to ask: a time limit does not stop a test
 # that reads a device without end from filling memory (the machine's out-of-memory killer ended a
 # whole session that way). They sit above what any test raises a harness limit to. `ulimit -f`
@@ -171,15 +175,17 @@ unsettable="the real stage's %s limit cannot be set, because this shell's own li
 
 output=$(mktemp) || exit 2
 marker=
+boundary_output=
+boundary_marker=
 ran=0
 skipped=0
 counted=no
 incomplete=no
-trap 'rm -f "$output" "$marker"' EXIT
+trap 'rm -f "$output" "$marker" "$boundary_output" "$boundary_marker"' EXIT
 
 # The descriptor the tests and real stages hold the marker on. It is written as 9 in the
-# redirection in stage() (the shell cannot take it from a variable there); a test holds that the
-# two agree.
+# redirections below (the shell cannot take it from a variable there); a test holds that they
+# agree.
 MARKER_FD=9
 
 # A test is named only from a whole line: a process killed mid-write can leave a cut line, and a
@@ -193,26 +199,27 @@ current_test() {
     head -n 1 "$1"
 }
 
-# Only a stage that timeout ended (exit code 124) and that runs through stage_tests.py can say which
-# test it was in; any other failure has its own output, and a line there would mislead.
-active_test_line() {
-    [ "$1" -eq 124 ] || return 0
-    case "$2" in tests | real) ;; *) return 0 ;; esac
-    echo "active test: ${3:-unknown}"
+# A timed-out stage can name several tests, but needs just one fallback.
+active_test_lines() {
+    named=no
+    for id do
+        [ -n "$id" ] || continue
+        printf 'active test: %s\n' "$id"
+        named=yes
+    done
+    [ "$named" = yes ] || echo "active test: unknown"
 }
 
-# Adds this stage's unittest runs to the totals: "Ran 12 tests in 0.1s" and, after a run with
-# skips, "OK (skipped=3)" (one pair per unittest run; the real stage makes two).
+# Each discovery must supply its own count, even when another discovery supplied one.
 count_tests() {
     found=0
-    for n in $(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' "$output"); do
+    for n in $(sed -n 's/^Ran \([0-9][0-9]*\) tests\{0,1\} in .*/\1/p' "$1"); do
         ran=$((ran + n))
         counted=yes
         found=$((found + 1))
     done
-    # One "Ran" line per unittest run: the tests stage makes one run, the real stage two.
-    [ "$found" -eq "$1" ] || incomplete=yes
-    for n in $(sed -n 's/^OK (.*skipped=\([0-9][0-9]*\).*/\1/p' "$output"); do
+    [ "$found" -eq 1 ] || incomplete=yes
+    for n in $(sed -n 's/^OK (.*skipped=\([0-9][0-9]*\).*/\1/p' "$1"); do
         skipped=$((skipped + n))
     done
 }
@@ -223,15 +230,18 @@ stage() {
     shift 2
     # $on is empty for the first pass and " on 3.12" for the second, whose run is not counted.
     label="$name$on"
-    current=
     case "$name" in
-        tests | real)
+        tests)
             marker=$(mktemp) || exit 2
             "$@" >"$output" 2>&1 9<>"$marker"
             code=$?
-            [ "$code" -eq 124 ] && current=$(current_test "$marker")
-            rm -f "$marker"
-            marker=
+            ;;
+        real)
+            marker=$(mktemp) || exit 2
+            boundary_marker=$(mktemp) || exit 2
+            boundary_output=$(mktemp) || exit 2
+            "$@" "$output" "$marker" "$boundary_output" "$boundary_marker"
+            code=$?
             ;;
         *)
             "$@" >"$output" 2>&1
@@ -241,17 +251,23 @@ stage() {
     if [ "$code" -eq 0 ]; then
         echo "$label: passed"
         if [ -z "$on" ]; then
-            case "$name" in tests) count_tests 1 ;; real) count_tests 2 ;; esac
+            case "$name" in
+                tests) count_tests "$output" ;;
+                real) count_tests "$output"; count_tests "$boundary_output" ;;
+            esac
         fi
+        rm -f "$marker" "$boundary_output" "$boundary_marker"
+        marker= boundary_output= boundary_marker=
         return 0
     fi
     echo "$label: failed"
     cat "$output" >&2
-    active_test_line "$code" "$name" "$current" >&2
+    [ "$name" != real ] || cat "$boundary_output" >&2
     case "$name" in
         format) echo "check: failed: format; fix it with: ./checks/all.sh --fix" ;;
         tests | real)
             if [ "$code" -eq 124 ]; then
+                active_test_lines "$(current_test "$marker")" "$(current_test "$boundary_marker")" >&2
                 echo "check: failed: $label (timed out after $budget seconds)"
             else
                 echo "check: failed: $label"
@@ -282,9 +298,57 @@ tests_stage() {
     stage tests "$TESTS_SECONDS" timeout "$TESTS_SECONDS" "$1" checks/stage_tests.py "$MARKER_FD" unittest discover -s tests/by_value -t tests
 }
 tests_stage "$PYTHON"
-stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c \
-    'ulimit -f "$1" && ulimit -v "$2" && "$0" checks/stage_tests.py "$3" unittest discover -s tests/command -t tests && "$0" checks/stage_tests.py "$3" unittest discover -s tests/boundary -t tests' \
-    "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB" "$MARKER_FD"
+real_supervisor='
+# The trap drains both children itself, so TERM between two waits cannot start
+# a plain wait after the budget. Foreground sleeps leave no timer to cancel.
+end_real() {
+    trap "" TERM
+    elapsed=0
+    while kill -0 "$command_pid" 2>/dev/null || kill -0 "$boundary_pid" 2>/dev/null; do
+        if [ "$elapsed" -ge "$grace" ]; then
+            for pid in "$command_pid" "$boundary_pid"; do
+                kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null
+            done
+            break
+        fi
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+    # Both have ended before the stage reads their files. TERM is ignored here, so a second
+    # one cannot cut this wait short.
+    wait "$command_pid" "$boundary_pid"
+    exit 124
+}
+run_real() {
+    ulimit -f "$1" && ulimit -v "$2" || exit 1
+    grace=$4
+    # Defer draining until both PIDs have been captured.
+    ended=no
+    trap "ended=yes" TERM
+    (exec_command "$3") >"$5" 2>&1 9<>"$6" &
+    command_pid=$!
+    (exec_boundary "$3") >"$7" 2>&1 9<>"$8" &
+    boundary_pid=$!
+    trap end_real TERM
+    if [ "$ended" = yes ]; then
+        kill -TERM "$command_pid" "$boundary_pid" 2>/dev/null
+        end_real
+    fi
+    wait "$command_pid"
+    command_code=$?
+    wait "$boundary_pid"
+    boundary_code=$?
+    case "$command_code:$boundary_code" in
+        0:0) exit 0 ;;
+        124:*|*:124) exit 124 ;;
+        *) exit 1 ;;
+    esac
+}
+'
+stage real "$REAL_SECONDS" timeout "$REAL_SECONDS" sh -c "$real_supervisor"' \
+    exec_command() { exec "$0" checks/stage_tests.py "$1" unittest discover -s tests/command -t tests; }; \
+    exec_boundary() { exec "$0" checks/stage_tests.py "$1" unittest discover -s tests/boundary -t tests; }; \
+    run_real "$@"' "$PYTHON" "$REAL_FILE_BLOCKS" "$REAL_ADDRESS_KB" "$MARKER_FD" "$REAL_GRACE_SECONDS"
 
 # The second pass, on Python 3.12. Every failure to get 3.12 is a refusal, never a skip.
 no312() {

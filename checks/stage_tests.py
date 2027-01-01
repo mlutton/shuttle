@@ -2,8 +2,9 @@
 the test that is running, so a stage that its time budget ends can say which test it was in.
 
 Usage: stage_tests.py <descriptor> unittest <arguments of unittest>   (run from the project's
-root, as `python -m unittest` is; all.sh calls it for the tests stage and for each discovery of
-the real stage).
+root, as `python -m unittest` is; all.sh gives each concurrent discovery in the real stage its
+own descriptor and marker). Tests start with Python's default SIGINT handler and the system's
+default SIGQUIT disposition, including when the shell starts a discovery in the background.
 
 The descriptor is a number: a file that all.sh made, open for reading and writing on that
 descriptor. While a test runs the file holds one line, the test's id with its control characters
@@ -24,6 +25,7 @@ which).
 
 import functools
 import os
+import signal
 import sys
 import unittest
 from typing import Any, TextIO
@@ -114,6 +116,9 @@ def main(argv: list[str]) -> int:
         return 2
     # `python -m unittest` puts the working folder first; a script puts its own folder there.
     sys.path[0] = os.getcwd()
+    # Background shell jobs inherit ignored SIGINT and SIGQUIT.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
     # unittest.main ends the run by exiting, with the code `python -m unittest` ends with.
     try:
         unittest.main(

@@ -5,18 +5,21 @@ passes or fails the stage it is told to, so these tests do not run the real suit
 """
 
 import concurrent.futures
+import contextlib
 import itertools
 import os
 import re
 import resource
 import select
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(REPO, "checks", "all.sh")
@@ -27,6 +30,7 @@ ADDRESS_KB = 3145728
 # The id the stand-in publishes for a test that stalls, and the line the script then prints.
 STALLED_ID = "command.test_example.Example.test_stall"
 STALLED_LINE = f"active test: {STALLED_ID}"
+BOUNDARY_LINE = "active test: boundary.test_example.Example.test_stall"
 UNKNOWN_LINE = "active test: unknown"
 MARKER_FD = "9"  # the descriptor the script names, `MARKER_FD` in checks/all.sh
 FIX_FAILED = "fix: failed; ruff could not finish (its output is on standard error)"
@@ -57,6 +61,13 @@ case "$*" in
   *fixmode.py)          echo "fix: stand-in"; exit "${FIX_EXIT:-0}" ;;
   *) echo "unexpected call: $*" >&2; exit 99 ;;
 esac
+if [ "$folder" = command ] && [ -n "$BOUNDARY_READY" ]; then
+  timeout 30 sh -c 'read -r ready < "$1"' sh "$BOUNDARY_READY" || exit 98
+fi
+[ -z "$folder" ] || echo "$folder: discovery output"
+if [ "$folder" = boundary ] && [ -n "$BOUNDARY_READY" ]; then
+  timeout 30 sh -c 'echo ready > "$1"' sh "$BOUNDARY_READY"
+fi
 [ -n "$LIMITS_FILE" ] && echo "$stage: file blocks $(ulimit -f), address kilobytes $(ulimit -v)" >> "$LIMITS_FILE"
 echo "$stage: tool output"
 if [ -n "$ran" ] && [ -z "$NO_COUNT" ] && [ "$stage:$ran" != "$NO_COUNT_FOR" ]; then
@@ -65,16 +76,29 @@ if [ -n "$ran" ] && [ -z "$NO_COUNT" ] && [ "$stage:$ran" != "$NO_COUNT_FOR" ]; 
 fi
 [ -n "$DESCRIPTOR_LOG" ] && [ -n "$marker_fd" ] &&
   echo "$stage $marker_fd $(stat -L -c '%a' "/proc/self/fd/$marker_fd") $(readlink "/proc/self/fd/$marker_fd")" >> "$DESCRIPTOR_LOG"
-if [ "$FAIL_STAGE" = "$stage" ] && { [ -z "$FAIL_FOLDER" ] || [ "$FAIL_FOLDER" = "$folder" ]; }; then
+case "$folder" in
+  command) folder_code=$COMMAND_CODE ;;
+  boundary) folder_code=$BOUNDARY_CODE ;;
+esac
+if [ -n "$BUDGET_CASE" ] && [ "$stage" = real ]; then
+  eval 'printf "%s\\n" "$folder.test_example.Example.test_stall" >&'"$marker_fd"
+  case "$BUDGET_CASE:$folder" in
+    ignore_command:command|ignore_boundary:boundary) trap '' TERM; exec sleep 60 ;;
+    ignore_command:boundary) trap 'sleep 1; echo late line; exit 0' TERM; sleep 60 ;;
+    *) exec sleep 60 ;;
+  esac
+fi
+if [ -n "$folder_code" ] ||
+   { [ "$FAIL_STAGE" = "$stage" ] && { [ -z "$FAIL_FOLDER" ] || [ "$FAIL_FOLDER" = "$folder" ]; }; }; then
   if [ -n "$marker_fd" ]; then
-    if [ -n "${MARKER_TEXT+set}" ]; then text=$MARKER_TEXT; else text='command.test_example.Example.test_stall\n'; fi
+    if [ -n "${MARKER_TEXT+set}" ]; then text=$MARKER_TEXT; else text="${folder:-command}.test_example.Example.test_stall\\n"; fi
     eval 'printf "%b" "$text" >&'"$marker_fd"
   fi
-  case "$RENDEZVOUS" in
-    first) : > "$FIFO_A"; : < "$FIFO_B" ;;
-    second) : < "$FIFO_A"; : > "$FIFO_B" ;;
+  case "$folder:$RENDEZVOUS" in
+    command:first) : > "$FIFO_A"; : < "$FIFO_B" ;;
+    command:second) : < "$FIFO_A"; : > "$FIFO_B" ;;
   esac
-  exit "${FAIL_CODE:-1}"
+  exit "${folder_code:-${FAIL_CODE:-1}}"
 fi
 exit 0
 """
@@ -189,28 +213,28 @@ class CheckScriptTest(unittest.TestCase):
         self.assertEqual(
             self.last_line(result), "check: failed: real (timed out after 900 seconds)"
         )
-        self.assertEqual(self.active_tests(result), [STALLED_LINE])
+        self.assertEqual(self.active_tests(result), [STALLED_LINE, BOUNDARY_LINE])
 
     def test_a_real_stage_that_fails_for_another_reason_does_not_say_timed_out(self):
         result = self.check(FAIL_STAGE="real", FAIL_CODE="3")
         self.assertEqual(self.last_line(result), "check: failed: real")
         self.assertEqual(self.active_tests(result), [])
 
-    def test_a_real_stage_ended_by_its_budget_names_the_test_in_either_folder(self):
-        for folder in ("command", "boundary"):
+    def test_unchanged_behaviour_a_real_timeout_with_one_whole_marker_names_one_test(self):
+        for folder, line in (("command", STALLED_LINE), ("boundary", BOUNDARY_LINE)):
             with self.subTest(folder=folder):
                 result = self.check(FAIL_STAGE="real", FAIL_CODE="124", FAIL_FOLDER=folder)
                 self.assertEqual(
                     self.last_line(result), "check: failed: real (timed out after 900 seconds)"
                 )
-                self.assertEqual(self.active_tests(result), [STALLED_LINE])
+                self.assertEqual(self.active_tests(result), [line])
 
     def test_the_name_is_printed_once_on_standard_error_and_never_on_standard_output(self):
         result = self.check(FAIL_STAGE="tests", FAIL_CODE="124")
         self.assertEqual(result.stderr.count(STALLED_LINE), 1)
         self.assertNotIn("active test", result.stdout)
 
-    def test_a_record_that_is_not_one_whole_line_is_reported_as_unknown(self):
+    def test_unchanged_behaviour_no_whole_marker_is_reported_as_unknown(self):
         records = {
             "no record": "",
             "an empty line": r"\n",
@@ -276,15 +300,55 @@ class CheckScriptTest(unittest.TestCase):
     def test_unchanged_behaviour_a_passing_check_adds_no_line(self):
         self.assertEqual(self.active_tests(self.check(MARKER_TEXT="x.y\\n")), [])
 
-    def test_a_command_stage_that_fails_stops_the_boundary_stage_and_names_no_test(self):
-        record = os.path.join(os.path.dirname(self.stand_in), "descriptors")
-        result = self.check(
-            FAIL_STAGE="real", FAIL_FOLDER="command", FAIL_CODE="1", DESCRIPTOR_LOG=record
+    def boundary_ready(self):
+        fifo = os.path.join(os.path.dirname(self.stand_in), "boundary-ready")
+        os.mkfifo(fifo)
+        return fifo
+
+    def test_command_can_wait_for_boundary_and_both_pass(self):
+        result = self.check(BOUNDARY_READY=self.boundary_ready())
+        self.assertEqual(result.returncode, 0, result)
+        self.assertIn("real: passed", result.stdout.splitlines())
+
+    def test_real_verdict_table_and_both_outputs_in_folder_order(self):
+        cases = (
+            ("both pass on the base", 0, 0, "check: passed"),
+            ("boundary failure alone holds on the base", 0, 1, "check: failed: real"),
+            ("command failure", 1, 0, "check: failed: real"),
+            ("both fail", 5, 137, "check: failed: real"),
+            ("cannot execute", 126, 127, "check: failed: real"),
+            ("signal exit", 139, 0, "check: failed: real"),
+            ("command 124 takes precedence", 124, 5, "timed out"),
+            ("boundary 124 takes precedence", 137, 124, "timed out"),
         )
-        self.assertEqual(self.last_line(result), "check: failed: real")
-        self.assertEqual(self.active_tests(result), [])
-        with open(record) as f:
-            self.assertEqual([line.split()[0] for line in f], ["tests", "real"])
+        fifo = self.boundary_ready()
+        for label, command, boundary, last in cases:
+            with self.subTest(label=label):
+                ordered_writes = "" if label.endswith("on the base") else fifo
+                result = self.check(
+                    COMMAND_CODE=str(command),
+                    BOUNDARY_CODE=str(boundary),
+                    BOUNDARY_READY=ordered_writes,
+                )
+                expected = (
+                    "check: failed: real (timed out after 900 seconds)"
+                    if last == "timed out"
+                    else last
+                )
+                self.assertEqual(self.last_line(result), expected, result)
+                self.assertEqual(result.returncode, int(bool(command or boundary)))
+                if command or boundary:
+                    lines = [
+                        line
+                        for line in result.stderr.splitlines()
+                        if line.endswith(": discovery output")
+                    ]
+                    self.assertEqual(
+                        lines, ["command: discovery output", "boundary: discovery output"]
+                    )
+                    self.assertNotIn("discovery output", result.stdout)
+                if last != "timed out":
+                    self.assertEqual(self.active_tests(result), [])
 
     def test_each_timed_stage_is_given_its_own_private_marker_on_the_descriptor_it_names(self):
         record = os.path.join(os.path.dirname(self.stand_in), "descriptors")
@@ -295,8 +359,7 @@ class CheckScriptTest(unittest.TestCase):
         self.assertEqual([row[0] for row in rows], ["tests", "real", "real"])
         for row in rows:
             self.assertEqual(row[1:3], [MARKER_FD, "600"], row)
-        self.assertEqual(rows[1][3], rows[2][3], "one marker for both discoveries of a stage")
-        self.assertNotEqual(rows[0][3], rows[1][3], "a marker for each stage")
+        self.assertEqual(len({row[3] for row in rows}), 3, "one marker for each discovery")
 
     def test_unchanged_behaviour_no_marker_is_left_behind_whether_a_stage_passes_or_ends_by_its_budget(
         self,
@@ -312,6 +375,7 @@ class CheckScriptTest(unittest.TestCase):
                 os.mkfifo(os.path.join(scratch, fifo))
             shared = {
                 "FAIL_STAGE": "real",
+                "FAIL_FOLDER": "command",
                 "FAIL_CODE": "124",
                 "TMPDIR": scratch,
                 "FIFO_A": os.path.join(scratch, "a"),
@@ -340,6 +404,81 @@ class CheckScriptTest(unittest.TestCase):
             [line for line in lines if line.startswith("real:")],
             [f"real: {limits}", f"real: {limits}"],
         )
+
+    def budget_processes(self, tag):
+        entry = f"CHECK_RUN_TAG={tag}".encode()
+        for pid in os.listdir("/proc"):
+            if not pid.isdecimal():
+                continue
+            try:
+                environment = Path(f"/proc/{pid}/environ").read_bytes()
+            except OSError:
+                # Other users' processes and processes that exited during the scan.
+                continue
+            if entry in environment.split(b"\0"):
+                yield int(pid)
+
+    def kill_budget_processes(self, tag):
+        for pid in self.budget_processes(tag):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+
+    def run_to_real_budget(self, budget_case, grace):
+        if not os.path.isfile("/proc/self/environ"):
+            self.skipTest("/proc process environments are unavailable")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(self.kill_budget_processes, folder.name)
+        scratch = os.path.join(folder.name, "scratch")
+        os.mkdir(scratch)
+        copy = os.path.join(folder.name, "all.sh")
+        with open(SCRIPT) as stream:
+            source, budget_count = re.subn(
+                r"^REAL_SECONDS=900$", "REAL_SECONDS=5", stream.read(), flags=re.M
+            )
+        self.assertEqual(budget_count, 1)
+        source, grace_count = re.subn(
+            r"^REAL_GRACE_SECONDS=10$", f"REAL_GRACE_SECONDS={grace}", source, flags=re.M
+        )
+        with open(copy, "w") as stream:
+            stream.write(source)
+        env = {
+            "PATH": os.environ["PATH"],
+            "PYTHON": self.stand_in,
+            "TMPDIR": scratch,
+            "CHECK_RUN_TAG": folder.name,
+            "BUDGET_CASE": budget_case,
+        }
+        try:
+            result = subprocess.run(
+                ["sh", copy], env=env, capture_output=True, text=True, timeout=20
+            )
+        except subprocess.TimeoutExpired:
+            self.fail("the check did not return or close its output after the real-stage budget")
+        self.assertEqual(result.returncode, 1, result)
+        self.assertEqual(self.last_line(result), "check: failed: real (timed out after 5 seconds)")
+        if budget_case != "both_end":
+            self.assertIn("command: discovery output", result.stderr)
+            self.assertIn("boundary: discovery output", result.stderr)
+        self.assertEqual(list(self.budget_processes(folder.name)), [])
+        self.assertEqual(os.listdir(scratch), [])
+        return result, grace_count
+
+    def test_budget_kills_command_and_keeps_boundary_output_written_during_grace(self):
+        result, grace_count = self.run_to_real_budget("ignore_command", 3)
+        self.assertEqual(self.active_tests(result), [STALLED_LINE, BOUNDARY_LINE])
+        expected = ["command: discovery output", "boundary: discovery output", "late line"]
+        self.assertEqual(
+            [line for line in result.stderr.splitlines() if line in expected], expected
+        )
+        self.assertEqual(grace_count, 1)
+
+    def test_unchanged_behaviour_a_budget_that_stops_both_discoveries_leaves_no_timer(self):
+        self.run_to_real_budget("both_end", 600)
+
+    def test_budget_kills_boundary_even_when_command_exits_on_term(self):
+        _, grace_count = self.run_to_real_budget("ignore_boundary", 3)
+        self.assertEqual(grace_count, 1)
 
     def test_a_limit_the_shell_will_not_raise_is_could_not_run_naming_the_limit_and_the_fix(self):
         lowered = {
@@ -441,6 +580,7 @@ SCRIPT_TOOLS = [
     "wc",
     "tr",
     "head",
+    "sleep",
 ]
 
 
@@ -797,13 +937,14 @@ class StageTestsTest(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "OBSERVED": self.observed}
         return {**env, "MARKER_FD": str(self.marker), **more}
 
-    def start(self, descriptor, *options, pass_fds=(), **env):
+    def start(self, descriptor, *options, pass_fds=(), preexec_fn=None, **env):
         arguments = ["discover", "-s", self.suite, "-t", self.suite, *options]
         return subprocess.Popen(
             [sys.executable, "-B", STAGE_TESTS, str(descriptor), "unittest", *arguments],
             cwd=self.root,
             env=self.environment(**env),
             pass_fds=(self.marker, *pass_fds),
+            preexec_fn=preexec_fn,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -817,6 +958,29 @@ class StageTestsTest(unittest.TestCase):
     def logged(self):
         with open(self.observed) as f:
             return f.read().splitlines()
+
+    def test_inherited_ignored_interrupt_and_quit_are_restored_for_tests(self):
+        self.add(
+            "test_signals.py",
+            textwrap.dedent(
+                """
+                import signal
+                import unittest
+
+                class T(unittest.TestCase):
+                    def test_dispositions(self):
+                        self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+                        self.assertEqual(signal.getsignal(signal.SIGQUIT), signal.SIG_DFL)
+                """
+            ),
+        )
+
+        def ignore_signals():
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            signal.signal(signal.SIGQUIT, signal.SIG_IGN)
+
+        code, _, err = self.run_through(preexec_fn=ignore_signals)
+        self.assertEqual(code, 0, err)
 
     def test_it_holds_each_tests_whole_line_while_it_runs_and_nothing_after_it_stops(self):
         self.add("test_observers.py", OBSERVERS)
