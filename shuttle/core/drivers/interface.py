@@ -113,9 +113,9 @@ class Driver(Protocol):
         ...
 
     def call_reply(self, lines: Iterable[Line] | None) -> tuple[str, str | None]:
-        """What `closing_reply` says, for the reply of any call Shuttle captures into a folder of
-        its own. Drivers that resume or declare REPLY_IN_OUTPUT offer this reader; other drivers
-        raise RuntimeError."""
+        """What `closing_reply` says, for the reply of a call other than the closing one. Drivers
+        that resume or declare REPLY_IN_OUTPUT offer this reader; other drivers raise
+        RuntimeError."""
         ...
 
     def setup_launch(self, settings: Settings, context: LaunchContext) -> LaunchSpec:
