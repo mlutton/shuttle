@@ -1,5 +1,3 @@
-"""Stand-in output and scripts for the real-run harness."""
-
 DRIVER = "claude"
 TOKEN = "made-up-7c03"
 REPLY = "The stand-in's reply.\nA second line in the reply."
