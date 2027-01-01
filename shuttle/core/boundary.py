@@ -5,8 +5,9 @@ The scope is a systemd user scope. It owns the time limit (its maximum runtime),
 cap and the grace between asking and killing (its stop timeout); it ends everything inside when
 the time limit or the cap is passed or the grace runs out,
 and the reason it ended can be read afterwards from its properties. The box is bubblewrap, started
-inside the scope: it applies the executor's reach, which is hidden unless declared. Only what the
-box binds in is there; the system folders and `/etc` are read-only, the run area is writable, and
+inside the scope through `setsid`, so that the box call has a session of its own with no
+controlling terminal. The box applies the executor's reach, which is hidden unless declared. Only
+what the box binds in is there; the system folders and `/etc` are read-only, the run area is writable, and
 so is the place unless the document says the executor may not change it, and the rest of the machine (the user's home folder, other checkouts, the user's
 runtime folder with its systemd and D-Bus sockets, the real `/tmp`, the records) is not. The
 reach limits what a lost or confused agent can do by mistake; it is not a security sandbox.
@@ -454,13 +455,17 @@ def launch_argv(
     """The command that starts `argv` in the boundary.
 
     A scope with the limit and the grace (and, when the document names one, the memory cap, held
-    with no swap so that going over it ends the run: `why_ended` reads that), around bubblewrap with its own process space that dies
-    with its parent and the reach `box_arguments` gives it. The variables the shell needed to
+    with no swap so that going over it ends the run: `why_ended` reads that), around `setsid`,
+    which gives the box call a session of its own with no controlling terminal, around bubblewrap
+    with its own process space that dies with its parent and the reach `box_arguments` gives it.
+    Inside, the program has another session again, so its process group holds only processes of
+    its box. The variables the shell needed to
     reach systemd are taken out of the executor's environment unless the caller named them.
     Bubblewrap's status report goes to the descriptor `report_fd`, which says whether the
     executor was ever forked (see `executor_started`) and whether the program ended
     (`executor_ended`). The executor starts in the place, with `box_path` as its PATH: the
-    caller's own, which the scope's tool and bubblewrap are not started with (`host_path`).
+    caller's own, which the scope's tool, `setsid` and bubblewrap are not started with
+    (`host_path`).
     """
     left_out = [v for v in BUS_VARIABLES if v not in environment_names]
     return [
@@ -476,9 +481,16 @@ def launch_argv(
         f"TimeoutStopSec={GRACE_SECONDS}s",
         *_memory_cap_properties(memory_limit_bytes),
         "--",
+        # `setsid` execs in place, which keeps `--die-with-parent` holding, only while it does not
+        # lead a process group. A child of Shuttle does not
+        # (`test_a_started_child_is_in_the_callers_session_and_process_group`,
+        # tests/rehearsal/contract.py).
+        "setsid",
         "bwrap",
         "--unshare-pid",
         "--die-with-parent",
+        # the program leaves bubblewrap's process group, so its signal to group 0 stays in the box
+        "--new-session",
         "--json-status-fd",
         str(report_fd),
         *box_arguments(reach),
