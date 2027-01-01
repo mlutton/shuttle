@@ -317,7 +317,9 @@ end_real() {
     # Both have ended before the stage reads their files. TERM is ignored here, so a second
     # one cannot cut this wait short.
     wait "$command_pid" "$boundary_pid"
-    exit 124
+    # Not 124: timeout gives that itself when the budget ended, and a TERM from anyone else is
+    # not a timeout.
+    exit 1
 }
 run_real() {
     ulimit -f "$1" && ulimit -v "$2" || exit 1

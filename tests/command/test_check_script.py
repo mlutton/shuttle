@@ -76,6 +76,7 @@ if [ -n "$ran" ] && [ -z "$NO_COUNT" ] && [ "$stage:$ran" != "$NO_COUNT_FOR" ]; 
 fi
 [ -n "$DESCRIPTOR_LOG" ] && [ -n "$marker_fd" ] &&
   echo "$stage $marker_fd $(stat -L -c '%a' "/proc/self/fd/$marker_fd") $(readlink "/proc/self/fd/$marker_fd")" >> "$DESCRIPTOR_LOG"
+[ -n "$TERM_SENDER" ] && [ "$TERM_SENDER" = "$folder" ] && kill -TERM "$PPID"
 case "$folder" in
   command) folder_code=$COMMAND_CODE ;;
   boundary) folder_code=$BOUNDARY_CODE ;;
@@ -299,6 +300,15 @@ class CheckScriptTest(unittest.TestCase):
 
     def test_unchanged_behaviour_a_passing_check_adds_no_line(self):
         self.assertEqual(self.active_tests(self.check(MARKER_TEXT="x.y\\n")), [])
+
+    def test_a_term_that_is_not_the_budgets_is_not_reported_as_a_timeout(self):
+        # The discovery signals its parent, the shell that waits for both under the budget.
+        for folder in ("command", "boundary"):
+            with self.subTest(folder=folder):
+                result = self.check(TERM_SENDER=folder)
+                self.assertEqual(result.returncode, 1, result)
+                self.assertEqual(self.last_line(result), "check: failed: real")
+                self.assertEqual(self.active_tests(result), [])
 
     def boundary_ready(self):
         fifo = os.path.join(os.path.dirname(self.stand_in), "boundary-ready")
