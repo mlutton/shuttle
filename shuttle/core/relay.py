@@ -13,6 +13,10 @@ _ADDRESS = re.compile(rf"({_HOST}):({_PORT})")
 PATTERN = rf"^{_ADDRESS.pattern}(?![\s\S])"
 SOCKET = "endpoint.sock"
 CONNECT_SECONDS = 5
+# After one direction closes, `socat` drops what has not arrived from the other within half a
+# second unless told to wait longer, and a server may answer long after its caller stopped
+# sending. This is above any time limit, so the run's end is what ends the wait.
+HALF_CLOSE_SECONDS = 10**9
 READY_ATTEMPTS = 160
 READY_PAUSE_SECONDS = 0.025
 
@@ -94,8 +98,8 @@ def listening(pid, name):
     return False
 
 def launch():
-    parent, folder, attempts, pause, sock, python, setpriv, guard, *args = sys.argv[1:]
-    listener, box = args[:3], args[3:]
+    parent, folder, attempts, pause, sock, python, setpriv, guard, count, *args = sys.argv[1:]
+    listener, box = args[: int(count)], args[int(count) :]
     if os.getppid() != int(parent):
         return
     child = subprocess.Popen(
@@ -125,10 +129,13 @@ os._exit(1)
 )
 
 
-# The parent can die while the child is still installing its parent-death signal.
+# The parent can die while the child is still installing its parent-death signal. The signal
+# reaches the listener only, not the handler it forks for each connection, so a watcher ends the
+# listener's whole process group when the box goes.
 _HOST_LISTENER = (
     """
 import os
+import select
 import signal
 import sys
 """
@@ -136,7 +143,14 @@ import sys
     + """
 try:
     parent, *listener = sys.argv[1:]
+    os.setsid()
+    box = os.pidfd_open(int(parent))
     if os.getppid() == int(parent):
+        if not os.fork():
+            gone = select.poll()
+            gone.register(box, select.POLLIN)
+            gone.poll()
+            os.killpg(0, signal.SIGKILL)
         restore_exec_signals()
         os.execve(listener[0], listener, original_environment())
 except BaseException:
@@ -148,6 +162,13 @@ os._exit(1)
 
 def host_command(relay: Relay, area: str, parent_pid: int, box: Sequence[str]) -> list[str]:
     host, port = relay.endpoint
+    listener = [
+        relay.socat,
+        "-t",
+        str(HALF_CLOSE_SECONDS),
+        f"UNIX-LISTEN:{SOCKET},fork",
+        f"TCP4:{host}:{port},connect-timeout={CONNECT_SECONDS}",
+    ]
     return [
         relay.setpriv,
         "--pdeathsig",
@@ -166,17 +187,18 @@ def host_command(relay: Relay, area: str, parent_pid: int, box: Sequence[str]) -
         relay.python,
         relay.setpriv,
         _HOST_LISTENER,
-        relay.socat,
-        f"UNIX-LISTEN:{SOCKET},fork",
-        f"TCP4:{host}:{port},connect-timeout={CONNECT_SECONDS}",
+        str(len(listener)),
+        *listener,
         *box,
     ]
 
 
-def box_listener(relay: Relay) -> tuple[str, str, str]:
+def box_listener(relay: Relay) -> tuple[str, ...]:
     _, port = relay.endpoint
     return (
         relay.socat,
+        "-t",
+        str(HALF_CLOSE_SECONDS),
         f"TCP4-LISTEN:{port},bind=127.0.0.1,reuseaddr,fork",
         f"UNIX-CONNECT:{SOCKET}",
     )

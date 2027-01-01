@@ -531,10 +531,11 @@ def execute(tool, environment):
                 return
 
 def launch():
-    fd, folder, port, attempts, pause, ready, failed, program, listen, target, *tool = sys.argv[1:]
+    fd, folder, port, attempts, pause, ready, failed, count, *rest = sys.argv[1:]
+    listener, tool = rest[: int(count)], rest[int(count) :]
     mark = int(fd)
     os.set_inheritable(mark, False)
-    child = start_listener(mark, folder, [program, listen, target])
+    child = start_listener(mark, folder, listener)
     if not wait_for_listener(child, int(port), int(attempts), float(pause)):
         return
     environment = original_environment()
@@ -592,6 +593,7 @@ def _relay_box_command(
         str(relay.READY_PAUSE_SECONDS),
         _READY_MARK,
         _NOT_EXECUTED_MARK,
+        str(len(relay.box_listener(endpoint))),
         *relay.box_listener(endpoint),
         *argv,
     ]

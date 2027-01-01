@@ -218,6 +218,40 @@ class EndpointBoundary(real_run.RealRun):
         self.assertEqual(json.loads(self.kept("shared", "standard-output")), ["answer"] * 5)
         self.assertEqual(logs, [[b"outside", b"box"], *([[b"outside", b"box"]] * 4)])
 
+    def test_an_answer_that_comes_after_the_caller_stopped_sending_arrives(self):
+        listener = self.socket()
+        port = listener.getsockname()[1]
+
+        def answer_late():
+            connection, sent = self.accept_ours(listener)
+            with connection:
+                while sent and connection.recv(32):
+                    pass
+                # longer than `socat` waits by itself for the other direction
+                select.select([], [], [], 2)
+                connection.sendall(REPLY)
+
+        script = self.script(
+            "half.py",
+            """
+import socket, sys
+with socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=8) as client:
+    client.sendall(b"box")
+    client.shutdown(socket.SHUT_WR)
+    print(client.recv(32).decode())
+""",
+        )
+        for request, relayed in (("half-shared", False), ("half-relayed", True)):
+            with self.subTest(relayed=relayed):
+                worker = threading.Thread(target=answer_late, daemon=True)
+                worker.start()
+                doc = self.document(script, [str(port)], request_id=request)
+                if relayed:
+                    doc["executor"]["settings"]["endpoint"] = f"127.0.0.1:{port}"
+                self.receipt(doc)
+                worker.join(RELAY_WAIT_SECONDS)
+                self.assertEqual(self.kept(request, "standard-output"), "answer\n")
+
     def test_socket_folder_is_read_only_private_to_each_live_run_and_can_have_a_long_path(self):
         listeners = [self.socket(), self.socket()]
         for listener in listeners:
@@ -285,7 +319,7 @@ with open(sys.argv[3]) as go:
     def test_both_relay_failures_keep_the_tool_from_starting(self):
         for side, mode in itertools.product(("host", "box"), ("exit", "idle")):
             with self.subTest(side=side, mode=mode):
-                condition = "true" if side == "host" else '[ "${1%%:*}" = TCP4-LISTEN ]'
+                condition = "true" if side == "host" else '[ "${3%%:*}" = TCP4-LISTEN ]'
                 action = "exit 1" if mode == "exit" else IDLE
                 shim = (
                     f"#!/bin/sh\nif {condition}; then\n"
@@ -528,7 +562,8 @@ with open(sys.argv[2], "w") as stream:
             group = self.cgroup(doc)
             child.kill()
             child.communicate(timeout=RELAY_WAIT_SECONDS)
-        self.wait_empty(group)
+            # with the endpoint's side still open, so that no end from it ends the host handler
+            self.wait_empty(group)
         self.assertNotEqual(self.scope_state(doc["request_id"]), "active")
 
     def test_the_scope_empties_if_shuttle_is_killed_waiting_for_the_host_listener(self):

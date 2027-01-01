@@ -31,7 +31,9 @@ The reach is what the executor can see and write. It is hidden unless declared. 
 Without an endpoint the network is shared with the host. With an endpoint the
 box has its own network with only loopback. A listener on `127.0.0.1` at the
 declared TCP port connects through the relay to the declared host and port.
-Both ends run in the executor's scope. The box sees the run's relay folder
+Both ends run in the executor's scope. A connection stays open for the other
+direction after one side stops sending, and the host end, with the handlers it
+forks, is ended when the box goes. The box sees the run's relay folder
 read-only. Endpoint runs need `socat`, `python3` and `setpriv` on Shuttle's host PATH and
 the box launcher uses `/usr/bin/python3`.
 

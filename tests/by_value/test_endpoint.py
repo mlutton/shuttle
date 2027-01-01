@@ -130,6 +130,7 @@ class EndpointLaunch(unittest.TestCase):
         )
         self.assertIn("--unshare-net", argv)
         self.assertEqual(argv.count("/usr/bin/socat"), 2)
+        self.assertEqual(argv.count("-t"), 2)
         self.assertIn("TCP4:model.example:8086,connect-timeout=5", argv)
         self.assertIn("TCP4-LISTEN:8086,bind=127.0.0.1,reuseaddr,fork", argv)
         self.assertIn("UNIX-LISTEN:endpoint.sock,fork", argv)
