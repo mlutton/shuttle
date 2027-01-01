@@ -1,5 +1,3 @@
-"""Endpoint settings, launch commands and receipts by value."""
-
 import io
 import itertools
 import json

@@ -568,9 +568,9 @@ def relay_launch(report: str, mark: str) -> str:
 
 
 def relay_result(cause: str, report: str, mark: str, status: int | None) -> tuple[str, int | None]:
-    """The launch and the status of a run with a relay. The status is the launcher's own until the
-    mark says the program was executed, so it is not handed on without that. A run that did not
-    end by itself is not read as a failed launch, as without a relay."""
+    """The status is the launcher's own until the mark says the program was executed, so it is not
+    handed on without that. A run that did not end by itself is not read as a failed launch, as
+    without a relay."""
     launch = relay_launch(report, mark)
     program_status = status if launch == "ok" else None
     return (launch if cause == "exited" else "ok"), program_status

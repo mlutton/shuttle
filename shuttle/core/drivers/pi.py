@@ -139,7 +139,7 @@ def check(settings: Settings, facts: DriverFacts) -> tuple[str, str] | None:
             "missing_setting",
             "memory_limit_bytes is not in the document: the pi driver needs one; add it",
         )
-    # The tool has no sandbox of its own and the box cannot turn the network off.
+    # The tool has no sandbox of its own and the box does not cut the network for `network` off.
     if facts["network"] is False:
         return (
             "unknown_setting",

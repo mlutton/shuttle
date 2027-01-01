@@ -1,5 +1,3 @@
-"""The endpoint setting and the command that starts its host listener."""
-
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -15,7 +13,7 @@ SOCKET = "endpoint.sock"
 CONNECT_SECONDS = 5
 # After one direction closes, `socat` drops what has not arrived from the other within half a
 # second unless told to wait longer, and a server may answer long after its caller stopped
-# sending. This is above any time limit, so the run's end is what ends the wait.
+# sending. No time limit a run may have is longer than this, so the run's end is what ends the wait.
 HALF_CLOSE_SECONDS = 10**9
 READY_ATTEMPTS = 160
 READY_PAUSE_SECONDS = 0.025

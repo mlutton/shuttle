@@ -81,8 +81,8 @@ def login_path(environment: Mapping[str, str]) -> str | None:
 
 
 def check(settings: Settings, facts: DriverFacts) -> tuple[str, str] | None:
-    # This driver has no sandbox of its own (as the Codex driver's tool has), and the box cannot
-    # turn the network off, so that restriction would be silently unhonoured: refuse it.
+    # This driver has no sandbox of its own (as the Codex driver's tool has), and the box does not
+    # cut the network for `network` off, so that restriction would be silently unhonoured: refuse it.
     if facts["network"] is False:
         return (
             "unknown_setting",

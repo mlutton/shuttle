@@ -1,5 +1,3 @@
-"""Exercise the endpoint through the command with local listeners and stand-in tools."""
-
 import errno
 import importlib
 import itertools
