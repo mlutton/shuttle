@@ -78,32 +78,32 @@ The count is for one host and one user (the slot folder's owner).
 
 ### Pace: a margin on the weekly quota
 
-A pool with a `pace_margin_percent` is paced: before a run of the pool starts, Shuttle compares the percentage of the vendor's weekly quota the last Shuttle run reported with the share of that week already gone, and refuses the run when the quota is being used faster than an even burn by more than the margin. The driver says which window is paced: the Codex driver's is 10080 minutes, and a driver with no such window (the command, pi and Claude drivers) is never paced. The check reads the figure the vendor's tool reported in its own session record and Shuttle kept in the receipt (`executor_driver.quota_level`, `vendor_limit_reset`, and `quota_window_minutes`, the length of the window those two describe); the figure is the tool's own account.
+A pool with a `pace_margin_percent` is paced: before a run of the pool starts, Shuttle compares the percentage of the vendor's weekly quota in each saved reading with the share of that reading's week already gone, and refuses the run when the quota is being used faster than an even burn by more than the margin. The driver says which window is paced: the Codex driver's is 10080 minutes, and a driver with no such window (the command, pi and Claude drivers) is never paced. The check reads the figure the vendor's tool reported in its own session record and Shuttle kept in the receipt (`executor_driver.quota_level`, `vendor_limit_reset`, and `quota_window_minutes`, the length of the window those two describe); the figure is the tool's own account.
 
-**The saved reading.** One file per pool, `<pool>.quota`, in the slot folder: one line of JSON with exactly `resets_at` (whole seconds since the Unix epoch), `used_percent` (a number from 0 to 100) and `limit_reached` (a boolean), at most 256 bytes. It is read and written under the pool's mutex with the operations the slots use, so nothing new is made. Shuttle writes it after the executor's output is read, only when the pool has a margin, the stop is confirmed, `quota_window_minutes` is the driver's window, `quota_level` and `vendor_limit_reset` are values, and the reset is after now and at most the window plus 3600 seconds ahead. A level above 100 is saved as 100 and a fractional reset is cut to whole seconds. The new reading is merged with the saved one, the first row that matches winning:
+**The saved readings.** One file per pool, `<pool>.quota`, in the slot folder: one line of JSON, `{"readings":[…]}`, with at least one reading, each with exactly `resets_at` (whole seconds since the Unix epoch), `used_percent` (a number from 0 to 100) and `limit_reached` (a boolean), written in ascending order of `resets_at`, at most 16384 bytes. A line holding one reading by itself, at most 256 bytes, is read as one reading. A Shuttle older than this refuses the new line as not usable at its gate until the owner removes the file, or until a run of it already past its gate writes its own reading over the file. The file is read and written under the pool's mutex with the operations the slots use, so nothing new is made. Shuttle writes it after the executor's output is read, only when the pool has a margin, the stop is confirmed, `quota_window_minutes` is the driver's window, `quota_level` and `vendor_limit_reset` are values, and the reset is after now and at most the window plus 3600 seconds ahead. A level above 100 is saved as 100 and a fractional reset is cut to whole seconds. The new reading is merged with the saved ones. The rows are steps taken in order, not a first match:
 
-| Row | Saved reading | Written |
+| Row | Case | Result |
 |---|---|---|
-| M1 | none, empty, not usable, or its reset is now or past | the new one |
-| M2 | its reset within 3600 seconds of the new one's (the same window) | the higher `used_percent`, `limit_reached` if either, the later reset |
-| M3 | its reset earlier than the new one's (a later window has begun) | the new one |
-| M4 | its reset later than the new one's (the new one is an older window's) | the saved one stays |
+| M1 | no saved file, or it is empty or not usable, or any saved reading's reset is more than the window plus 3600 seconds ahead | the new reading alone |
+| M2 | otherwise | saved readings whose reset is now or past are dropped; the new one is added |
+| M3 | in order of reset, a reading whose reset is within 3600 seconds of the one before it (the same window) | the two are joined: the higher `used_percent`, `limit_reached` if either, the later reset |
+| M4 | a reading that another covers: that one's reset, `used_percent` and `limit_reached` are all at least as high | the covered one is dropped |
 
 A save that cannot be made, and a run of a paced pool that reached the driver's output but gives nothing to save, write one line on standard error and change neither the ending, the receipt nor the exit code.
 
-**The gate.** It is part of the pool step, under the same mutex, before the slots are counted, so it comes before the gates and a refusal takes no slot. `runs_at_once` 0 still refuses `pool_full` from the limits file alone. W is the window in seconds, `elapsed` is `max(0, now - (resets_at - W)) / W * 100` and M is the margin. The first row that matches wins:
+**The gate.** It is part of the pool step, under the same mutex, before the slots are counted, so it comes before the gates and a refusal takes no slot. `runs_at_once` 0 still refuses `pool_full` from the limits file alone. W is the window in seconds, `elapsed` is `max(0, now - (resets_at - W)) / W * 100` for a reading and M is the margin. Rows Q1 to Q3 are about the pool and its file, and the first that matches wins. Rows Q4 to Q6 then judge each saved reading, and for a reading the first of them that matches holds:
 
 | Row | Input | Answer |
 |---|---|---|
 | Q1 | No margin for the pool, or the driver declares no window | pass; the quota file is not looked at or written |
 | Q2 | No `<pool>.quota`, or an empty one | pass |
-| Q3 | The name is not a regular file, cannot be read, is over 256 bytes, is not the format, or its reset is more than W + 3600 seconds ahead | `quota_not_usable` |
-| Q4 | `resets_at` is now or past | pass (a new window, nothing known of it) |
-| Q5 | `limit_reached`, or `used_percent` 100 | `quota_limit_reached`, wait to the reset |
-| Q6 | `used_percent - elapsed > M` | `quota_ahead_of_pace`, wait until `elapsed + M` reaches `used_percent`, or to the reset if sooner |
-| Q7 | Otherwise (a difference equal to M included) | pass, on to the slot count |
+| Q3 | The name is not a regular file, cannot be read, is over 16384 bytes (over 256 for a line holding one reading by itself), is not one of the two formats, or holds any reading whose reset is more than W + 3600 seconds ahead | `quota_not_usable` |
+| Q4 | A reading whose `resets_at` is now or past | it says nothing (a new window, nothing known of it) |
+| Q5 | A reading with `limit_reached`, or `used_percent` 100 | refuses: `quota_limit_reached`, wait to its reset |
+| Q6 | A reading with `used_percent - elapsed > M` | refuses: `quota_ahead_of_pace`, wait until `elapsed + M` reaches `used_percent`, or to its reset if sooner |
+| Q7 | No reading refuses (a difference equal to M included) | pass, on to the slot count |
 
-A refusal ends `could_not_start` at the failed step `pool`, exit 2, like the rows above. `retry_after_seconds` has a value for `quota_ahead_of_pace` and `quota_limit_reached`: whole seconds rounded up, at least 30, plus a spread from 0 to `retry_spread_seconds` taken from a fresh id, as for `pool_full`. For `quota_not_usable` the owner removes the named file. The check form gives the same refusals and writes no quota file.
+Any reading that refuses refuses the run. Where more than one does, the reason, figures and wait are those of the one with the longest time to wait, compared before the 30-second floor and the spread; on an exact tie, one with the limit reached. A refusal ends `could_not_start` at the failed step `pool`, exit 2, like the rows above. `retry_after_seconds` has a value for `quota_ahead_of_pace` and `quota_limit_reached`: whole seconds rounded up, at least 30, plus a spread from 0 to `retry_spread_seconds` taken from a fresh id, as for `pool_full`. For `quota_not_usable` the owner removes the named file. The check form gives the same refusals and writes no quota file.
 
 **What the pace gate does not do.**
 
@@ -114,7 +114,7 @@ A refusal ends `could_not_start` at the failed step `pool`, exit 2, like the row
 - A tool that stops reporting a window of this length is not paced; the standard-error line says so.
 - A run killed while it writes the reading can leave the file empty (nothing known, so the gate passes) or cut short (refused `quota_not_usable` until the owner removes it).
 - The figure is the tool's own account.
-- A saved reading has no age limit: within one window the figure all but only rises, so an old one is a floor. It can refuse rightly and can pass too much, and it stops counting at its window's reset.
-- A vendor that lifts a limit early leaves the saved reading in place until a run reports otherwise or the owner removes the file.
+- A reading in a usable file counts until its own reset: no later report lowers it, and it is dropped only where another is at least as strict.
+- A vendor that lifts a limit early leaves the saved reading in place until its reset time or until the owner removes the file.
 - Where a second window is reported and it is that one that is reached, the pool still waits for the paced window's reset.
 - The limits on the slot folder above cover the quota file too.

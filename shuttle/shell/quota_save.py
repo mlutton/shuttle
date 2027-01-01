@@ -13,9 +13,11 @@ def read_saved(
     return world.files.read_in_held(folder, name, quota.MOST_QUOTA_BYTES)
 
 
-def _write(world: Operations, folder: str, name: str, reading: quota.Reading) -> str | None:
+def _write(
+    world: Operations, folder: str, name: str, readings: tuple[quota.Reading, ...]
+) -> str | None:
     try:
-        data = quota.render(reading)
+        data = quota.render(readings)
     except ValueError:
         return "the quota reading could not be rendered"
     if not world.pools.try_slot(folder, name, True):

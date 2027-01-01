@@ -33,9 +33,13 @@ class APoolWithAWeeklyPace(real_run.RealRun):
             self.assertEqual(
                 json.load(f),
                 {
-                    "resets_at": group["vendor_limit_reset"],
-                    "used_percent": 90,
-                    "limit_reached": False,
+                    "readings": [
+                        {
+                            "resets_at": group["vendor_limit_reset"],
+                            "used_percent": 90,
+                            "limit_reached": False,
+                        }
+                    ]
                 },
             )
 
