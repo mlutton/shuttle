@@ -102,7 +102,7 @@ ban-relative-imports = "all"
 # Both report entry points use absolute source paths so child processes can be measured.
 # patch = subprocess measures child processes the tests start, and parallel keeps one data
 # file per process until they are combined.
-# Under the default tracer the by-value tests run past their time budget, and one of them fails.
+# Under the default tracer the by-value tests run past their time budget.
 core = "sysmon"
 source = ["shuttle", "checks"]
 parallel = true

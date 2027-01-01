@@ -37,8 +37,7 @@ jobs:
           COMMIT_CHECK_BASE: ${{ github.event.pull_request.base.sha }}
           COMMIT_CHECK_HEAD: ${{ github.event.pull_request.head.sha }}
           SHUTTLE_CHECK_REPORT: ${{ runner.temp }}/report.md
-          # Where the check writes its run report, and what the report needs to name the pull
-          # request's own head, not GitHub's merge.
+          # What the report needs to name the pull request's own head, not GitHub's merge.
           REPORT_EVENT_NAME: ${{ github.event_name }}
           REPORT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REPORT_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}

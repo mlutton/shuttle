@@ -1,8 +1,8 @@
 """Render timing, outcomes and coverage as Markdown.
 
-The standalone report runs timed_tests.py under coverage. The check supplies the records
-from stage_tests.py and the coverage data from the same discoveries that decide its verdict.
-Both use the same coverage settings with absolute paths so child processes can contribute.
+The check supplies the records from stage_tests.py and the coverage data from the same
+discoveries that decide its verdict. It and the standalone report use the same coverage
+settings, with absolute paths so child processes can contribute.
 Usage: report.py   (the standalone report; run from anywhere)
        report.py prepare <scratch>                   (the check: write the coverage settings)
        report.py render <scratch> <timed-out stage>  (the check: the stage is empty for none)

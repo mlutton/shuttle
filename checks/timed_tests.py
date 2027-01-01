@@ -1,8 +1,6 @@
 """Runs the whole suite like `python -m unittest discover -s tests` and records the facts the
 per-run report needs, as JSON. checks/stage_tests.py uses the same recorder and writer
-for each discovery in the check. The records include test ids, outcomes and times, skip
-reasons, fixture outcomes, wall time and the largest resident size reached (from
-resource.getrusage, for this process and for the processes it started and waited for).
+for each discovery in the check.
 
 Usage: timed_tests.py <output.json>   (run from the project's root, by checks/report.py,
 under coverage). Unittest's progress and summary go to <output.json>'s "text" field.
