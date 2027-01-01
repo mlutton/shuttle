@@ -57,7 +57,11 @@ def _tear_down(facts: _FactsView) -> bool:
 def _move_kept_files(facts: _FactsView) -> bool:
     # A box that failed to start the program can still produce output. A setup call's
     # files are kept whatever became of it.
-    if facts.get("launch") == "program_not_started" or facts.get("setup_call_made"):
+    if (
+        facts.get("launch") == "program_not_started"
+        or facts.get("setup_call_made")
+        or facts.get("relay_box_failed")
+    ):
         return _has_header(facts) and facts.get("setup") == "ok"
     return _normal_step(facts)
 

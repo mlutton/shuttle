@@ -4,6 +4,13 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 7, record 22, exit codes 1
+
+To use a private network with the command or pi driver, send the current
+`format_version` and put `endpoint: "host:port"` in the driver's settings.
+Point the tool at the same port on `127.0.0.1`. Keep `network: "on"` for pi.
+Existing documents without an endpoint may keep their input version.
+
 ## input 6, record 22, exit codes 1
 
 Input version 6 adds the `claude` executor with required `model` and `token_file` settings.

@@ -220,6 +220,11 @@ class SimulatedWorld:
                     in {f.name for f in dataclasses.fields(ProcessOperations)}
                     else {}
                 ),
+                **{
+                    name: getattr(self, "_" + name)
+                    for name in ("open_relay_report", "read_relay_mark")
+                    if name in {f.name for f in dataclasses.fields(ProcessOperations)}
+                },
             ),
             boundary=BoundaryOperations(
                 show=self._show,
@@ -1017,6 +1022,15 @@ class SimulatedWorld:
         self._enter("processes.open_report")
         self._reports += 1
         return 2 + self._reports
+
+    def _open_relay_report(self):
+        self._enter("processes.open_relay_report")
+        self._reports += 2
+        return self._reports + 1, self._reports + 2, 42
+
+    def _read_relay_mark(self, child):
+        self._enter("processes.read_relay_mark")
+        return ""
 
     @staticmethod
     def _after_the_scope_tool(argv):

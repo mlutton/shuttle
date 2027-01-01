@@ -106,6 +106,10 @@ def settings_refusal(settings: Settings) -> tuple[str, str] | None:
     return None
 
 
+def endpoint(settings: Settings) -> tuple[str, int] | None:
+    return None
+
+
 def program(settings: Settings) -> str:
     return PROGRAM
 

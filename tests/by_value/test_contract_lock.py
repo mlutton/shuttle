@@ -63,6 +63,17 @@ def older_description(description, version):
     )
 
 
+def _driver_at_version(driver, version):
+    properties = driver["properties"]
+    settings = properties["settings"]
+    kept = {
+        name: spec
+        for name, spec in settings["properties"].items()
+        if fixed.SETTING_ADDED_IN.get(name, version) <= version
+    }
+    return {**driver, "properties": {**properties, "settings": {**settings, "properties": kept}}}
+
+
 def older_request_schema(schema, version, field_added_in, executor_added_in):
     """The request schema of `version` as the tables of later additions say it was."""
     properties = {
@@ -71,7 +82,7 @@ def older_request_schema(schema, version, field_added_in, executor_added_in):
         if field_added_in.get(name, version) <= version
     }
     drivers = [
-        driver
+        _driver_at_version(driver, version)
         for driver in properties["executor"]["oneOf"]
         if executor_added_in.get(driver["properties"]["name"]["const"], version) <= version
     ]

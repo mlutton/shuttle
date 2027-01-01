@@ -289,6 +289,7 @@ class Facts(TypedDict, total=False):
     setup_call: str
     setup_call_made: bool
     launch: str
+    relay_box_failed: bool
     wait: str
     stop: str
     closing_freeze: str
@@ -533,6 +534,7 @@ class RunState(TypedDict, total=False):
     run_part: str
     execution_commit: str | None
     program_look: ProgramLook
+    relay_programs: Mapping[str, str]  # the relay's host programs, as the check found them
     program: str  # the program the executor was asked to run, as the launch names it
     scopes_for: Callable[
         [str, str], Any
@@ -860,6 +862,9 @@ class ProcessOperations:
     unscoped_children: Callable[
         [], Sequence[str]
     ]  # the command line of each running child of this process that `ScopeMeans.start_process` did not start, as one text of bounded length; OSError when the children cannot be listed
+    # a report, the write end of the relay's mark pipe and this process's id
+    open_relay_report: Callable[[], tuple[int, int, int]]
+    read_relay_mark: Callable[[Process], str]
 
 
 @dataclass(frozen=True, slots=True)

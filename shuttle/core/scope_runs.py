@@ -13,7 +13,7 @@ call and the closing call) are the runs there are.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from shuttle.core import boundary, place
+from shuttle.core import boundary, place, relay
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,9 @@ class BoxCall:
     error_to: str | None
     # the PATH the tool is given in the box, where `environment` holds the scope's own
     box_path: str | None = None
+    endpoint: relay.Relay | None = None
+    mark_fd: int | None = None
+    parent_pid: int | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,9 @@ def scope_command(name: str, run: GateRun | BoxCall | FreezeRun) -> list[str]:
             run.report,
             run.memory_limit_bytes,
             run.box_path,
+            run.endpoint,
+            run.mark_fd,
+            run.parent_pid,
         )
     if isinstance(run, FreezeRun):
         return place.freeze_argv(

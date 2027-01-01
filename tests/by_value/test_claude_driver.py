@@ -285,7 +285,8 @@ class TheDriver(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_the_executor_is_available_only_from_its_added_version(self):
-        previous = decisions.validate_document(document(format_version=fixed.INPUT_VERSION - 1))
+        before = fixed.EXECUTOR_ADDED_IN["claude"] - 1
+        previous = decisions.validate_document(document(format_version=before))
         self.assertEqual(previous["refusal"]["reason"], "unknown_executor")
         self.assertIsNone(decisions.validate_document(document())["refusal"])
 

@@ -17,3 +17,8 @@ Tests of the boundary go here: the real one, a systemd user scope around bubblew
 - `test_scope_names.py`: a run's scope names are its own: two runs of one request id at once, held units of old names left alone, a check during a run's gates.
 
 Except `CgroupEvents` (above), they skip, with the reason, on a machine without the boundary (`tests/rehearsal/the_boundary.py`), and fail instead where `SHUTTLE_REQUIRE_BOUNDARY` is set, which the hosted runner sets. No test here sleeps or reads a clock: a script says it is up through a pipe, the test's wait for that is `tests/rehearsal/pipe_wait.py` (a reader process under one 30 second budget for the whole wait, which fails the test naming the pipe and the budget), and the time limit is the boundary's.
+
+- `test_endpoint.py` runs both endpoint drivers with local stand-ins. It exercises
+  loopback forwarding, the existing shared-network case, private read-only relay
+  folders, kept streams, relay startup failures, inherited process state and
+  cleanup after exit, stop, a limit or a hard kill. It needs `socat`.

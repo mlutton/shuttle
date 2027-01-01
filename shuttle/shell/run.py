@@ -336,6 +336,7 @@ def driver_check(state: RunState, inputs_accepted: bool) -> tuple[str | None, st
     driver_facts, program = the_driver.gather(
         world, raw, inputs_accepted, looked, state["caller_path"]
     )
+    state["relay_programs"] = the_driver.found_programs(program)
     return decisions.executor_driver_check(
         raw["executor"],
         names,

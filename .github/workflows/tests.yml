@@ -28,8 +28,8 @@ jobs:
           python-version: "3.12"
       - name: Install the development tools
         run: python3 -m pip install -r requirements-dev.txt
-      - name: Install bubblewrap
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Install bubblewrap and socat
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
       - name: Run the check
         run: ./checks/all.sh
         env:
@@ -59,8 +59,8 @@ jobs:
           python-version: "3.12"
       - name: Install the development tools
         run: python3 -m pip install -r requirements-dev.txt
-      - name: Install bubblewrap
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Install bubblewrap and socat
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
       - name: Report tests, time, memory and coverage
         # A run of the suite under coverage (see checks/report.py). It never changes whether the
         # job passes; if the report cannot be made, it says so in one line. The same bytes go to
@@ -99,8 +99,8 @@ jobs:
           python-version: "3.12"
       - name: Install the development tools
         run: python3 -m pip install -r requirements-dev.txt
-      - name: Install bubblewrap
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Install bubblewrap and socat
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
       - name: Fetch the base commit
         # No --depth: a depth would cut this full clone's history at the base, and the
         # commit-message check could then not reach where the branch left it.

@@ -27,7 +27,7 @@ for folder in (ROOT, os.path.join(ROOT, "tests")):
     if folder not in sys.path:
         sys.path.insert(0, folder)
 
-from shuttle.core import exit_codes, fixed, parts, statement_shape  # noqa: E402
+from shuttle.core import exit_codes, fixed, parts, relay, statement_shape  # noqa: E402
 from shuttle.core.drivers import table  # noqa: E402
 from shuttle.core.shapes import RecordHeader  # noqa: E402
 
@@ -58,6 +58,7 @@ def _ticket_class():
 # ------------------------------------------------------------------ the request
 
 _SIMPLE = {
+    "endpoint": {"type": "string", "pattern": relay.PATTERN},
     "text": {"type": "string"},
     "nonblank": {"type": "string", "minLength": 1},
     "integer": {"type": "integer"},

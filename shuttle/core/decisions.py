@@ -17,6 +17,7 @@ from shuttle.core import (
     place,
     pools,
     refusals,
+    run_area,
     statement_shape,
     status,
     steps,
@@ -489,6 +490,15 @@ def _later_addition_refusal(raw: Document, version: int) -> tuple[str, str] | No
     if fields:
         return "unknown_field", f"unknown field in format_version {version}: {fields}"
     executor = raw.get("executor")
+    settings = executor.get("settings") if isinstance(executor, dict) else None
+    if isinstance(settings, dict):
+        for setting, added in fixed.SETTING_ADDED_IN.items():
+            if setting in settings and added > version:
+                return (
+                    "unknown_setting",
+                    f"unknown setting in format_version {version}: {setting} "
+                    f"(added in format_version {added})",
+                )
     name = executor.get("name") if isinstance(executor, dict) else None
     if isinstance(name, str) and fixed.EXECUTOR_ADDED_IN.get(name, version) > version:
         return (
@@ -756,7 +766,15 @@ def executor_driver_check(
     refusal = table.DRIVERS[executor["name"]].check(
         executor["settings"], facts
     ) or boundary.hidden_program(program)
-    return refusal if refusal else (None, None)
+    if refusal:
+        return refusal
+    for name, helper in program.get("relay_helpers", {}).items():
+        missing_helper = boundary.relay_helper_refusal(
+            name, helper, program["relay_area_root"], run_area.AREA_PREFIX
+        )
+        if missing_helper:
+            return missing_helper
+    return None, None
 
 
 def claim_problem(kind: str, request_id: str, records_location: str, error_name: str) -> str:
