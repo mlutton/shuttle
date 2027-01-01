@@ -463,11 +463,25 @@ class TheScopeToolIsToldNotToExpand(unittest.TestCase):
     def test_the_executor_s_arguments_and_the_place_reach_the_box_as_given(self):
         argv = boundary.launch_argv("n", 1, ["t", *SCOPE_TOOL_ARGUMENTS], [], self.REACH, 3)
         inside = self.assert_told_not_to_expand(argv)
-        self.assertEqual(inside[0], "bwrap")
+        self.assertEqual(inside[:2], ["setsid", "bwrap"])
         self.assertEqual(inside[inside.index("--chdir") + 1], "/p$HOME")
         self.assertEqual(
             inside[inside.index("--", inside.index("--chdir")) + 1 :], ["t", *SCOPE_TOOL_ARGUMENTS]
         )
+
+    def test_a_box_call_has_sessions_of_its_own_and_the_other_scopes_do_not_ask(self):
+        for cap in (None, 1 << 28):
+            with self.subTest(cap=cap):
+                argv = boundary.launch_argv("n", 1, ["t"], [], self.REACH, 3, cap)
+                inside = argv[argv.index("--") + 1 :]
+                self.assertEqual(inside[0], "setsid")
+                self.assertIn("--new-session", inside[: inside.index("--")])
+        for argv in (
+            boundary.gate_argv("n", 1, ["check"], 7),
+            boundary.scoped_argv("n", 1, ["check"]),
+        ):
+            self.assertNotIn("setsid", argv)
+            self.assertNotIn("--new-session", argv)
 
     def test_a_capped_launch_carries_the_option_once_and_before_its_properties(self):
         argv = boundary.launch_argv("n", 1, ["t"], [], self.REACH, 3, 1 << 28)

@@ -225,7 +225,7 @@ class APathThatGoesThroughThePlace(real_run.RealRun):
 
 
 class AProgramInThePlaceNamedLikeOneShuttleStarts(real_run.RealRun):
-    NAMES = ("git", "mktemp", "sh", "systemctl", "systemd-run", "bwrap")
+    NAMES = ("git", "mktemp", "sh", "systemctl", "systemd-run", "setsid", "bwrap")
 
     def setUp(self):
         super().setUp()
