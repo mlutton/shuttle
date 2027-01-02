@@ -1,6 +1,6 @@
 # The boundary is a systemd user scope around bubblewrap
 
-Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30, 2026-12-01 and 2026-12-12 (see "Amendment: the promise, said as the code can keep it", built by the change that added it, and "Amendment: the scope tool is told not to expand `$`"). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
+Status: accepted, 2026-11-25 (the choice of mechanism); confirmed 2026-11-27 that the scope stays; amended 2026-11-30, 2026-12-01 and 2026-12-12 (see "Amendment: the promise, said as the code can keep it", built by the change that added it, and "Amendment: the scope tool is told not to expand `$`"); amended 2027-01-01 (see "Amendment: a run with an endpoint has a network of its own"). Built as of `main` at `71aa930`, with the stop and status forms not built and no real Codex run made in the boundary as it now is.
 
 ## Context
 
@@ -105,3 +105,7 @@ Written 2026-12-26; no code changed. The status line and the Consequences say th
 ## Amendment: a box call has sessions of its own
 
 Decided and built 2026-12-31. The scope runs `setsid`, which starts `bwrap`, and `bwrap` is given `--new-session`: a box call has no controlling terminal and is outside Shuttle's session, and the boxed program is outside the host `bwrap`'s process group. Both commands that start the box exec in place, so `bwrap` stays the process Shuttle started and `--die-with-parent` holds. What a caller sees is in the [boundary guide](../boundary.md#how-a-scope-ends). A gate and a freeze have no box and their commands are as they were. The machine needs `setsid` (util-linux) besides what the Consequences list; without it the run ends "could not start".
+
+## Amendment: a run with an endpoint has a network of its own
+
+Written 2027-01-01; no code changed. The Consequences say "no process boundary covers network side effects". As of `main` at `ec6839e`, for a run on the command or pi driver whose request names `executor.settings.endpoint`, the executor's box has its own network with only loopback, from which a listener connects through a relay to the one declared host and port (built by pull request 154), and the box's network reaches no other address. Without an endpoint the network is shared with the host, and gates and the freezes have no box and are as they were. The Codex and Claude drivers are not covered. What is sent to the endpoint is still outside any process boundary, so the sentence about side effects still holds for it. The earlier wording is kept. A correction, as `docs/decisions/README.md` describes one, which the maintainers are to carry back to their notes.
