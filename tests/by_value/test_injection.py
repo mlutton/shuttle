@@ -48,6 +48,7 @@ IF_IT_RAISES = {
     "take_closing_freeze": (EF, "closing_freeze_failed", "closing_freeze"),
     "deliver": (EF, "delivery_failed", "delivery"),
     "ask_the_closing_call": ("ended_by_itself", "none", "none"),
+    "look_at_tool_folders": ("ended_by_itself", "none", "none"),
     "move_kept_files": ("ended_by_itself", "none", "none"),
     "tear_down": ("ended_by_itself", "none", "none"),
 }

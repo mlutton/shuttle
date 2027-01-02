@@ -4,7 +4,7 @@ again, after the place is frozen, and the reply is the statement.
 Whether to ask is `shuttle.core.parts.closing_decision`; this step gathers its facts, asks, and
 records each part. The call is a box of its own (a scope with `fixed.CLOSING_LIMIT_SECONDS` as its
 limit) with the place read-only, the run area (and so the tool's home, where the session record
-is) writable, and the tool's own sandbox read-only. It resumes the session by the id the first
+is) writable, and, in an ordinary box, the tool's own sandbox read-only. It resumes the session by the id the first
 call's own output gave, which must have the shape of the tool's ids, and by no other name; with no
 id nothing is started.
 

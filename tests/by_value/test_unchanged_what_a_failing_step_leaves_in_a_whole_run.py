@@ -237,6 +237,7 @@ class UnchangedWhichStepsRunAfterALaunchFact(unittest.TestCase):
                 *RAN_TO_THE_LAUNCH,
                 "wait_for_the_end",
                 "stop_everything_and_confirm_empty",
+                "look_at_tool_folders",
                 "move_kept_files",
                 "tear_down",
                 "write_outcome_record",
@@ -252,7 +253,10 @@ class UnchangedWhichStepsRunAfterALaunchFact(unittest.TestCase):
         world.on_call("files.identity", lambda: world.change_file_in_place("/usr/bin/tool"), nth=2)
         code, lines, err, ran = run_recording(world)
         self.assertEqual((code, lines, err), (2, ["inj-1", OUTCOME, CNS], ""))
-        self.assertEqual(ran, [*RAN_TO_THE_LAUNCH, "tear_down", "write_outcome_record"])
+        self.assertEqual(
+            ran,
+            [*RAN_TO_THE_LAUNCH, "look_at_tool_folders", "tear_down", "write_outcome_record"],
+        )
         self.assertEqual(ending_of(world)["reason"], "program_not_confirmed")
 
 
@@ -307,6 +311,7 @@ class UnchangedWhenAStepRuns(unittest.TestCase):
                 "stop_everything_and_confirm_empty",
                 "observe",
                 "ask_the_closing_call",
+                "look_at_tool_folders",
                 "move_kept_files",
                 "tear_down",
                 "write_outcome_record",
@@ -326,6 +331,7 @@ class UnchangedWhenAStepRuns(unittest.TestCase):
                 "observe",
                 "take_closing_freeze",
                 "ask_the_closing_call",
+                "look_at_tool_folders",
                 "move_kept_files",
                 "tear_down",
                 "write_outcome_record",

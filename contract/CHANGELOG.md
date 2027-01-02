@@ -4,6 +4,17 @@ Each entry names the versions it publishes: the input document's (`format_versio
 (`record_version` in the header of the request record and of the outcome record) and the exit
 codes' (`x-contract-version` in `exit-codes.json`). The rule for when a version rises is in `README.md`.
 
+## input 8, record 24, exit codes 1
+
+One field is new, `execution.tool_folders_changed` (`docs/records.md`): the names among `.agents`,
+`.aws` and `.codex` under which something in the place changed during the run. The codex driver now
+takes a strict box (`box: "strict"`), and in one it turns the tool's own sandbox off and refuses
+`network: off`. What a caller must do:
+
+- **Accept record version 24.** A reader that does not know the version skips the record.
+- **Read `tool_folders_changed`** as a list of names, `none` or `cannot tell`.
+- **Send `network: "on"` with a strict codex run.**
+
 ## input 8, record 23, exit codes 1
 
 A request may ask for a strict box with `box: "strict"`: no further user namespace can be made in

@@ -167,6 +167,7 @@ class TheDriver(unittest.TestCase):
                 "place": "/place",
                 "network": True,
                 "changes_allowed": False,
+                "strict_box": False,
             },
         )
         self.assertEqual(

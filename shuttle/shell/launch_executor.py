@@ -11,6 +11,7 @@ from shuttle.core import boundary, decisions, fixed, notice, parts, run_area
 from shuttle.core.scope_runs import BoxCall
 from shuttle.core.shapes import LaunchSpec, Operations, RunState
 from shuttle.shell import (
+    box_not_empty,
     kinds,
     move_kept_files,
     the_driver,
@@ -186,6 +187,10 @@ def step(state: RunState) -> None:
                 parent_pid,
             ),
         )
+    except BaseException:
+        if scopes.not_seen_empty(scope):  # no stop step follows a launch that raised
+            box_not_empty.list_it(state, "instruction")
+        raise
     finally:  # read after a start that failed too: the receipt stamps it
         started_at, clock_start = scopes.start_times(scope)
         if started_at is not None:

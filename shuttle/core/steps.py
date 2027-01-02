@@ -49,6 +49,11 @@ def _normal_step(facts: _FactsView) -> bool:
     return _has_header(facts) and not _failed_before_launch(facts)
 
 
+def _second_look(facts: _FactsView) -> bool:
+    # Owed once a first look was tried, whatever became of the run after it.
+    return _has_header(facts) and "tool_folders_looked" in facts
+
+
 def _tear_down(facts: _FactsView) -> bool:
     # The run area needs removing whatever the ending, once set-up was tried.
     return _has_header(facts) and "setup" in facts
@@ -127,6 +132,8 @@ _TABLE = (
     ),
     _Step("deliver", _deliver, "delivery", {"delivery": "failed"}),
     _Step("ask_the_closing_call", _normal_step),
+    # before the kept files are moved, so nothing Shuttle itself writes in the place is counted
+    _Step("look_at_tool_folders", _second_look),
     _Step("move_kept_files", _move_kept_files, has_handler=True),
     _Step("tear_down", _tear_down),
     _Step("write_outcome_record", _always_runs),

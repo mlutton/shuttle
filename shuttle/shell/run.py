@@ -35,6 +35,7 @@ from shuttle.core import (
     statement,
     statement_shape,
     steps,
+    tool_folders,
 )
 from shuttle.core.shapes import (
     Conclusion,
@@ -76,6 +77,9 @@ from shuttle.shell import (
     the_driver,
     the_paths,
     wait_for_the_end,
+)
+from shuttle.shell import (
+    tool_folders as tool_folder_looks,
 )
 
 
@@ -530,6 +534,11 @@ def _full_receipt(state: RunState, decision: Decision) -> Receipt:
             "launch": facts.get("launch"),
             "child_reported": state.get("child_reported"),
             "strict_box": decisions.asks_strict_box(state.get("raw") or {}),
+            "tool_folders_changed": tool_folders.changed(
+                state.get("tool_folders_before"),
+                state.get("tool_folders_after"),
+                tool_folders.stopped(facts, state.get("boxes_not_empty", ())),
+            ),
             "executor_driver_observations": state.get("executor_driver_observations"),
             "stand_ins": state["stand_ins"],
             "reason_text": decisions.reason_text(decision, state["problems"]),
@@ -624,6 +633,7 @@ STEPS = steps.bind(
         "take_closing_freeze": closing_freeze.step,
         "deliver": delivery.step,
         "ask_the_closing_call": closing_call.step,
+        "look_at_tool_folders": tool_folder_looks.step,
         "move_kept_files": bounded.step("move_kept_files", move_kept_files.step),
         "tear_down": tear_down.step,
         "write_outcome_record": step_write_outcome_record,

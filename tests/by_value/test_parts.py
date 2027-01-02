@@ -423,6 +423,7 @@ class TheDataAndTheDrivers(unittest.TestCase):
         "run_area": "/area",
         "network": False,
         "changes_allowed": False,
+        "strict_box": False,
     }
 
     def test_the_resume_command_has_every_option_before_the_resume_word_and_the_prompt_on_standard_input(

@@ -58,6 +58,7 @@ def context(**extra):
         "run_area": AREA,
         "network": False,
         "changes_allowed": True,
+        "strict_box": False,
         **extra,
     }
 
@@ -113,6 +114,47 @@ class TheCheck(unittest.TestCase):
             with self.subTest(network=network, changes=changes):
                 facts = {**FOUND, "network": network, "changes_allowed": changes}
                 self.assertIsNone(codex.check(SETTINGS, facts))
+
+    def test_in_a_strict_box_network_off_is_refused_and_says_nothing_else_enforces_it(self):
+        for changes in (True, False):
+            with self.subTest(changes=changes):
+                facts = {**FOUND, "strict_box": True, "network": False, "changes_allowed": changes}
+                reason, line = codex.check(SETTINGS, facts)
+                self.assertEqual(reason, "unknown_setting")
+                for words in ("network off", "strict box", "nothing else enforces"):
+                    self.assertIn(words, line)
+
+    def test_in_a_strict_box_a_left_out_setting_is_missing_and_only_on_is_advised(self):
+        for changes in (True, False, None):
+            with self.subTest(changes=changes):
+                facts = {**FOUND, "strict_box": True, "network": None, "changes_allowed": changes}
+                reason, line = codex.check(SETTINGS, facts)
+                self.assertEqual(reason, "missing_setting")
+                self.assertIn("say 'on'", line)
+                self.assertNotIn("'off'", line)
+        for network in (True, False):
+            with self.subTest(network=network):
+                facts = {**FOUND, "strict_box": True, "network": network, "changes_allowed": None}
+                self.assertEqual(codex.check(SETTINGS, facts)[0], "missing_setting")
+
+    def test_in_a_strict_box_network_on_without_changes_is_accepted(self):
+        for changes in (True, False):
+            with self.subTest(changes=changes):
+                facts = {**FOUND, "strict_box": True, "network": True, "changes_allowed": changes}
+                self.assertIsNone(codex.check(SETTINGS, facts))
+
+    def test_no_line_of_a_strict_refusal_advises_another_box_or_the_callers_network(self):
+        for network, changes in ((False, True), (False, False), (None, True), (True, None)):
+            with self.subTest(network=network, changes=changes):
+                facts = {
+                    **FOUND,
+                    "strict_box": True,
+                    "network": network,
+                    "changes_allowed": changes,
+                }
+                _, line = codex.check(SETTINGS, facts)
+                for advice in ("ordinary", "leave", "turn the network", "say 'off'"):
+                    self.assertNotIn(advice, line)
 
     def test_good_settings_pass_with_or_without_an_effort(self):
         self.assertIsNone(codex.check(SETTINGS, FOUND))
@@ -170,6 +212,41 @@ class TheLaunchCommand(unittest.TestCase):
                 self.assertEqual(argv[argv.index("-s") + 1], mode)
                 self.assertIn(f"sandbox_workspace_write.network_access={net}", argv)
                 self.assertIn("sandbox_workspace_write.exclude_slash_tmp=true", argv)
+
+    def test_in_a_strict_box_every_launch_turns_the_tools_own_sandbox_off(self):
+        launches = {
+            "launch": lambda c: codex.launch(SETTINGS, c),
+            "setup": lambda c: codex.setup_launch(SETTINGS, c),
+            "resume": lambda c: codex.resume_launch(SETTINGS, c, "thread-0001"),
+        }
+        for name, made in launches.items():
+            for changes in (True, False):
+                with self.subTest(name, changes=changes):
+                    argv = made(context(strict_box=True, network=True, changes_allowed=changes))
+                    argv = argv["argv"]
+                    self.assertEqual(argv[argv.index("-s") + 1], "danger-full-access")
+                    self.assertFalse([p for p in argv if "sandbox_workspace_write" in p])
+
+    def test_an_ordinary_box_keeps_the_arguments_it_had_for_each_pair_of_settings(self):
+        """Pins unchanged behaviour."""
+        head = [PROGRAM, "exec", "-C", "/place", "-m", "example-model", "-c"]
+        tail = ["--json", "-o", f"{AREA}/out/last-message.txt", "-"]
+        for network in (False, True):
+            for changes in (False, True):
+                with self.subTest(network=network, changes=changes):
+                    mode = "workspace-write" if changes else "read-only"
+                    wanted = [
+                        *head,
+                        'model_reasoning_effort="low"',
+                        "-s",
+                        mode,
+                        "-c",
+                        "sandbox_workspace_write.exclude_slash_tmp=true",
+                        "-c",
+                        f"sandbox_workspace_write.network_access={str(network).lower()}",
+                        *tail,
+                    ]
+                    self.assertEqual(self.argv(network=network, changes_allowed=changes), wanted)
 
     def test_the_effort_is_passed_when_given_and_left_out_when_not(self):
         self.assertIn('model_reasoning_effort="low"', self.argv())

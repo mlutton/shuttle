@@ -856,6 +856,7 @@ _PHASE_LIMITS = {
     "observe": fixed.OBSERVE_LIMIT_SECONDS,
     "move_kept_files": fixed.KEPT_FILES_LIMIT_SECONDS,
     "tear_down": fixed.TEAR_DOWN_LIMIT_SECONDS,
+    "tool_folders": fixed.TOOL_FOLDERS_LIMIT_SECONDS,
 }
 
 
@@ -1002,6 +1003,7 @@ def _execution_group_of(value: Pair) -> ExecutionGroup:
         "fingerprint_after": value,
         "closing_reference": value,
         "changed_nothing": value,
+        "tool_folders_changed": value,
         "files_added": value,
         "files_changed": value,
         "files_deleted": value,
@@ -1298,6 +1300,8 @@ def _assemble(decision: Mapping[str, object], facts: ReceiptFacts) -> Receipt:
         "fingerprint_after": _from_step(steps.get("closing_freeze"), "fingerprint"),
         "closing_reference": _closing_reference(steps, facts["request_id"]),
         "changed_nothing": _changed_nothing(steps),
+        # a form that looked at nothing looked for nothing: "none"
+        "tool_folders_changed": facts.get("tool_folders_changed", unlooked),
         "files_added": _from_step(steps.get("closing_freeze"), "files_added"),
         "files_changed": _from_step(steps.get("closing_freeze"), "files_changed"),
         "files_deleted": _from_step(steps.get("closing_freeze"), "files_deleted"),

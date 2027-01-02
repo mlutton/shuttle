@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "plain",
     "executor_name": "command",
-    "record_version": 23
+    "record_version": 24
   },
   "receipt": {
     "ending": {
@@ -126,6 +126,10 @@
         "value": null
       },
       "changed_nothing": {
+        "state": "none",
+        "value": null
+      },
+      "tool_folders_changed": {
         "state": "none",
         "value": null
       },

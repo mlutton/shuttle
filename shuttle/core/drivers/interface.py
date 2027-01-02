@@ -26,6 +26,10 @@ from shuttle.core.shapes import (
 # names exactly these, whether or not a driver of each exists.
 POOLS = ("codex", "claude", "local")
 
+# The folders of coding tools that each receipt says changed or not in the place
+# (`shuttle.core.tool_folders`). Here because a tool's name is written only in this folder.
+TOOL_FOLDERS = (".agents", ".aws", ".codex")
+
 
 class Driver(Protocol):
     NAME: str

@@ -11,7 +11,7 @@
     "ticket": "none",
     "kind": "statement_in_notice",
     "executor_name": "command",
-    "record_version": 23
+    "record_version": 24
   },
   "receipt": {
     "ending": {
@@ -128,6 +128,10 @@
       "changed_nothing": {
         "state": "value",
         "value": true
+      },
+      "tool_folders_changed": {
+        "state": "none",
+        "value": null
       },
       "files_added": {
         "state": "value",

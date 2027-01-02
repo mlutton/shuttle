@@ -13,13 +13,14 @@ import unittest
 from shuttle.core import boundary, fixed, refusals
 from shuttle.core import decisions as core
 from shuttle.core.drivers import table
-from shuttle.shell import check_form, launch_executor
+from shuttle.shell import check_form, launch_executor, the_driver
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 scenes = importlib.import_module("rehearsal.scene")
 flat = importlib.import_module("rehearsal.receipts").flat
 driver_fixtures = importlib.import_module("rehearsal.driver_fixtures")
 box_calls = importlib.import_module("by_value.box_calls")
+tcc = importlib.import_module("by_value.test_closing_call")
 
 CNS = "could_not_start"
 OPTIONS = ("--unshare-user", "--disable-userns", "--assert-userns-disabled")
@@ -188,11 +189,11 @@ class AMachineThatCannotMakeOneIsRefused(unittest.TestCase):
         )
 
 
-class OnlyTheCommandDriverTakesOne(unittest.TestCase):
+class TheDriversThatTakeOne(unittest.TestCase):
     def test_which_drivers_take_a_strict_box(self):
         self.assertEqual(
             {name: driver.TAKES_STRICT_BOX for name, driver in table.DRIVERS.items()},
-            {"command": True, "codex": False, "pi": False, "claude": False},
+            {"command": True, "codex": True, "pi": False, "claude": False},
         )
 
     def refusal_from(self, name, box, form):
@@ -205,7 +206,7 @@ class OnlyTheCommandDriverTakesOne(unittest.TestCase):
         return shown[-2], shown
 
     def test_the_others_refuse_a_strict_box_from_the_run_and_the_check(self):
-        for name in ("codex", "pi", "claude"):
+        for name in ("pi", "claude"):
             with self.subTest(name):
                 ending, line = self.refusal_from(name, "strict", "run")
                 self.assertEqual(ending, (CNS, "unknown_setting", "executor_driver_check"))
@@ -230,7 +231,9 @@ class OnlyTheCommandDriverTakesOne(unittest.TestCase):
 
     def test_the_lines_of_the_new_refusals_never_advise_another_box(self):
         lines = [refusals.check_strict_box(True, False)["problem"]]
-        lines += [self.refusal_from(name, "strict", "run")[1] for name in ("codex", "pi", "claude")]
+        lines += [
+            self.refusal_from(name, "strict", "run")[1] for name in ("codex", "pi", "claude")
+        ]  # codex: network off
         for line in lines:
             with self.subTest(line=line):
                 for advice in ("ordinary", "leave", "out of the document", "without"):
@@ -285,6 +288,53 @@ class TheReceiptSaysWhichBoxRan(unittest.TestCase):
         self.assertEqual(
             saw["ending"]["reason_text"], boundary.program_not_started_line("/usr/bin/tool", True)
         )
+
+
+def run_of_three_calls(box, setup=None, **extra):
+    """A run on the tool driver with a setup, an instruction and a closing call, in the simulated
+    world, asking for `box` (None: the document names none)."""
+    named = {} if box is None else {"box": box}
+    doc = tcc.document(network="on", **named, **extra)
+    world = tcc.asked_thrice(setup=setup, doc=doc)
+    scenes.run_in(world)
+    return world
+
+
+class TheToolDriverInAStrictBox(unittest.TestCase):
+    def test_the_launch_context_says_what_the_box_is_built_from(self):
+        for strict in (True, False):
+            with self.subTest(strict=strict):
+                state = {
+                    "raw": {"network": "on", "changes_to_place": "allowed"},
+                    "program_look": {"found_at": "/usr/bin/tool"},
+                    "reach": {"place": "/place", "strict_box": strict},
+                    "run_area": "/area",
+                }
+                self.assertIs(the_driver.launch_context(state)["strict_box"], strict)
+
+    def test_each_of_the_three_calls_of_a_strict_run_is_boxed_strict_with_the_sandbox_off(self):
+        for box, strict in (("strict", True), ("ordinary", False), (None, False)):
+            with self.subTest(box=box):
+                calls = launched_argv(run_of_three_calls(box))
+                self.assertEqual(len(calls), 3)
+                for argv in calls:
+                    wanted = list(OPTIONS) if strict else []
+                    self.assertEqual([p for p in argv if p in OPTIONS], wanted)
+                    self.assertEqual("danger-full-access" in argv, strict)
+
+    def test_a_setup_command_that_did_not_run_ends_a_strict_run_before_the_instruction(self):
+        world = run_of_three_calls("strict", setup={"skip_command": True})
+        self.assertEqual(ending_of(world), (CNS, "readiness_run_command_failed", "setup_call"))
+        self.assertEqual(receipt_of(world)["execution"]["box"], "none")
+
+    def test_network_off_in_a_strict_box_is_refused_by_the_run_and_the_check(self):
+        name = driver_fixtures.TOOL_DRIVER
+        case = TheDriversThatTakeOne()
+        ending, line = case.refusal_from(name, "strict", "run")
+        self.assertEqual(ending, (CNS, "unknown_setting", "executor_driver_check"))
+        verdict, shown = case.refusal_from(name, "strict", "check")
+        self.assertEqual(verdict, "check: refused: unknown_setting")
+        self.assertEqual(line_of(shown[1]), line)
 
 
 class TheLaunchLinesNameTheLockForAStrictRun(unittest.TestCase):

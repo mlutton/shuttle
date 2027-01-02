@@ -19,7 +19,7 @@ OLDEST_INPUT_VERSION = 2
 FIELD_ADDED_IN: dict[str, int] = {"ticket": 3, "destination": 5, "box": 8}
 EXECUTOR_ADDED_IN: dict[str, int] = {"pi": 4, "claude": 6}
 SETTING_ADDED_IN: dict[str, int] = {"endpoint": 7}
-RECORD_VERSION = 23
+RECORD_VERSION = 24
 # The version of the notice execution adds to the instruction of a kind that expects a statement
 # (shuttle.core.notice). It changes whenever the notice's fixed words do, and never for a shape.
 NOTICE_VERSION = 3
@@ -37,6 +37,12 @@ CLOSING_LIMIT_SECONDS = 60.0
 OBSERVE_LIMIT_SECONDS = 30.0
 KEPT_FILES_LIMIT_SECONDS = 120.0
 TEAR_DOWN_LIMIT_SECONDS = 60.0
+
+# The bounds of one look at the coding tools' folders in the place (`shuttle.core.tool_folders`).
+# Past any, the receipt's `tool_folders_changed` reads "cannot tell".
+TOOL_FOLDERS_LIMIT_SECONDS = 30.0
+TOOL_FOLDERS_MOST_ENTRIES = 10000
+TOOL_FOLDERS_MOST_BYTES = 64 * 1024 * 1024
 
 # How long the delivery step may take in all. A repository that stops answering (a mount that
 # hangs) would otherwise stop the run before its outcome record is written.
@@ -331,6 +337,7 @@ RECEIPT_VALUE_TYPES = (
     "kept",  # an object {kept_at, hash}: where Shuttle kept a file, and the file's hash
     "part",  # one call's record (`shuttle.core.parts.part_record`)
     "anomalies",  # a list of entries (`ANOMALY_KINDS`)
+    "tool_folders",  # a list of names among `interface.TOOL_FOLDERS`, at least one
     "unspecified",  # a field no step gives a value yet; what a caller may rely on is its states
 )
 _SEEN = (VALUE, NONE, CANNOT_TELL)
@@ -369,6 +376,7 @@ RECEIPT_FIELDS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "fingerprint_after": ("text", STATES),
         "closing_reference": ("text", STATES),
         "changed_nothing": ("boolean", STATES),
+        "tool_folders_changed": ("tool_folders", _SEEN),
         "files_added": ("integer", STATES),
         "files_changed": ("integer", STATES),
         "files_deleted": ("integer", STATES),

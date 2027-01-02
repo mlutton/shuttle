@@ -1,7 +1,8 @@
 """Step 6, take the opening fingerprint: the place's own commit, after confirming the checkout is clean.
 
 No commit is made. Where the place's repository is, and the paths every box is built from, are
-recorded here, before any executor exists.
+recorded here, before any executor exists, and the first look at the coding tools' folders in the
+place is taken.
 The place was looked at by the input checks before anything started; it is
 looked at again here, since the gates ran in between, and a place that is not clean now (or not
 there, or not a checkout) is a failed opening freeze: no fingerprint, and the executor does not
@@ -10,7 +11,7 @@ start. So is a place with a tracked file whose bytes cannot be read.
 
 from shuttle.core import place
 from shuttle.core.shapes import RunState
-from shuttle.shell import own_commits, the_place, the_reach
+from shuttle.shell import own_commits, the_place, the_reach, tool_folders
 
 
 def step(state: RunState) -> None:
@@ -50,3 +51,4 @@ def step(state: RunState) -> None:
             source["records_location"],
         )
         own_commits.before(state)
+        tool_folders.first_look(state)

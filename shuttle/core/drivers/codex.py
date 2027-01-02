@@ -55,8 +55,9 @@ READS: tuple[str, ...] = ("CODEX_HOME", "HOME")
 # The tool's `exec resume <id>` asks the session again (read from the tool's documentation for
 # codex-cli 0.172.0; no test of this repository starts the real tool).
 RESUMES = True
-# Codex's own sandbox needs a new user namespace, which a strict box refuses.
-TAKES_STRICT_BOX = False
+# Codex's own sandbox needs a new user namespace, which a strict box refuses, so in a strict box the
+# driver turns that sandbox off and the box is the only confinement of the tool and its commands.
+TAKES_STRICT_BOX = True
 REPLY_IN_OUTPUT = False
 # The file of the words the tool is sent, under `shuttle/data/`: the setup text and the closing text.
 WORDING = "codex_wording.txt"
@@ -79,7 +80,8 @@ DECLARATIONS: dict[str, list[str]] = {
         "skills, plugins and servers the settings file names",
     ],
     "runs_by_itself": [
-        "shell commands the model chooses, inside the tool's own sandbox",
+        "shell commands the model chooses, inside the tool's own sandbox (in a strict box, with "
+        "that sandbox off and the box alone confining them)",
         "servers the settings file names",
     ],
     "needs_setup": [
@@ -132,11 +134,19 @@ def check(settings: Settings, facts: DriverFacts) -> tuple[str, str] | None:
     refusal = settings_refusal(settings)
     if refusal:
         return refusal
+    strict = bool(facts.get("strict_box"))
     if facts["network"] is None:
-        return "missing_setting", "network is not in the document: say 'on' or 'off'"
+        words = "say 'on'" if strict else "say 'on' or 'off'"
+        return "missing_setting", f"network is not in the document: {words}"
     if facts["changes_allowed"] is None:
         return "missing_setting", "changes_to_place is not in the document: say 'allowed' or 'not'"
-    if facts["network"] and not facts["changes_allowed"]:
+    if strict and not facts["network"]:
+        return (
+            "unknown_setting",
+            "network off in a strict box: this driver turns the tool's own sandbox off there, "
+            "so nothing else enforces network off",
+        )
+    if not strict and facts["network"] and not facts["changes_allowed"]:
         return (
             "unknown_setting",
             "this driver cannot offer the network without changes to the place (its read-only "
@@ -212,10 +222,13 @@ def _exec_argv(settings: Settings, context: LaunchContext, last_message: str | N
     argv = [context["program"], "exec", "-C", context["place"], "-m", settings["model"]]
     if "effort" in settings:
         argv += ["-c", f'model_reasoning_effort="{settings["effort"]}"']
-    argv += ["-s", "workspace-write" if context["changes_allowed"] else "read-only"]
-    argv += ["-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
-    network = "true" if context["network"] else "false"
-    argv += ["-c", f"sandbox_workspace_write.network_access={network}"]
+    if context["strict_box"]:
+        argv += ["-s", "danger-full-access"]
+    else:
+        argv += ["-s", "workspace-write" if context["changes_allowed"] else "read-only"]
+        argv += ["-c", "sandbox_workspace_write.exclude_slash_tmp=true"]
+        network = "true" if context["network"] else "false"
+        argv += ["-c", f"sandbox_workspace_write.network_access={network}"]
     argv += ["--json"]
     if last_message is not None:
         argv += ["-o", last_message]
@@ -225,11 +238,12 @@ def _exec_argv(settings: Settings, context: LaunchContext, last_message: str | N
 def launch(settings: Settings, context: LaunchContext) -> LaunchSpec:
     """`exec` mode with the event stream on standard output and the final message in a file.
 
-    Changes to the place allowed is the tool's workspace-write sandbox, not allowed its read-only
-    one; the sandbox is always on. The network is a setting of the workspace-write sandbox only,
-    so network on with changes not allowed is refused by `check` (and the launch is never asked
-    for it); with changes allowed the network is that setting, true or false. That the read-only
-    sandbox has no network setting is not yet confirmed by a real run.
+    In an ordinary box, changes to the place allowed is the tool's workspace-write sandbox, not
+    allowed its read-only one. The network is a setting of the workspace-write sandbox only, so
+    network on with changes not allowed is refused by `check` (and the launch is never asked for
+    it); with changes allowed the network is that setting, true or false. That the read-only
+    sandbox has no network setting is not yet confirmed by a real run. In a strict box the tool's
+    sandbox is off (`-s danger-full-access`) and what the box allows is all that holds.
     """
     files = output_files(context["run_area"])
     return {"argv": [*_exec_argv(settings, context, files["last_message"]), "-"]}

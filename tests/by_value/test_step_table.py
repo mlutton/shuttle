@@ -107,6 +107,7 @@ class StepDecisions(unittest.TestCase):
                 "take_closing_freeze",
                 "deliver",
                 "ask_the_closing_call",
+                "look_at_tool_folders",
                 "move_kept_files",
                 "tear_down",
                 "write_outcome_record",
