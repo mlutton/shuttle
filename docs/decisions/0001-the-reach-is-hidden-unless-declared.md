@@ -1,6 +1,6 @@
 # The executor's reach is hidden unless declared
 
-Status: accepted, 2026-11-27. Mostly built as of `main` at `71aa930`: what the executor sees is hidden unless declared, the place's git folders are read-only, the box enforces `changes_to_place: not`, and a program in a hidden folder is refused before the run. Not built: see Consequences.
+Status: accepted, 2026-11-27; amended 2027-01-01 (see "Amendment: a run with an endpoint has a network of its own"). Mostly built as of `main` at `71aa930`: what the executor sees is hidden unless declared, the place's git folders are read-only, the box enforces `changes_to_place: not`, and a program in a hidden folder is refused before the run. Not built: see Consequences.
 
 ## Context
 
@@ -45,3 +45,7 @@ Who declares what:
 - Also not built: a receipt note of a login the tool changed during a run (decided), and detection of a run that needed a writable `.git`, which is decided against (see Alternatives).
 - Built since `36ea58b`: sweeping the run areas left behind when Shuttle itself is killed hard ([0005](0005-a-run-sweeps-the-areas-of-runs-that-are-gone.md)). The run area holds a copy of the login until it is removed, and a later real run now removes the ones a hard-killed Shuttle left, with the limits that record gives.
 - Not tested: no real Codex run has been made inside the boundary as built, and the test suite never starts the real tool.
+
+## Amendment: a run with an endpoint has a network of its own
+
+Written 2027-01-01; no code changed. The Context says "The network is shared." As of `main` at `ec6839e`, for a run on the command or pi driver whose request names `executor.settings.endpoint`, the executor's box has its own network with only loopback, from which a listener connects through a relay to the one declared host and port (built by pull request 154), and the box's network reaches no other address. Without an endpoint the network is shared with the host, and gates and the freezes have no box and are as they were. The Codex and Claude drivers are not covered. The earlier wording is kept. A correction, as `docs/decisions/README.md` describes one, which the maintainers are to carry back to their notes.
